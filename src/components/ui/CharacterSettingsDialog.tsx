@@ -7,6 +7,7 @@ import { VisibilityTab } from './VisibilityTab';
 
 export interface CharacterSettingsDialogProps {
   characterId: string;
+  characterName?: string;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -15,6 +16,7 @@ type Tab = 'General' | 'Thresholds' | 'Visibility';
 
 export function CharacterSettingsDialog({
   characterId,
+  characterName,
   isOpen,
   onClose,
 }: CharacterSettingsDialogProps) {
@@ -27,8 +29,8 @@ export function CharacterSettingsDialog({
       <div className="w-full max-w-2xl border border-eve-border border-zinc-700 bg-zinc-950">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900 px-4 py-2">
-          <h2 className="text-lg font-bold text-zinc-100 uppercase tracking-widest">
-            Settings // {characterId}
+          <h2 className="text-lg font-bold text-zinc-100 uppercase tracking-widest truncate min-w-0 pr-2">
+            Settings // {characterName || characterId}
           </h2>
           <button
             onClick={onClose}
@@ -40,7 +42,7 @@ export function CharacterSettingsDialog({
         </div>
 
         {/* Body */}
-        <div className="flex flex-col sm:flex-row max-h-[85vh] overflow-y-auto">
+        <div className="flex flex-col sm:flex-row max-h-[85vh] overflow-hidden">
           {/* Sidebar Tabs */}
           <div className="flex sm:flex-col w-full sm:w-48 space-x-1 sm:space-x-0 sm:space-y-1 overflow-x-auto border-b sm:border-b-0 sm:border-r border-zinc-800 bg-zinc-900/50 p-2 shrink-0">
             {Array.from<Tab>(['General', 'Thresholds', 'Visibility']).map((tab) => (

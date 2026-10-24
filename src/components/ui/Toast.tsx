@@ -13,9 +13,9 @@ export function Toast({ id, title, description, type = "default" }: ToastProps) 
   };
 
   return (
-    <div className={`pointer-events-auto relative flex w-full flex-col gap-1 border p-4 transition-all rounded-none ${typeClasses[type]}`}>
-      {title && <div className="text-sm font-bold uppercase tracking-widest">{title}</div>}
-      {description && <div className="text-xs opacity-90">{description}</div>}
+    <div className={`pointer-events-auto relative flex w-full flex-col gap-1 border p-4 pr-10 transition-all rounded-none ${typeClasses[type]}`}>
+      {title && <div className="text-sm font-bold uppercase tracking-widest break-words">{title}</div>}
+      {description && <div className="text-xs opacity-90 break-words">{description}</div>}
       <button 
         onClick={() => removeToast(id)} 
         className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center text-zinc-500 transition-colors hover:text-zinc-300 min-h-[44px] min-w-[44px] -mt-2 -mr-2"

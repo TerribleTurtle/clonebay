@@ -1,0 +1,88 @@
+import { describe, it, expect } from 'vitest';
+import { formatDuration, formatFatigueTimer } from '../../src/utils/formatters';
+
+const MS_PER_SECOND = 1000;
+const SECONDS_PER_MINUTE = 60;
+const MINUTES_PER_HOUR = 60;
+const HOURS_PER_DAY = 24;
+
+const MS_PER_MINUTE = MS_PER_SECOND * SECONDS_PER_MINUTE;
+const MS_PER_HOUR = MS_PER_MINUTE * MINUTES_PER_HOUR;
+const MS_PER_DAY = MS_PER_HOUR * HOURS_PER_DAY;
+
+describe('formatDuration', () => {
+  it('returns "0s" for non-positive values (0 and negative numbers)', () => {
+    expect(formatDuration(0)).toBe('0s');
+    expect(formatDuration(-1)).toBe('0s');
+    expect(formatDuration(-10000)).toBe('0s');
+  });
+
+  it('returns "< 1m" for positive duration strictly less than 1 minute', () => {
+    expect(formatDuration(1)).toBe('< 1m');
+    expect(formatDuration(30 * MS_PER_SECOND)).toBe('< 1m');
+    expect(formatDuration(59 * MS_PER_SECOND + 999)).toBe('< 1m');
+  });
+
+  it('formats minutes only when < 1 hour', () => {
+    expect(formatDuration(MS_PER_MINUTE)).toBe('1m');
+    expect(formatDuration(15 * MS_PER_MINUTE)).toBe('15m');
+    expect(formatDuration(59 * MS_PER_MINUTE + 59 * MS_PER_SECOND)).toBe('59m');
+  });
+
+  it('formats hours and minutes when < 1 day', () => {
+    expect(formatDuration(MS_PER_HOUR)).toBe('1h');
+    expect(formatDuration(MS_PER_HOUR + 30 * MS_PER_MINUTE)).toBe('1h 30m');
+    expect(formatDuration(23 * MS_PER_HOUR)).toBe('23h');
+  });
+
+  it('formats days, hours, and minutes omitting zero components', () => {
+    expect(formatDuration(MS_PER_DAY)).toBe('1d');
+    expect(formatDuration(MS_PER_DAY + 2 * MS_PER_HOUR + 3 * MS_PER_MINUTE)).toBe('1d 2h 3m');
+    expect(formatDuration(2 * MS_PER_DAY + 5 * MS_PER_MINUTE)).toBe('2d 5m');
+    expect(formatDuration(3 * MS_PER_DAY + 4 * MS_PER_HOUR)).toBe('3d 4h');
+  });
+});
+
+describe('formatFatigueTimer', () => {
+  const BASE_NOW = 1700000000000;
+
+  it('returns "00:00:00" when expireDateIso is undefined', () => {
+    expect(formatFatigueTimer(undefined, BASE_NOW)).toBe('00:00:00');
+  });
+
+  it('returns "00:00:00" when expireDateIso is an invalid date string', () => {
+    expect(formatFatigueTimer('invalid-iso-date', BASE_NOW)).toBe('00:00:00');
+  });
+
+  it('returns "00:00:00" at the Exact Zero Boundary (expireMs === nowMs)', () => {
+    const expireIso = new Date(BASE_NOW).toISOString();
+    expect(formatFatigueTimer(expireIso, BASE_NOW)).toBe('00:00:00');
+  });
+
+  it('returns "00:00:00" when expire date is in the past (expireMs < nowMs)', () => {
+    const expireIso = new Date(BASE_NOW - 5000).toISOString();
+    expect(formatFatigueTimer(expireIso, BASE_NOW)).toBe('00:00:00');
+  });
+
+  it('returns zero-padded "HH:MM:SS" when remaining duration is > 0 and < 24 hours', () => {
+    // 5 hours exactly
+    const expire5h = new Date(BASE_NOW + 5 * MS_PER_HOUR).toISOString();
+    expect(formatFatigueTimer(expire5h, BASE_NOW)).toBe('05:00:00');
+
+    // 1 minute and 30 seconds
+    const expire1m30s = new Date(BASE_NOW + MS_PER_MINUTE + 30 * MS_PER_SECOND).toISOString();
+    expect(formatFatigueTimer(expire1m30s, BASE_NOW)).toBe('00:01:30');
+
+    // 23 hours, 59 minutes, 59 seconds
+    const expire23h = new Date(BASE_NOW + 23 * MS_PER_HOUR + 59 * MS_PER_MINUTE + 59 * MS_PER_SECOND).toISOString();
+    expect(formatFatigueTimer(expire23h, BASE_NOW)).toBe('23:59:59');
+  });
+
+  it('returns formatDuration output when remaining duration is >= 24 hours (MS_PER_DAY)', () => {
+    const expire1d2h = new Date(BASE_NOW + MS_PER_DAY + 2 * MS_PER_HOUR).toISOString();
+    expect(formatFatigueTimer(expire1d2h, BASE_NOW)).toBe('1d 2h');
+
+    const expireExactly1d = new Date(BASE_NOW + MS_PER_DAY).toISOString();
+    expect(formatFatigueTimer(expireExactly1d, BASE_NOW)).toBe('1d');
+  });
+});

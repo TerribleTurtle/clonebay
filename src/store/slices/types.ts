@@ -29,6 +29,7 @@ export interface CharacterStatus {
   structureName?: string;
   location?: EsiLocation;
   ship?: EsiShip;
+  shipTypeName?: string;
   skills: StatusLight;
   industry: StatusLight;
   pi: StatusLight;

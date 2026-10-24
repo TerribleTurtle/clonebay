@@ -94,7 +94,7 @@ export default function RootLayout({
           Skip to main content
         </a>
         <GlobalHeader />
-        <main id="main-content" className="flex-1 w-full max-w-7xl mx-auto p-4 sm:p-6 flex flex-col">
+        <main id="main-content" className="flex-1 w-full max-w-7xl 2xl:max-w-[1600px] mx-auto p-4 sm:p-6 flex flex-col">
           <LegacyDomainNotice>
             {children}
           </LegacyDomainNotice>

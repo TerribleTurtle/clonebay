@@ -35,10 +35,10 @@ function MetricBlock({ label, value, valueClassName = "text-zinc-100", children 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div className="flex flex-col items-center justify-center py-2 min-h-[44px] active:scale-95 bg-eve-void hover:bg-eve-tactical hover:border-status-cyan/50 border border-transparent transition-all cursor-pointer px-1 relative group overflow-hidden">
+        <div className="flex flex-col items-center justify-center py-2 min-h-[44px] active:scale-95 bg-eve-void hover:bg-eve-tactical hover:border-status-cyan/50 border border-transparent transition-all cursor-pointer px-1 relative group overflow-hidden last:col-span-2 md:last:col-span-1">
           <div className="absolute inset-0 bg-status-cyan/5 opacity-0 group-hover:opacity-100 transition-opacity" />
           <span className="text-[10px] uppercase tracking-widest text-eve-cryo mb-1 z-10 opacity-80">{label}</span>
-          <span className={`font-mono text-xs font-semibold truncate w-full text-center z-10 ${valueClassName}`}>
+          <span className={`font-mono text-[11px] font-semibold truncate w-full text-center z-10 ${valueClassName}`}>
             {value}
           </span>
         </div>
@@ -97,7 +97,9 @@ export function CharacterMetrics({ data }: CharacterMetricsProps) {
           {data.shipContext ? (
             <div className="flex flex-col gap-1">
               <span className="text-zinc-100">{data.shipContext.shipName}</span>
-              <span className="text-[10px] text-zinc-500">{data.shipContext.typeName}</span>
+              <span className="text-[10px] text-zinc-500">
+                {/^\d+$/.test(data.shipContext.typeName) ? `Type ID: ${data.shipContext.typeName}` : data.shipContext.typeName}
+              </span>
             </div>
           ) : (
             <p>Ship fitting and cargo details will be listed here.</p>

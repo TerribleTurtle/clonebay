@@ -42,7 +42,7 @@ Clone Bay has no backend:
   - **`eve_auth_tokens` (IndexedDB)**: Access and refresh tokens are stored locally on your machine in IndexedDB. Tokens are stored in plain JSON and protected by the browser's Same-Origin Policy (no application-level encryption).
   - **ESI Response Cache (IndexedDB)**: Cached API responses keyed by the full request URL (`https://esi.evetech.net/...`) to respect CCP cache headers.
   - **Name & SDE Cache (IndexedDB)**: Entity names (`eve_name_cache`) and Static Data Export definitions (`sde_type_*`, `sde_system_*`).
-  - **Local UI Preferences (localStorage)**: User settings (`clonebay-settings`), dashboard state (`clonebay-storage`), character config (`eve-character-config-storage`), and diagnostics (`eve-log-store`).
+  - **Local UI Preferences (localStorage)**: User settings (`clonebay-settings`, `eve_mock_mode`), dashboard state (`clonebay-storage`), character config (`eve-character-config-storage`), and diagnostics (`eve-log-store`).
   - **Ephemeral PKCE Parameters (sessionStorage)**: `oauth_state` and `code_verifier` are purged immediately upon login completion or failure.
 - **Content Security Policy**: Because tokens are readable by any script running on the page, the CSP is the main defence against injected scripts. It is sent as an HTTP header (no `'unsafe-eval'`, no `'unsafe-inline'` for scripts). `npm run build` runs `scripts/csp-hashes.mjs`, which hashes each inline Next.js bootstrap script and writes per-route CSP rules into `out/_headers`.
 - **Wipe Button**: A wipe button in the UI (`/trust` and `/settings`) clears stored tokens, localStorage, and session state.

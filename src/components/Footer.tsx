@@ -5,7 +5,7 @@ import { CCP_LEGAL_NOTICE, REPO_URL, UNOFFICIAL_NOTICE } from '../config/constan
 export const Footer: React.FC = () => {
   return (
     <footer className="w-full border-t border-zinc-800 bg-eve-panel font-mono text-xs text-zinc-400 mt-auto">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col gap-4">
+      <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 py-6 flex flex-col gap-4">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-zinc-800 pb-4">
           <p className="text-zinc-300 tracking-wider">
             {UNOFFICIAL_NOTICE}

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { CharacterStatus, StatusLight } from '../store/slices/types';
+import { formatFatigueTimer } from '../utils/formatters';
 
 export type PresenterStatus = 'green' | 'yellow' | 'red' | 'offline';
 
@@ -13,7 +14,8 @@ export function mapStatus(s: StatusLight): PresenterStatus {
   }
 }
 
-export function useCharacterPresenter(status: CharacterStatus | undefined, characterId: string) {
+// eslint-disable-next-line react-hooks/purity
+export function useCharacterPresenter(status: CharacterStatus | undefined, characterId: string, nowMs: number = Date.now()) {
   const clonesContext = status?.clonesContext;
   const clonesContextGroups = useMemo(() => {
     if (!clonesContext) return undefined;
@@ -48,9 +50,10 @@ export function useCharacterPresenter(status: CharacterStatus | undefined, chara
 
   const clonesCount = status.clones ? status.clones.jump_clones.length : 0;
   const maxClones = status.maxClones || 0;
-  const fatigueTimer = status.fatigue?.jump_fatigue_expire_date 
-    ? new Date(status.fatigue.jump_fatigue_expire_date).toLocaleString() 
-    : '00:00:00';
+  const fatigueTimer = formatFatigueTimer(status.fatigue?.jump_fatigue_expire_date, nowMs);
+  const fatigueContext = (fatigueTimer !== '00:00:00' && status.fatigue?.jump_fatigue_expire_date)
+    ? { jumpFatigueExpireDate: status.fatigue.jump_fatigue_expire_date }
+    : undefined;
   const activeShip = status.ship?.ship_name ?? 'Capsule';
   const activeOrders = status.marketOrders ? (Array.isArray(status.marketOrders) ? status.marketOrders.length : status.marketOrders.count) : 0;
   const unreadMail = status.mail?.total_unread_count !== undefined ? status.mail.total_unread_count : 0;
@@ -62,9 +65,9 @@ export function useCharacterPresenter(status: CharacterStatus | undefined, chara
     maxClones,
     clonesContext: clonesContextGroups,
     fatigueTimer,
-    fatigueContext: status.fatigue?.jump_fatigue_expire_date ? { jumpFatigueExpireDate: status.fatigue.jump_fatigue_expire_date } : undefined,
+    fatigueContext,
     activeShip,
-    shipContext: status.ship ? { shipName: status.ship.ship_name, typeName: status.ship.ship_type_id.toString() } : undefined,
+    shipContext: status.ship ? { shipName: status.ship.ship_name, typeName: status.shipTypeName || status.ship.ship_type_id.toString() } : undefined,
     activeOrders,
     ordersContext,
     unreadMail,
@@ -92,6 +95,7 @@ export function useCharacterPresenter(status: CharacterStatus | undefined, chara
     locationText,
     isk,
     totalSp,
+    spContext: status.spContext,
     metrics,
     statuses,
     alerts,

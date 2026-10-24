@@ -42,4 +42,24 @@ describe('CharacterSettingsDialog', () => {
     const config = useCharacterConfigStore.getState().configs[123];
     expect(config?.visibility.trackSkills).toBe(false);
   });
+
+  it('renders characterName in heading when provided and applies truncate classes', () => {
+    useCharacterConfigStore.setState({ configs: {} });
+    render(
+      <CharacterSettingsDialog characterId="char-1" characterName="Pilot Alpha" isOpen={true} onClose={vi.fn()} />
+    );
+    const heading = screen.getByRole('heading', { name: /Settings \/\/ Pilot Alpha/i });
+    expect(heading).toBeInTheDocument();
+    expect(heading).toHaveClass('truncate', 'min-w-0', 'pr-2');
+  });
+
+  it('applies overflow-hidden on outer body wrapper to pin tabs', () => {
+    useCharacterConfigStore.setState({ configs: {} });
+    const { container } = render(
+      <CharacterSettingsDialog characterId="char-1" isOpen={true} onClose={vi.fn()} />
+    );
+    const bodyWrapper = container.querySelector('.max-h-\\[85vh\\]');
+    expect(bodyWrapper).toBeInTheDocument();
+    expect(bodyWrapper).toHaveClass('overflow-hidden');
+  });
 });

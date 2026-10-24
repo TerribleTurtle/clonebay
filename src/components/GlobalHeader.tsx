@@ -8,7 +8,7 @@ export const GlobalHeader: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-40 w-full bg-eve-panel border-b border-status-cyan/30 shadow-[0_4px_20px_rgba(34,211,238,0.05)]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+      <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
         {/* Left Side: Logo / Brand */}
         <div className="flex items-center gap-4">
           <Link href="/" className="flex items-center gap-3 group focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 p-2 min-h-[44px] min-w-[44px]" onClick={() => setIsMobileMenuOpen(false)}>

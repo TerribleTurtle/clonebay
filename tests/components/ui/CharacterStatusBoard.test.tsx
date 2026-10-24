@@ -41,4 +41,17 @@ describe('CharacterStatusBoard', () => {
     expect(screen.queryByText('SKILL')).not.toBeInTheDocument();
     expect(screen.getByText('PI')).toBeInTheDocument();
   });
+
+  it('applies responsive gap and padding classes for mobile layout', () => {
+    const statuses = {
+      skill: 'green' as const,
+      pi: 'green' as const,
+      indy: 'green' as const,
+      mail: 'green' as const,
+      war: 'green' as const,
+    };
+    const { container } = render(<CharacterStatusBoard statuses={statuses} />);
+    const boardContainer = container.querySelector('.bg-zinc-900\\/40');
+    expect(boardContainer).toHaveClass('gap-3', 'sm:gap-6', 'px-3', 'sm:px-6');
+  });
 });

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { CharacterCard } from '../../src/components/CharacterCard';
 
@@ -70,6 +70,53 @@ describe('CharacterCard', () => {
 
     const piLabel = screen.getByText('PI');
     expect(piLabel.closest('div')).toHaveClass('text-status-red');
+
+    // Verify UI/UX layout improvements
+    const heading = screen.getByRole('heading', { name: 'Test Pilot' });
+    expect(heading).toHaveClass('pr-24', 'truncate');
+
+    expect(screen.getByTitle('Settings')).toHaveClass('text-zinc-400');
+    expect(screen.getByTitle('Remove Character')).toHaveClass('text-zinc-400');
+    expect(screen.getByText('[Jita IV - Moon 4]')).toHaveClass('max-w-full', 'truncate');
+  });
+
+  it('passes characterName to CharacterSettingsDialog when opened', () => {
+    render(<CharacterCard characterId="char-1" />);
+    const settingsBtn = screen.getByTitle('Settings');
+    fireEvent.click(settingsBtn);
+
+    expect(screen.getByRole('heading', { name: /Settings \/\/ Test Pilot/i })).toBeInTheDocument();
+  });
+
+  it('renders SP context tooltip when spContext is present', () => {
+    vi.useFakeTimers();
+    useBoundStore.getState().updateCharacterStatus('char-1', {
+      name: 'Test Pilot',
+      locationName: 'Jita IV - Moon 4',
+      isk: 1000000,
+      totalSp: 5000000,
+      unallocatedSp: 100000,
+      spContext: { current: 5000000, unallocated: 100000, ratePerHour: 2250 },
+      clones: { jump_clones: [] },
+      skills: 'Green',
+      industry: 'Green',
+      pi: 'Green',
+      walletStatus: 'Green',
+      locationStatus: 'Green',
+      mailStatus: 'Green',
+      cloneStatus: 'Green'
+    });
+
+    render(<CharacterCard characterId="char-1" />);
+    const spRow = screen.getByLabelText('Total SP: 5,100,000').closest('span')!;
+    act(() => {
+      fireEvent.pointerMove(spRow);
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(screen.getAllByText(/Unallocated: 100,000 SP/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Rate: 2,250 SP\/hr/).length).toBeGreaterThan(0);
+    vi.useRealTimers();
   });
 
   it('calls onRemove when remove button is clicked', async () => {

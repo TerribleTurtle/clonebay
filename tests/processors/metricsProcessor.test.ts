@@ -1,6 +1,8 @@
 import type { IEsiService } from '../../src/services/esi/IEsiService';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { processMetrics, type EsiMetricsContext } from '../../src/workers/processors/metricsProcessor';
+import { EsiShipSchema } from '../../src/schemas/esi';
+import characterShipRaw from '../fixtures/character_ship.json';
 
 import { fetchSdeSystem } from '../../src/services/esi/sdeClient';
 
@@ -94,5 +96,50 @@ describe('metricsProcessor', () => {
     };
 
     await expect(processMetrics(context)).rejects.toThrow('Upstream error');
+  });
+
+  it('should resolve shipTypeName when ship.ship_type_id is defined', async () => {
+    const baseShip = EsiShipSchema.parse(characterShipRaw);
+    const mockResolveNames = vi.fn().mockResolvedValue({
+      status: 'Green',
+      cached: false,
+      data: [{ id: baseShip.ship_type_id, name: 'Megathron', category: 'inventory_type' }]
+    });
+
+    const context: EsiMetricsContext = {
+      charId: 'char-1',
+      charName: 'Test Char',
+      charSkillsResult: undefined,
+      walletResult: undefined,
+      locationResult: undefined,
+      shipResult: { status: 'Green', cached: false, data: baseShip },
+      skillsResult: undefined,
+      clonesResult: undefined,
+      fatigueResult: undefined,
+      transactionsResult: undefined,
+      mailLabelsResult: undefined,
+      contractsResult: undefined,
+      marketOrdersResult: undefined,
+      isMockMode: false,
+      postMessage: mockPostMessage,
+      esiService: {
+        character: { getMail: vi.fn(), getCharacterSkills: vi.fn() },
+        universe: { resolveNames: mockResolveNames }
+      } as unknown as IEsiService,
+      accessToken: 'token'
+    };
+
+    const promise = processMetrics(context);
+    await vi.runAllTimersAsync();
+    await promise;
+
+    expect(mockPostMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'ESI_METRICS_UPDATE',
+      payload: expect.objectContaining({
+        characterId: 'char-1',
+        ship: baseShip,
+        shipTypeName: 'Megathron'
+      })
+    }));
   });
 });

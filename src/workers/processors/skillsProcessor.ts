@@ -2,30 +2,9 @@ import { calculateSkillQueueStatus } from "../../utils/thresholds";
 import type { EsiSkillQueue } from "../../schemas/esi";
 import type { EsiResponse } from "../../services/esi/esiClient";
 import { logger } from "../../utils/logger";
-
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
-const MINUTES_PER_HOUR = 60;
-const HOURS_PER_DAY = 24;
-const MS_PER_MINUTE = MS_PER_SECOND * SECONDS_PER_MINUTE;
-const MS_PER_HOUR = MS_PER_MINUTE * MINUTES_PER_HOUR;
-const MS_PER_DAY = MS_PER_HOUR * HOURS_PER_DAY;
+import { formatDuration } from "../../utils/formatters";
 
 const MAX_DISPLAYED_SKILLS = 3;
-
-function formatDuration(ms: number): string {
-  if (ms <= 0) return '0s';
-  const minutes = Math.floor((ms / MS_PER_MINUTE) % SECONDS_PER_MINUTE);
-  const hours = Math.floor((ms / MS_PER_HOUR) % HOURS_PER_DAY);
-  const days = Math.floor(ms / MS_PER_DAY);
-
-  const parts = [];
-  if (days > 0) parts.push(`${days}d`);
-  if (hours > 0) parts.push(`${hours}h`);
-  if (minutes > 0) parts.push(`${minutes}m`);
-  if (parts.length === 0) return '< 1m';
-  return parts.join(' ');
-}
 
 export async function processSkills(
   charId: string,

@@ -19,7 +19,7 @@ export default function DebugPage() {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-300 p-6 font-mono flex flex-col">
+    <div className="flex-1 bg-zinc-950 text-zinc-300 p-6 font-mono flex flex-col">
       <header className="flex justify-between items-center mb-6 border-b border-zinc-800 pb-4">
         <div className="flex items-center gap-4">
           <Link 

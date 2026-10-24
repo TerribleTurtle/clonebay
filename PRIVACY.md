@@ -22,7 +22,7 @@ All persistent application data is stored locally within your browser using stan
   > [!NOTE]
   > Tokens are stored locally as plain JSON records in IndexedDB without application-level encryption. They are isolated to the Clone Bay origin by your browser's Same-Origin Policy.
 - **ESI Response Cache**: Cached responses from CCP's ESI endpoints, keyed by the full request URL (`https://esi.evetech.net/...`), respecting HTTP cache headers to minimize network usage.
-- **`eve_name_cache`**: Caches resolved entity names (character names, corporation names, solar systems) to avoid redundant lookups.
+- **`eve_name_cache`**: Caches resolved entity names (character names, corporation names, solar systems, stations, and ship/item types) to avoid redundant lookups.
 - **SDE Cache (`sde_type_*`, `sde_system_*`)**: Caches static data export type and solar system definitions.
 - **`eve_notifications_<characterId>`**: Caches retrieved character notifications for alert calculations.
 - **`eve_wallet_journal_<characterId>`**: Caches recent wallet transactions and journal entries.

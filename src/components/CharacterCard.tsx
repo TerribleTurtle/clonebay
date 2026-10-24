@@ -51,6 +51,7 @@ export function CharacterCard({ characterId, onRemove }: CharacterCardProps) {
     locationText,
     isk,
     totalSp,
+    spContext,
     statuses,
     alerts,
     metrics,
@@ -65,7 +66,7 @@ export function CharacterCard({ characterId, onRemove }: CharacterCardProps) {
         <button 
           type="button"
           onClick={() => setIsSettingsOpen(true)}
-          className="text-zinc-600 hover:text-amber-500 active:text-amber-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-cyan font-mono text-xs sm:text-xs text-sm cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center leading-none transition-colors"
+          className="text-zinc-400 hover:text-amber-500 active:text-amber-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-cyan font-mono text-xs sm:text-xs text-sm cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center leading-none transition-colors"
           title="Settings"
         >
           [⚙]
@@ -73,7 +74,7 @@ export function CharacterCard({ characterId, onRemove }: CharacterCardProps) {
         <button 
           type="button"
           onClick={handleRemove}
-          className="text-zinc-600 hover:text-status-red active:text-status-red focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-red font-mono text-xs sm:text-xs text-sm cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center leading-none transition-colors"
+          className="text-zinc-400 hover:text-status-red active:text-status-red focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-red font-mono text-xs sm:text-xs text-sm cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center leading-none transition-colors"
           title="Remove Character"
         >
           [X]
@@ -81,18 +82,18 @@ export function CharacterCard({ characterId, onRemove }: CharacterCardProps) {
       </div>
 
       {/* Top Header Section */}
-      <div className="flex flex-col sm:flex-row gap-4 p-4 pb-2">
+      <div className="flex flex-row items-start gap-3 sm:gap-4 p-4 pb-2">
         <CharacterPortrait characterId={Number(characterId)} characterName={displayName} />
         
         <div className="flex-1 flex flex-col justify-center min-w-0 pt-1">
-          <h2 className="text-xl font-bold text-status-yellow truncate tracking-wide font-sans mb-1 pr-6">
+          <h2 className="text-xl font-bold text-status-yellow truncate tracking-wide font-sans mb-1 pr-24">
             {displayName}
           </h2>
           
           <TooltipProvider delayDuration={200}>
             <Tooltip>
               <TooltipTrigger asChild>
-                <div className="text-xs text-eve-cryo font-mono tracking-wider truncate mb-2 cursor-help w-fit hover:text-status-cyan transition-colors" aria-label={`Location: ${locationText}`}>
+                <div className="text-xs text-eve-cryo font-mono tracking-wider truncate mb-2 cursor-help w-fit max-w-full hover:text-status-cyan transition-colors" aria-label={`Location: ${locationText}`}>
                   [{locationText}]
                 </div>
               </TooltipTrigger>
@@ -106,16 +107,30 @@ export function CharacterCard({ characterId, onRemove }: CharacterCardProps) {
                 )}
               </TooltipContent>
             </Tooltip>
-          </TooltipProvider>
 
-          <div className="flex flex-col gap-1 text-xs font-mono tabular-nums" role="status" aria-live="polite">
-            <span className="text-zinc-400 flex items-center gap-1">
-              ISK: <span className="text-status-yellow font-bold tabular-nums" aria-label={`ISK: ${isk}`}>{isk === '---' ? <SkeletonText width="w-16" /> : isk}</span>
-            </span>
-            <span className="text-zinc-400 flex items-center gap-1">
-              Total SP: <span className="text-status-green font-bold tabular-nums" aria-label={`Total SP: ${totalSp}`}>{totalSp === '---' ? <SkeletonText width="w-16" /> : totalSp}</span>
-            </span>
-          </div>
+            <div className="flex flex-col gap-1 text-xs font-mono tabular-nums" role="status" aria-live="polite">
+              <span className="text-zinc-400 flex items-center gap-1 truncate">
+                ISK: <span className="text-status-yellow font-bold tabular-nums" aria-label={`ISK: ${isk}`}>{isk === '---' ? <SkeletonText width="w-16" /> : isk}</span>
+              </span>
+              {spContext ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="text-zinc-400 flex items-center gap-1 truncate cursor-help w-fit">
+                      Total SP: <span className="text-status-green font-bold tabular-nums" aria-label={`Total SP: ${totalSp}`}>{totalSp === '---' ? <SkeletonText width="w-16" /> : totalSp}</span>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="bg-eve-tactical border-eve-border text-zinc-300 font-mono text-xs rounded-none shadow-[0_0_8px_rgba(34,211,238,0.2)]">
+                    <p>Unallocated: {spContext.unallocated.toLocaleString()} SP</p>
+                    <p>Rate: {spContext.ratePerHour.toLocaleString()} SP/hr</p>
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <span className="text-zinc-400 flex items-center gap-1 truncate">
+                  Total SP: <span className="text-status-green font-bold tabular-nums" aria-label={`Total SP: ${totalSp}`}>{totalSp === '---' ? <SkeletonText width="w-16" /> : totalSp}</span>
+                </span>
+              )}
+            </div>
+          </TooltipProvider>
         </div>
       </div>
 
@@ -135,6 +150,7 @@ export function CharacterCard({ characterId, onRemove }: CharacterCardProps) {
         />
         <CharacterSettingsDialog 
           characterId={characterId}
+          characterName={displayName}
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}
         />

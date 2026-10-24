@@ -42,6 +42,10 @@ export class StatePersistenceService {
     this.hydrateStore('eve-character-config-storage', useCharacterConfigStore);
     this.hydrateStore('eve-log-store', useLogStore);
     this.hydrateStore('clonebay-settings', useSettingsStore);
+    const rawMock = safeLocalStorage.getItem('eve_mock_mode');
+    if (rawMock !== null) {
+      useSettingsStore.getState().setMockMode(rawMock === 'true');
+    }
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any, no-restricted-syntax

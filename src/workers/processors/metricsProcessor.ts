@@ -1,4 +1,3 @@
- 
 import { fetchSdeSystem } from "../../services/esi/sdeClient";
 import { logger } from "../../utils/logger";
 import { mockFleet } from "../../utils/mockFleet";
@@ -91,6 +90,7 @@ export async function processMetrics(context: EsiMetricsContext) {
 
     let locationName = undefined;
     let stationName = undefined;
+    let shipTypeName = undefined;
 
     if (locationId) {
       locationName = await fetchSdeSystem(locationId).catch((err) => {
@@ -98,14 +98,23 @@ export async function processMetrics(context: EsiMetricsContext) {
         throw err;
       });
     }
+
+    const nameCache = new NameCacheService(esiService.universe);
     
     if (stationId) {
-      const nameCache = new NameCacheService(esiService.universe);
       const resolved = await nameCache.resolveIdsToNames([stationId]).catch((err) => {
         logger.error(`Failed to resolve station id ${stationId}`, err);
         throw err;
       });
       stationName = resolved[stationId];
+    }
+
+    if (ship?.ship_type_id) {
+      const resolvedShip = await nameCache.resolveIdsToNames([ship.ship_type_id]).catch((err) => {
+        logger.error(`Failed to resolve ship type id ${ship.ship_type_id}`, err);
+        throw err;
+      });
+      shipTypeName = resolvedShip[ship.ship_type_id];
     }
 
     const clones = clonesResult?.data;
@@ -126,11 +135,9 @@ export async function processMetrics(context: EsiMetricsContext) {
     const mailStatus = calculateMailStatus(mail?.total_unread_count);
     const cloneStatus = calculateCloneStatus(clones?.last_clone_jump_date, now);
 
-    const nameCache = new NameCacheService(esiService.universe);
     const clonesContext = await buildClonesContext(clones || { jump_clones: [] }, nameCache);
     const mailContext = await buildMailContext(charId, esiService, accessToken, nameCache);
     const spContext = await buildSpContext(charId, totalSp, unallocatedSp, esiService, accessToken);
-
 
     postMessage({
       type: "ESI_METRICS_UPDATE",
@@ -148,6 +155,7 @@ export async function processMetrics(context: EsiMetricsContext) {
         structureId,
         location,
         ship,
+        shipTypeName,
         clones,
         fatigue,
         transactions,
