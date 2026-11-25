@@ -5,6 +5,10 @@ import path from 'path'
 export default defineConfig({
   plugins: [react()],
   test: {
+    include: [
+      'src/**/*.{test,spec}.{ts,tsx,js,jsx}',
+      'tests/**/*.{test,spec}.{ts,tsx,js,jsx}',
+    ],
     environment: 'jsdom',
     env: {
       NEXT_PUBLIC_EVE_CLIENT_ID: 'test-client-id',

@@ -22,7 +22,7 @@ Closes #(issue number)
 Please verify each of the following before requesting review:
 
 - [ ] Ran `npm run verify` and all checks passed (`type-check`, `verify-mocks`, `lint`, `test:core`, `deps:check`).
-- [ ] Adheres to [AGENTS.md](AGENTS.md) conventions (strict TypeScript, no `any`, no unsafe `as` casts, fail loudly).
+- [ ] Adheres to [CONTRIBUTING.md](CONTRIBUTING.md) architecture and code conventions (strict TypeScript, no `any`, no unsafe `as` casts, fail loudly).
 - [ ] Zod schemas enforce `.strict()` on ESI models.
 - [ ] Zustand stores remain pure state containers (I/O and side effects isolated to repositories/services).
 - [ ] Any test mock data uses real fixtures cloned from `tests/fixtures/` and validates via `npm run verify-mocks`.

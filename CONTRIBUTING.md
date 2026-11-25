@@ -34,7 +34,7 @@ To authenticate against the live ESI API during local development, register a fr
 
 - **Application Type**: Web or Native (PKCE)
 - **Callback URL**: `http://localhost:3006/auth/callback`
-- **Scopes**: Select the required scopes listed in `src/auth/esiAuth.ts` (or see the [README.md](README.md#getting-started))
+- **Scopes**: Select the required scopes listed in `src/auth/esiAuth.ts` (or see [README.md](README.md#local-development-setup))
 
 Set your Client ID in `.env`:
 
@@ -72,7 +72,7 @@ Every check must exit with code `0`.
 
 ## Architecture & Code Conventions
 
-For the comprehensive ruleset, refer directly to [AGENTS.md](AGENTS.md). The core standards include:
+The core architectural and coding standards enforced across the repository include:
 
 - **Static Export SPA**: The app is built with Next.js App Router using `output: 'export'`. Client components make direct CORS `fetch` calls to ESI. Server-side features (`app/api/`, `"use server"`, `middleware.ts`, Next.js image optimizer) are strictly banned.
 - **Zero Secrets & PKCE Only**: EVE SSO access and refresh tokens live exclusively in client-side IndexedDB (`eve_auth_tokens`). `EVE_CLIENT_SECRET` is banned.

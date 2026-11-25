@@ -57,16 +57,6 @@ yarn-error.log*
 .vercel/
 
 # ==========================================
-# Agent & Session Memory (Ephemeral)
-# ==========================================
-# Note: AGENTS.md remains tracked as permanent project instruction
-findings.md
-task_plan.md
-progress.md
-.agents/scratch/
-scratch/
-
-# ==========================================
 # Git Worktrees & Local Tooling
 # ==========================================
 .worktrees/
@@ -99,3 +89,4 @@ desktop.ini
 # Keys & Certificates
 # ==========================================
 *.pem
+*.key
