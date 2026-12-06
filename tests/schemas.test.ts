@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { EsiMarketOrderSchema, EsiSkillQueueSchema } from '../src/schemas/esi';
+import {
+  EsiTokenRefreshResponseSchema,
+  EsiOAuthErrorResponseSchema,
+  EveSsoJwtPayloadSchema,
+} from '../src/schemas/auth';
 import { configSchema } from '../src/lib/schemas/configSchema';
+import mockOauth from './fixtures/mockOauth.json';
 
 describe('ESI Schema Validation', () => {
   describe('EsiMarketOrderSchema', () => {
@@ -146,6 +152,54 @@ describe('ESI Schema Validation', () => {
       };
       const result = configSchema.safeParse(valid);
       expect(result.success).toBe(true);
+    });
+  });
+
+  describe('Auth Schemas (.strict())', () => {
+    it('EsiTokenRefreshResponseSchema parses valid refresh payload and rejects unknown keys', () => {
+      expect(EsiTokenRefreshResponseSchema.safeParse(mockOauth).success).toBe(true);
+      expect(
+        EsiTokenRefreshResponseSchema.safeParse({
+          ...mockOauth,
+          unexpected_field: 'intruder',
+        }).success
+      ).toBe(false);
+    });
+
+    it('EsiOAuthErrorResponseSchema parses OAuth error JSON and rejects unknown keys', () => {
+      expect(
+        EsiOAuthErrorResponseSchema.safeParse({
+          error: 'invalid_grant',
+          error_description: 'The refresh token is expired.',
+          sso_status: 400,
+        }).success
+      ).toBe(true);
+      expect(
+        EsiOAuthErrorResponseSchema.safeParse({
+          error: 'invalid_grant',
+          unexpected_field: true,
+        }).success
+      ).toBe(false);
+    });
+
+    it('EveSsoJwtPayloadSchema enforces valid issuer, positive exp, and strict keys', () => {
+      const payloadSegment = mockOauth.access_token.split('.')[1];
+      if (!payloadSegment) {
+        throw new Error('Invalid mockOauth.access_token JWT fixture');
+      }
+      const normalized = payloadSegment.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+      const baseJwt: Record<string, unknown> = JSON.parse(atob(padded));
+      expect(EveSsoJwtPayloadSchema.safeParse(baseJwt).success).toBe(true);
+      expect(
+        EveSsoJwtPayloadSchema.safeParse({ ...baseJwt, iss: 'https://login.eveonline.com' }).success
+      ).toBe(true);
+      expect(
+        EveSsoJwtPayloadSchema.safeParse({ ...baseJwt, iss: 'https://evil.example.com' }).success
+      ).toBe(false);
+      expect(
+        EveSsoJwtPayloadSchema.safeParse({ ...baseJwt, unknown_claim: 'x' }).success
+      ).toBe(false);
     });
   });
 });

@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import '@testing-library/jest-dom';
+import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import CallbackPage from '../src/app/auth/callback/page';
 import { exchangeCodeForToken } from '../src/services/esi/ssoClient';
 import { clearAuthDictionary, getAuthDictionary } from '../src/auth/AuthRepository';
+import { useBoundStore } from '../src/store/useBoundStore';
+import { DEFAULT_OFFLINE_STATUS } from '../src/store/slices/types';
 
 const mockPush = vi.fn();
 let mockSearchParams = new URLSearchParams();
@@ -57,6 +60,12 @@ describe('Auth Callback', () => {
     sessionStorage.setItem('oauth_state', 'correct-state');
     sessionStorage.setItem('code_verifier', 'test-verifier');
 
+    useBoundStore.getState().updateCharacterStatus('123456789', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Test Character',
+      authExpired: true,
+    });
+
     vi.mocked(exchangeCodeForToken).mockResolvedValue({
       accessToken: 'fake-access',
       refreshToken: 'fake-refresh',
@@ -77,6 +86,139 @@ describe('Auth Callback', () => {
       refreshToken: 'fake-refresh',
       characterName: 'Test Character'
     });
+    expect(useBoundStore.getState().characters['123456789']?.authExpired).toBe(false);
+  });
+
+  it('guards against React StrictMode double-execution and clears PKCE storage once', async () => {
+    mockSearchParams.set('code', 'strict-code');
+    mockSearchParams.set('state', 'strict-state');
+
+    sessionStorage.setItem('oauth_state', 'strict-state');
+    sessionStorage.setItem('code_verifier', 'strict-verifier');
+
+    vi.mocked(exchangeCodeForToken).mockResolvedValue({
+      accessToken: 'strict-access',
+      refreshToken: 'strict-refresh',
+      expiresIn: 1200,
+      characterId: '987654321',
+      characterName: 'Strict Pilot',
+    });
+
+    render(
+      <StrictMode>
+        <CallbackPage />
+      </StrictMode>
+    );
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/');
+    });
+
+    expect(exchangeCodeForToken).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Authentication Failed')).not.toBeInTheDocument();
+    expect(sessionStorage.getItem('oauth_state')).toBeNull();
+    expect(sessionStorage.getItem('code_verifier')).toBeNull();
+  });
+
+  it('surfaces ?error and error_description query params, cleans up PKCE session storage, and navigates home on Return to Terminal', async () => {
+    mockSearchParams.set('error', 'access_denied');
+    mockSearchParams.set('error_description', 'The user denied the authorization request');
+    sessionStorage.setItem('oauth_state', 'pending-state');
+    sessionStorage.setItem('code_verifier', 'pending-verifier');
+
+    render(<CallbackPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Authentication Failed')).toBeInTheDocument();
+      expect(
+        screen.getByText(/The user denied the authorization request/i)
+      ).toBeInTheDocument();
+      expect(screen.getByText(/access_denied/i)).toBeInTheDocument();
+    });
+
+    expect(exchangeCodeForToken).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('oauth_state')).toBeNull();
+    expect(sessionStorage.getItem('code_verifier')).toBeNull();
+
+    const recoveryButton = screen.getByRole('button', { name: /Return to Terminal/i });
+    fireEvent.click(recoveryButton);
+    expect(mockPush).toHaveBeenCalledWith('/');
+  });
+
+  it('serializes handleCallback IDB write via navigator.locks for the authenticated character', async () => {
+    mockSearchParams.set('code', 'lock-code');
+    mockSearchParams.set('state', 'lock-state');
+    sessionStorage.setItem('oauth_state', 'lock-state');
+    sessionStorage.setItem('code_verifier', 'lock-verifier');
+
+    const events: string[] = [];
+    let releaseExistingRefreshLock!: () => void;
+    const existingRefreshBarrier = new Promise<void>((resolve) => {
+      releaseExistingRefreshLock = resolve;
+    });
+
+    const originalLocks = navigator.locks;
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: async (
+          name: string,
+          optionsOrCallback: LockOptions | (() => Promise<unknown>),
+          maybeCallback?: () => Promise<unknown>
+        ) => {
+          events.push(`lock-request:${name}`);
+          await existingRefreshBarrier;
+          events.push(`lock-acquired:${name}`);
+          const cb =
+            typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback;
+          if (!cb) {
+            throw new Error('Missing lock callback');
+          }
+          return cb();
+        },
+      },
+    });
+
+    vi.mocked(exchangeCodeForToken).mockResolvedValue({
+      accessToken: 'callback-locked-access',
+      refreshToken: 'callback-locked-refresh',
+      expiresIn: 1200,
+      characterId: '555666777',
+      characterName: 'Locked Pilot',
+    });
+
+    try {
+      render(<CallbackPage />);
+
+      await waitFor(() => {
+        expect(events).toContain('lock-request:eve_oauth_refresh:555666777');
+      });
+
+      // Before the lock is granted, callback must NOT have written over in-flight refresh state
+      expect((await getAuthDictionary())['555666777']).toBeUndefined();
+      expect(mockPush).not.toHaveBeenCalled();
+
+      releaseExistingRefreshLock();
+
+      await waitFor(() => {
+        expect(mockPush).toHaveBeenCalledWith('/');
+      });
+
+      expect(events).toEqual([
+        'lock-request:eve_oauth_refresh:555666777',
+        'lock-acquired:eve_oauth_refresh:555666777',
+      ]);
+      expect((await getAuthDictionary())['555666777']).toEqual({
+        accessToken: 'callback-locked-access',
+        refreshToken: 'callback-locked-refresh',
+        characterName: 'Locked Pilot',
+      });
+    } finally {
+      Object.defineProperty(navigator, 'locks', {
+        configurable: true,
+        value: originalLocks,
+      });
+    }
   });
 });
 

@@ -1,6 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { addOrUpdateCharacter, getAuthDictionary, setAuthDictionary, removeCharacter, StorageError } from '../../src/auth/AuthRepository';
-import { clear } from 'idb-keyval';
+import {
+  addOrUpdateCharacter,
+  updateExistingCharacter,
+  clearAuthDictionary,
+  getAuthDictionary,
+  setAuthDictionary,
+  removeCharacter,
+  StorageError,
+} from '../../src/auth/AuthRepository';
+import { clear, keys } from 'idb-keyval';
 import 'fake-indexeddb/auto';
 
 let failIdb = false;
@@ -120,5 +128,64 @@ describe('AuthRepository', () => {
       refreshToken: 'refresh',
       characterName: 'Alice'
     })).rejects.toThrow(StorageError);
+  });
+
+  it('updateExistingCharacter updates existing character and preserves sibling records', async () => {
+    await addOrUpdateCharacter('char1', {
+      accessToken: 'old-access',
+      refreshToken: 'old-refresh',
+      characterName: 'Alice',
+    });
+    await addOrUpdateCharacter('char2', {
+      accessToken: 'bob-access',
+      refreshToken: 'bob-refresh',
+      characterName: 'Bob',
+    });
+
+    const updated = await updateExistingCharacter('char1', (current) => ({
+      ...current,
+      accessToken: 'new-access',
+      refreshToken: 'new-refresh',
+    }));
+
+    expect(updated).toEqual({
+      accessToken: 'new-access',
+      refreshToken: 'new-refresh',
+      characterName: 'Alice',
+    });
+    const dict = await getAuthDictionary();
+    expect(dict['char1']?.accessToken).toBe('new-access');
+    expect(dict['char2']?.characterName).toBe('Bob');
+  });
+
+  it('updateExistingCharacter returns null and never resurrects removed or wiped characters', async () => {
+    await addOrUpdateCharacter('char1', {
+      accessToken: 'old-access',
+      refreshToken: 'old-refresh',
+      characterName: 'Alice',
+    });
+    await removeCharacter('char1');
+
+    const afterRemove = await updateExistingCharacter('char1', (current) => ({
+      ...current,
+      accessToken: 'zombie-access',
+    }));
+    expect(afterRemove).toBeNull();
+    expect((await getAuthDictionary())['char1']).toBeUndefined();
+
+    await clearAuthDictionary();
+    const afterWipe = await updateExistingCharacter('char1', (current) => ({
+      ...current,
+      accessToken: 'zombie-access',
+    }));
+    expect(afterWipe).toBeNull();
+    expect(await keys()).toEqual([]);
+  });
+
+  it('updateExistingCharacter throws StorageError on IDB failure', async () => {
+    failIdb = true;
+    await expect(
+      updateExistingCharacter('char1', (current) => current)
+    ).rejects.toThrow(StorageError);
   });
 });

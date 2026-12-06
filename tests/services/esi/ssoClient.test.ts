@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { exchangeCodeForToken } from '../../../src/services/esi/ssoClient';
+import { EveSsoJwtPayloadSchema } from '../../../src/schemas/auth';
+import mockOauth from '../../fixtures/mockOauth.json';
 
 describe('ssoClient', () => {
   const mockClientId = 'client_123';
@@ -7,11 +9,16 @@ describe('ssoClient', () => {
   const mockCode = 'code_123';
   const mockCodeVerifier = 'verifier_123';
 
+  const NOW_SEC = 1717424000;
+
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW_SEC * 1000));
     vi.stubGlobal('fetch', vi.fn());
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -22,32 +29,105 @@ describe('ssoClient', () => {
     return `${header}.${payloadStr}.${signature}`;
   };
 
-  it('should successfully exchange code and decode JWT base64 manually', async () => {
-    const mockPayload = {
-      sub: 'CHARACTER:EVE:123456',
-      name: 'Test Character',
-      scp: ['esi-skills.read_skills.v1']
-    };
+  const decodeFixtureJwtPayload = (): Record<string, unknown> => {
+    const payloadSegment = mockOauth.access_token.split('.')[1];
+    if (!payloadSegment) {
+      throw new Error('Invalid mockOauth.access_token JWT fixture');
+    }
+    const normalized = payloadSegment.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+    const validated = EveSsoJwtPayloadSchema.parse(JSON.parse(atob(padded)));
+    return { ...validated };
+  };
 
+  const buildValidPayload = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+    ...decodeFixtureJwtPayload(),
+    iss: 'login.eveonline.com',
+    sub: 'CHARACTER:EVE:123456',
+    name: 'Test Character',
+    azp: mockClientId,
+    aud: [mockClientId, 'EVE Online'],
+    exp: NOW_SEC + 1200,
+    scp: ['esi-skills.read_skills.v1'],
+    ...overrides,
+  });
+
+  const mockTokenResponse = (payload: Record<string, unknown>) => {
     const mockResponse = {
-      access_token: createMockToken(mockPayload),
-      expires_in: 1200,
-      token_type: 'Bearer',
-      refresh_token: 'refresh_123'
+      ...mockOauth,
+      access_token: createMockToken(payload),
     };
 
-    vi.mocked(fetch).mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => mockResponse,
-      text: async () => JSON.stringify(mockResponse)
-    } as unknown as Response);
+    vi.mocked(fetch).mockImplementation(
+      async () => new Response(JSON.stringify(mockResponse), { status: 200 })
+    );
+
+    return mockResponse;
+  };
+
+  it('should successfully exchange code and decode JWT base64 manually', async () => {
+    const mockPayload = buildValidPayload();
+    const mockResponse = mockTokenResponse(mockPayload);
 
     const result = await exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri);
     
     expect(result.characterId).toBe('123456');
     expect(result.characterName).toBe('Test Character');
     expect(result.accessToken).toBe(mockResponse.access_token);
+  });
+
+  it('accepts https://login.eveonline.com issuer and aud-only client match', async () => {
+    const payload = buildValidPayload({ iss: 'https://login.eveonline.com', aud: mockClientId });
+    delete payload['azp'];
+    mockTokenResponse(payload);
+
+    const result = await exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri);
+    expect(result.characterId).toBe('123456');
+  });
+
+  it('rejects untrusted or missing iss claim', async () => {
+    mockTokenResponse(buildValidPayload({ iss: 'https://attacker.example.com' }));
+    await expect(
+      exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri)
+    ).rejects.toThrow();
+
+    const noIss = buildValidPayload();
+    delete noIss['iss'];
+    mockTokenResponse(noIss);
+    await expect(
+      exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri)
+    ).rejects.toThrow();
+  });
+
+  it('rejects mismatched or missing azp and aud claims', async () => {
+    mockTokenResponse(buildValidPayload({ azp: 'other_client_id' }));
+    await expect(
+      exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri)
+    ).rejects.toThrow('azp');
+
+    mockTokenResponse(buildValidPayload({ aud: ['EVE Online'] }));
+    await expect(
+      exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri)
+    ).rejects.toThrow('aud');
+
+    const missingAudience = buildValidPayload();
+    delete missingAudience['azp'];
+    delete missingAudience['aud'];
+    mockTokenResponse(missingAudience);
+    await expect(
+      exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri)
+    ).rejects.toThrow('azp or aud');
+  });
+
+  it('enforces Exact Zero Boundary on JWT exp claim (exp <= nowSec rejects, exp > nowSec passes)', async () => {
+    mockTokenResponse(buildValidPayload({ exp: NOW_SEC }));
+    await expect(
+      exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri)
+    ).rejects.toThrow('expired');
+
+    mockTokenResponse(buildValidPayload({ exp: NOW_SEC + 1 }));
+    const validAtPlusOne = await exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri);
+    expect(validAtPlusOne.characterId).toBe('123456');
   });
 
   it('should fail loudly on network drop', async () => {
@@ -58,25 +138,7 @@ describe('ssoClient', () => {
   });
 
   it('should fail loudly on invalid scp scopes structure (Zod parsing error)', async () => {
-    const mockPayload = {
-      sub: 'CHARACTER:EVE:123456',
-      name: 'Test Character',
-      scp: { invalid: 'type' } // Invalid scp scope format
-    };
-
-    const mockResponse = {
-      access_token: createMockToken(mockPayload),
-      expires_in: 1200,
-      token_type: 'Bearer',
-      refresh_token: 'refresh_123'
-    };
-
-    vi.mocked(fetch).mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => mockResponse,
-      text: async () => JSON.stringify(mockResponse)
-    } as unknown as Response);
+    mockTokenResponse(buildValidPayload({ scp: { invalid: 'type' } }));
 
     await expect(exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri))
       .rejects.toThrow();

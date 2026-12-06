@@ -1,10 +1,11 @@
-import { HttpClient, HttpInterceptor, HttpRequest } from '../../utils/http/httpClient';
+import { HttpClient, HttpInterceptor, HttpNext, HttpRequest, HttpResponse } from '../../utils/http/httpClient';
 import { getCachedEsiData, setCachedEsiData } from './esiCache';
 import { logger } from '../../utils/logger';
 import { z } from 'zod';
 import { esiQueueInterceptor } from '../../utils/esiQueue';
 import { checkDailyDowntime, getAdjustedNow, isPaused, updateClockDrift, checkAndApplyRateLimitError, sleep } from './esiRateLimit';
-import { refreshAccessToken } from '../../auth/AuthService';
+import { getAuthDictionary } from '../../auth/AuthRepository';
+import { refreshAccessTokenWithMetadata, type RefreshAccessTokenResult } from '../../auth/AuthService';
 
 const DEFAULT_RETRIES = 3;
 const HTTP_STATUS_OK = 200;
@@ -88,11 +89,35 @@ export const esiRateLimitInterceptor: HttpInterceptor = async (req, next) => {
   return response;
 };
 
+async function refreshAndRetry(
+  req: HttpRequest,
+  next: HttpNext
+): Promise<{ response: HttpResponse; fromNetwork: boolean }> {
+  let refreshed: RefreshAccessTokenResult;
+  try {
+    if (!req.context.characterId) {
+      throw new Error("Missing characterId for token refresh");
+    }
+    refreshed = await refreshAccessTokenWithMetadata(req.context.characterId, req.context.accessToken);
+  } catch (refreshError) {
+    logger.error('Failed to refresh token:', refreshError);
+    throw refreshError;
+  }
+  req.context.accessToken = refreshed.accessToken;
+  req.headers = { ...req.headers, 'Authorization': `Bearer ${refreshed.accessToken}` };
+  return { response: await next(req), fromNetwork: refreshed.fromNetwork };
+}
+
 export const esiAuthInterceptor: HttpInterceptor = async (req, next) => {
-  req.headers = {
-    ...req.headers,
-    'Accept': 'application/json'
-  };
+  req.headers = { ...req.headers, 'Accept': 'application/json' };
+
+  if (req.context.accessToken && req.context.characterId) {
+    const authDict = await getAuthDictionary();
+    const storedToken = authDict[req.context.characterId]?.accessToken;
+    if (storedToken && storedToken !== req.context.accessToken) {
+      req.context.accessToken = storedToken;
+    }
+  }
 
   if (req.context.accessToken) {
     req.headers['Authorization'] = `Bearer ${req.context.accessToken}`;
@@ -102,19 +127,18 @@ export const esiAuthInterceptor: HttpInterceptor = async (req, next) => {
     req.headers['Content-Type'] = 'application/json';
   }
 
-  const response = await next(req);
+  let response = await next(req);
 
   if (response.status === HTTP_STATUS_UNAUTHORIZED) {
-    try {
-      if (!req.context.characterId) {
-        throw new Error("Missing characterId for token refresh");
-      }
-      req.context.accessToken = await refreshAccessToken(req.context.characterId);
-      req.headers['Authorization'] = `Bearer ${req.context.accessToken}`;
-      return await next(req);
-    } catch (refreshError) {
-      logger.error('Failed to refresh token:', refreshError);
-      throw refreshError;
+    const firstAttempt = await refreshAndRetry(req, next);
+    response = firstAttempt.response;
+
+    if (response.status === HTTP_STATUS_UNAUTHORIZED && !firstAttempt.fromNetwork) {
+      response = (await refreshAndRetry(req, next)).response;
+    }
+
+    if (response.status >= HTTP_STATUS_BAD_REQUEST) {
+      throw new Error(`ESI request failed with status ${response.status}`);
     }
   }
 
@@ -124,7 +148,7 @@ export const esiAuthInterceptor: HttpInterceptor = async (req, next) => {
 export const esiRetryInterceptor: HttpInterceptor = async (req, next) => {
   const maxRetries = req.context.retries ?? DEFAULT_RETRIES;
   
-  const attempt = async (retriesLeft: number): Promise<import('../../utils/http/httpClient').HttpResponse> => {
+  const attempt = async (retriesLeft: number): Promise<HttpResponse> => {
     const response = await next(req);
     
     if (response.status === HTTP_STATUS_TOO_MANY_REQUESTS || response.status >= HTTP_STATUS_INTERNAL_SERVER_ERROR) {
@@ -155,9 +179,9 @@ export const esiClient = new HttpClient()
   .use(esiCacheInterceptor)
   .use(esiPauseInterceptor)
   .use(esiQueueInterceptor)
-  .use(esiRateLimitInterceptor)
   .use(esiAuthInterceptor)
-  .use(esiRetryInterceptor);
+  .use(esiRetryInterceptor)
+  .use(esiRateLimitInterceptor);
 
 export async function fetchEsi<T>(options: EsiRequestOptions<T>, retries: number = DEFAULT_RETRIES): Promise<EsiResponse<T>> {
   try {
@@ -174,6 +198,9 @@ export async function fetchEsi<T>(options: EsiRequestOptions<T>, retries: number
     const res = await esiClient.request(req);
     if (res.status === HTTP_STATUS_NOT_MODIFIED) {
       throw new Error('ESI request failed with status 304: Not Modified');
+    }
+    if (res.status === HTTP_STATUS_UNAUTHORIZED) {
+      throw new Error(`ESI request failed with status ${res.status}`);
     }
     
     let parsedData: T | null = null;

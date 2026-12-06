@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+export const VALID_EVE_SSO_ISSUERS = [
+  'login.eveonline.com',
+  'https://login.eveonline.com',
+] as const;
+
 export const EveSsoTokenResponseSchema = z.object({
   access_token: z.string(),
   expires_in: z.number().int().positive(),
@@ -9,12 +14,30 @@ export const EveSsoTokenResponseSchema = z.object({
 
 export type EveSsoTokenResponse = z.infer<typeof EveSsoTokenResponseSchema>;
 
+export const EsiTokenRefreshResponseSchema = z.object({
+  access_token: z.string().min(1),
+  expires_in: z.number().int().positive().optional(),
+  token_type: z.string().optional(),
+  refresh_token: z.string().min(1).optional(),
+}).strict();
+
+export type EsiTokenRefreshResponse = z.infer<typeof EsiTokenRefreshResponseSchema>;
+
+export const EsiOAuthErrorResponseSchema = z.object({
+  error: z.string(),
+  error_description: z.string().optional(),
+  error_uri: z.string().optional(),
+  sso_status: z.number().int().optional(),
+}).strict();
+
+export type EsiOAuthErrorResponse = z.infer<typeof EsiOAuthErrorResponseSchema>;
+
 export const EveSsoJwtPayloadSchema = z.object({
   aud: z.union([z.string(), z.array(z.string())]).optional(),
   azp: z.string().optional(),
-  exp: z.number().int().positive().optional(),
+  exp: z.number().int().positive(),
   iat: z.number().int().positive().optional(),
-  iss: z.string().optional(),
+  iss: z.enum(VALID_EVE_SSO_ISSUERS),
   jti: z.string().optional(),
   kid: z.string().optional(),
   name: z.string(),
