@@ -69,8 +69,8 @@ You have full control over your stored credentials and character data:
 
 1. **Local Terminal Wipe**:
    - Navigate to `/trust` or `/settings` in Clone Bay.
-   - Click **Execute Terminal Wipe** / **Wipe Data**.
-   - This immediately clears the `eve_auth_tokens` dictionary in IndexedDB, flushes all `localStorage` keys, clears `sessionStorage`, and resets the application state.
+   - Click **Execute Terminal Wipe** / **Initiate Total Local Data Wipe**.
+   - This immediately cancels pending debounced persistence timers, clears all IndexedDB entries (including `eve_auth_tokens`, ESI/SDE/name caches, notifications, and wallet journal records), resets all in-memory Zustand stores (`useBoundStore`, `useCharacterConfigStore`, `useLogStore`, and `useSettingsStore`), and clears `localStorage` and `sessionStorage`.
 2. **Revoke EVE SSO Authorizations**:
    - To invalidate refresh tokens so they can never be used again, visit CCP's official authorized applications portal:
    - [Manage Authorized Applications on developers.eveonline.com](https://developers.eveonline.com/authorized-apps)

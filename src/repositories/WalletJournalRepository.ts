@@ -1,4 +1,4 @@
-import { get, set } from "idb-keyval";
+import { get, set, del } from "idb-keyval";
 import { StorageError } from "../auth/AuthRepository";
 import type { EsiWalletJournalEntry } from "../schemas/esi";
 
@@ -21,5 +21,13 @@ export async function getCharacterWalletJournal(characterId: string): Promise<Es
     return data || [];
   } catch (error) {
     throw new StorageError(`Failed to get wallet journal for character ${characterId} from storage`, error);
+  }
+}
+
+export async function deleteCharacterWalletJournal(characterId: string): Promise<void> {
+  try {
+    await del(getStoreKey(characterId));
+  } catch (error) {
+    throw new StorageError(`Failed to delete wallet journal for character ${characterId} from storage`, error);
   }
 }

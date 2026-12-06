@@ -1,4 +1,4 @@
-import { get } from "idb-keyval";
+import { getAuthDictionary, type AuthDictionary } from "../auth/AuthRepository";
 import { logger } from "../utils/logger";
 import { mockFleet } from "../utils/mockFleet";
 import { LiveEsiService } from "../services/esi/LiveEsiService";
@@ -9,6 +9,7 @@ import type { EsiResponse } from "../services/esi/esiClient";
 import type { EsiCorporationStructure } from "../schemas/esi/corporation";
 import { fetchCharacterData } from "./characterFetcher";
 import type { WorkerContext } from "./types";
+import { DEFAULT_OFFLINE_STATUS } from "../store/slices/types";
 
 const POLLING_INTERVAL_SECONDS = 60;
 const MS_PER_SECOND = 1000;
@@ -17,6 +18,43 @@ const MS_PER_SECOND = 1000;
 let isPolling = false;
 let pollingTimeout: number | null = null;
 let activeMockMode = false;
+const expiredRefreshTokens = new Set<string>();
+
+export function resetExpiredTokensForTests() {
+  expiredRefreshTokens.clear();
+}
+
+function clearExpiredTokensForCharacter(charId: string) {
+  const prefix = `${charId}:`;
+  for (const key of expiredRefreshTokens) {
+    if (key.startsWith(prefix)) {
+      expiredRefreshTokens.delete(key);
+    }
+  }
+}
+
+async function readLatestAuthDict(fallback: AuthDictionary): Promise<AuthDictionary> {
+  try {
+    return await getAuthDictionary();
+  } catch (err) {
+    logger.error("ESI Worker: Failed to re-read auth dictionary after expiry", err);
+    return fallback;
+  }
+}
+
+function emitAuthExpiredUpdate(workerContext: WorkerContext, charId: string, logWarning = true) {
+  if (logWarning) {
+    logger.warn(`ESI Worker: OAuth session expired for character ${charId}; re-authentication required.`);
+  }
+  workerContext.postMessage({
+    type: 'ESI_METRICS_UPDATE',
+    payload: {
+      characterId: charId,
+      ...DEFAULT_OFFLINE_STATUS,
+      authExpired: true,
+    },
+  });
+}
 
 export async function handleWorkerMessage(event: MessageEvent, workerContext: WorkerContext) {
   const { type, isMockMode } = event.data;
@@ -65,34 +103,104 @@ async function pollData(esiService: IEsiService, workerContext: WorkerContext): 
     number,
     Promise<EsiResponse<EsiCorporationStructure[]> | null>
   >();
-  let authTokens;
-  try {
-    authTokens = await get("eve_auth_tokens");
-  } catch (err) {
-    logger.error("ESI Worker: Failed to get auth tokens", err);
-    return;
-  }
-
-  if (authTokens === undefined && !isMockMode) {
-    logger.warn("ESI Worker: No auth tokens found in indexedDB.");
-    return;
+  let authDict: AuthDictionary = {};
+  if (!isMockMode) {
+    try {
+      authDict = await getAuthDictionary();
+    } catch (err) {
+      logger.error("ESI Worker: Failed to get auth tokens", err);
+      return;
+    }
   }
 
   const characterIds = isMockMode
     ? mockFleet.map((c) => c.characterId)
-    : Object.keys(authTokens || {});
+    : Object.keys(authDict);
+
+  if (!isMockMode) {
+    workerContext.postMessage({ type: 'AUTH_SYNC', payload: { authenticatedIds: characterIds } });
+    if (characterIds.length === 0) {
+      logger.warn("ESI Worker: No auth tokens found in indexedDB.");
+      return;
+    }
+  }
 
   const characterPromises = characterIds.map(async (charId) => {
-    const tokenInfo = authTokens ? authTokens[charId] : undefined;
-    await fetchCharacterData(
+    const tokenInfo = isMockMode ? undefined : authDict[charId];
+    const tokenKey = !isMockMode && tokenInfo?.refreshToken
+      ? `${charId}:${tokenInfo.refreshToken}`
+      : null;
+
+    if (tokenKey && expiredRefreshTokens.has(tokenKey)) {
+      emitAuthExpiredUpdate(workerContext, charId, false);
+      return;
+    }
+
+    const isCharacterStillAuthenticated = async () =>
+      Boolean((await readLatestAuthDict(authDict))[charId]?.refreshToken);
+
+    const { authExpired } = await fetchCharacterData(
       charId,
       tokenInfo,
       isMockMode,
       workerContext,
       esiService,
       nameCache,
-      structuresCache
+      structuresCache,
+      isCharacterStillAuthenticated
     );
+
+    if (isMockMode) return;
+
+    if (!authExpired) {
+      clearExpiredTokensForCharacter(charId);
+      return;
+    }
+
+    const latestDict = await readLatestAuthDict(authDict);
+    const latestToken = latestDict[charId];
+    if (!latestToken?.refreshToken) {
+      clearExpiredTokensForCharacter(charId);
+      return;
+    }
+
+    if (latestToken.refreshToken === tokenInfo?.refreshToken) {
+      expiredRefreshTokens.add(`${charId}:${latestToken.refreshToken}`);
+      emitAuthExpiredUpdate(workerContext, charId);
+      return;
+    }
+
+    const rotatedKey = `${charId}:${latestToken.refreshToken}`;
+    if (expiredRefreshTokens.has(rotatedKey)) {
+      emitAuthExpiredUpdate(workerContext, charId, false);
+      return;
+    }
+
+    const retryOutcome = await fetchCharacterData(
+      charId,
+      latestToken,
+      false,
+      workerContext,
+      esiService,
+      nameCache,
+      structuresCache,
+      isCharacterStillAuthenticated
+    );
+    if (!retryOutcome.authExpired) {
+      clearExpiredTokensForCharacter(charId);
+      return;
+    }
+
+    const postRetryDict = await readLatestAuthDict(latestDict);
+    const postRetryToken = postRetryDict[charId];
+    if (!postRetryToken?.refreshToken) {
+      clearExpiredTokensForCharacter(charId);
+      return;
+    }
+    if (postRetryToken.refreshToken === latestToken.refreshToken) {
+      expiredRefreshTokens.add(rotatedKey);
+    }
+    emitAuthExpiredUpdate(workerContext, charId);
   });
 
   await Promise.allSettled(characterPromises);

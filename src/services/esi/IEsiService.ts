@@ -57,7 +57,7 @@ export interface ICharacterEsiService {
 }
 
 export interface IUniverseEsiService {
-  getCorporationStructures(corpId: number, accessToken: string): Promise<EsiResponse<EsiCorporationStructure[]> | null>;
+  getCorporationStructures(corpId: number, charId: string, accessToken: string): Promise<EsiResponse<EsiCorporationStructure[]> | null>;
   resolveNames(ids: number[]): Promise<EsiResponse<EsiResolvedName[]> | null>;
   getWar(warId: number): Promise<EsiResponse<EsiWar> | null>;
 }

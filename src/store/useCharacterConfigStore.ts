@@ -24,6 +24,7 @@ interface CharacterConfigState {
   setOverride: (charId: string, key: keyof CharacterOverrides, value: number) => void;
   clearOverride: (charId: string, key: keyof CharacterOverrides) => void;
   setVisibility: (charId: string, key: keyof CharacterVisibility, value: boolean) => void;
+  deleteCharacterConfig: (charId: string) => void;
 }
 
 const getDefaultConfig = (): CharacterConfig => ({
@@ -89,6 +90,13 @@ export const useCharacterConfigStore = create<CharacterConfigState>()(
             },
           },
         };
+      }),
+    deleteCharacterConfig: (charId) =>
+      set((state) => {
+        if (!(charId in state.configs)) return state;
+        const nextConfigs = { ...state.configs };
+        delete nextConfigs[charId];
+        return { configs: nextConfigs };
       }),
   })
 );

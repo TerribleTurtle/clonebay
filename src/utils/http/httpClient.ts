@@ -73,16 +73,13 @@ export class HttpClient {
    * // Validate response.data with Zod down the line
    */
   async request(req: HttpRequest): Promise<HttpResponse> {
-    let index = 0;
-    
-    const next: HttpNext = async (currentReq: HttpRequest): Promise<HttpResponse> => {
-      if (index < this.interceptors.length) {
-        const interceptor = this.interceptors[index];
-        index++;
+    const dispatch = async (stepIndex: number, currentReq: HttpRequest): Promise<HttpResponse> => {
+      if (stepIndex < this.interceptors.length) {
+        const interceptor = this.interceptors[stepIndex];
         if (!interceptor) {
           throw new Error("Interceptor is undefined");
         }
-        return interceptor(currentReq, next);
+        return interceptor(currentReq, (nextReq) => dispatch(stepIndex + 1, nextReq));
       }
       
       const fetchOptions: RequestInit = {
@@ -121,6 +118,6 @@ export class HttpClient {
       };
     };
 
-    return await next(req);
+    return await dispatch(0, req);
   }
 }

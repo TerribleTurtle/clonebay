@@ -1,8 +1,15 @@
 import { renderHook, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useDataWipe } from '../../src/hooks/useDataWipe';
 import * as AuthRepository from '../../src/auth/AuthRepository';
 import { BrowserStorageService } from '../../src/services/BrowserStorageService';
+import { StatePersistenceService } from '../../src/services/StatePersistenceService';
+import { WorkerService } from '../../src/services/WorkerService';
+import { WorkerManager } from '../../src/workers/WorkerManager';
+import { useBoundStore, DEFAULT_OFFLINE_STATUS } from '../../src/store/useBoundStore';
+import { useCharacterConfigStore } from '../../src/store/useCharacterConfigStore';
+import { useLogStore } from '../../src/store/useLogStore';
+import { useSettingsStore } from '../../src/store/useSettingsStore';
 
 const mockPush = vi.fn();
 vi.mock('next/navigation', () => ({
@@ -24,20 +31,141 @@ describe('useDataWipe', () => {
     vi.resetAllMocks();
   });
 
-  it('wipes all data and redirects on confirm', async () => {
+  afterEach(() => {
+    WorkerManager.resetForTests();
+    StatePersistenceService.cleanup();
+    vi.useRealTimers();
+    localStorage.clear();
+  });
+
+  it('wipes all data, stops the worker first, and returns true on confirm', async () => {
     const originalConfirm = window.confirm;
     window.confirm = vi.fn(() => true);
+    const callOrder: string[] = [];
+    const stopSpy = vi.spyOn(WorkerService.getManager(), 'stop').mockImplementation(() => {
+      callOrder.push('worker.stop');
+    });
+    vi.mocked(AuthRepository.clearAuthDictionary).mockImplementation(async () => {
+      callOrder.push('clearAuthDictionary');
+    });
 
     const { result } = renderHook(() => useDataWipe());
     
+    let didWipe: boolean | undefined;
     await act(async () => {
-      await result.current.handleWipeData('Are you sure?');
+      didWipe = await result.current.handleWipeData('Are you sure?');
     });
 
+    expect(didWipe).toBe(true);
     expect(window.confirm).toHaveBeenCalledWith('Are you sure?');
+    expect(stopSpy).toHaveBeenCalledTimes(1);
+    expect(callOrder).toEqual(['worker.stop', 'clearAuthDictionary']);
     expect(AuthRepository.clearAuthDictionary).toHaveBeenCalledTimes(1);
     expect(BrowserStorageService.clearAllStorage).toHaveBeenCalledTimes(1);
     expect(mockPush).toHaveBeenCalledWith('/');
+
+    stopSpy.mockRestore();
+    window.confirm = originalConfirm;
+  });
+
+  it('returns false without wiping or stopping worker when confirm is cancelled', async () => {
+    const originalConfirm = window.confirm;
+    window.confirm = vi.fn(() => false);
+    const stopSpy = vi.spyOn(WorkerService.getManager(), 'stop');
+
+    const { result } = renderHook(() => useDataWipe());
+
+    let didWipe: boolean | undefined;
+    await act(async () => {
+      didWipe = await result.current.handleWipeData('Cancel me?');
+    });
+
+    expect(didWipe).toBe(false);
+    expect(stopSpy).not.toHaveBeenCalled();
+    expect(AuthRepository.clearAuthDictionary).not.toHaveBeenCalled();
+    expect(BrowserStorageService.clearAllStorage).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+
+    stopSpy.mockRestore();
+    window.confirm = originalConfirm;
+  });
+
+  it('returns false and alerts when storage wipe throws', async () => {
+    const originalConfirm = window.confirm;
+    const originalAlert = window.alert;
+    window.confirm = vi.fn(() => true);
+    window.alert = vi.fn();
+    vi.mocked(AuthRepository.clearAuthDictionary).mockRejectedValueOnce(new Error('IDB locked'));
+
+    const { result } = renderHook(() => useDataWipe());
+
+    let didWipe: boolean | undefined;
+    await act(async () => {
+      didWipe = await result.current.handleWipeData('Fail wipe?');
+    });
+
+    expect(didWipe).toBe(false);
+    expect(window.alert).toHaveBeenCalledWith(
+      'CRITICAL ERROR: Failed to wipe data. Tokens may still exist.'
+    );
+    expect(mockPush).not.toHaveBeenCalled();
+
+    window.confirm = originalConfirm;
+    window.alert = originalAlert;
+  });
+
+  it('cancels pending persistence timers and resets all four stores so wiped PII and logs never resurrect', async () => {
+    vi.useFakeTimers();
+    const originalConfirm = window.confirm;
+    window.confirm = vi.fn(() => true);
+    vi.mocked(AuthRepository.clearAuthDictionary).mockResolvedValue();
+    vi.mocked(BrowserStorageService.clearAllStorage).mockImplementation(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+
+    StatePersistenceService.subscribe();
+
+    // Populate all 4 stores + queue pending debounced writes
+    useBoundStore.getState().updateCharacterStatus('char-pii', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Sensitive Pilot',
+      isk: 12_345_678_900,
+      locationName: '1DQ1-A',
+      mailContext: { unreadSubjects: ['Top Secret Corp Mail'] },
+    });
+    useBoundStore.getState().setLastPolled(1700000000000);
+    useCharacterConfigStore.getState().setVisibility('char-pii', 'trackMail', false);
+    useLogStore.getState().addLog({
+      id: 'log-pii',
+      timestamp: 1700000000000,
+      level: 'info',
+      message: 'Sensitive log message',
+      source: 'worker',
+    });
+    useSettingsStore.getState().setMockMode(true);
+
+    const { result } = renderHook(() => useDataWipe());
+
+    await act(async () => {
+      await result.current.handleWipeData('Confirm total wipe?');
+    });
+
+    // Advance well past the 1000ms persistence debounce window
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+
+    expect(useBoundStore.getState().characters).toEqual({});
+    expect(useBoundStore.getState().lastPolled).toBeNull();
+    expect(useCharacterConfigStore.getState().configs).toEqual({});
+    expect(useLogStore.getState().logs).toEqual([]);
+    expect(useSettingsStore.getState().isMockMode).toBe(false);
+
+    expect(localStorage.getItem('clonebay-storage')).toBeNull();
+    expect(localStorage.getItem('eve-character-config-storage')).toBeNull();
+    expect(localStorage.getItem('eve-log-store')).toBeNull();
+    expect(localStorage.getItem('clonebay-settings')).toBeNull();
 
     window.confirm = originalConfirm;
   });

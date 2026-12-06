@@ -10,7 +10,8 @@ export class MockUniverseEsiService implements IUniverseEsiService {
     constructor(private fetcher: EsiMockFetcher) {
     }
 
-    getCorporationStructures(_corpId: number, _accessToken: string): Promise<EsiResponse<EsiCorporationStructure[]> | null> {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    getCorporationStructures(_corpId: number, _charId: string, _accessToken: string): Promise<EsiResponse<EsiCorporationStructure[]> | null> {
         return Promise.resolve(null);
     }
 

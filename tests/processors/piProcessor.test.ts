@@ -4,6 +4,7 @@ import { EsiPlanetSchema, EsiPlanetLayoutSchema, type EsiPlanetLayout } from '..
 import mockPlanetsRaw from '../fixtures/mockPlanets.json';
 import piLayoutRaw from '../fixtures/pi_layout.json';
 import { PI_SDE_DATA } from '../../src/utils/piSdeData';
+import { OAuthExpiredError } from '../../src/errors/AuthErrors';
 
 describe('piProcessor', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -172,6 +173,27 @@ describe('piProcessor', () => {
       type: 'ESI_DATA_UPDATE',
       payload: expect.objectContaining({ characterId: 'char-1', dataType: 'pi', status: 'Red' })
     });
+  });
+
+  it('re-throws OAuthExpiredError for matching charId even when another planet layout was cached', async () => {
+    const now = new Date('2026-06-03T10:00:00Z').getTime();
+    vi.setSystemTime(now);
+
+    const basePlanet = EsiPlanetSchema.parse(mockPlanetsRaw[0]);
+    const twoPlanets = [
+      { ...basePlanet, planet_id: 40000001 },
+      { ...basePlanet, planet_id: 40000002 },
+    ];
+    const validLayout = EsiPlanetLayoutSchema.parse(piLayoutRaw);
+    const expiredErr = new OAuthExpiredError('char-1', 'OAuth expired', 400);
+
+    mockEsiService.industry.getPlanetLayout
+      .mockResolvedValueOnce({ status: 'Green', cached: true, data: validLayout })
+      .mockRejectedValueOnce(expiredErr);
+
+    await expect(
+      processPi('char-1', { status: 'Green', cached: true, data: twoPlanets }, mockEsiService, 'token', mockNameCache, mockPostMessage)
+    ).rejects.toBe(expiredErr);
   });
 });
 

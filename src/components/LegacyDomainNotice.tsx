@@ -36,10 +36,12 @@ export function LegacyDomainNotice({ children }: LegacyDomainNoticeProps) {
   const onWipeClick = async () => {
     setIsWiping(true);
     try {
-      await handleWipeData(
+      const wiped = await handleWipeData(
         "Are you sure you want to wipe all local data on clonebay.app? This will remove all stored EVE SSO tokens and character settings from this browser."
       );
-      setIsWiped(true);
+      if (wiped) {
+        setIsWiped(true);
+      }
     } finally {
       setIsWiping(false);
     }

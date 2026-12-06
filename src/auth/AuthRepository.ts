@@ -17,6 +17,13 @@ export type AuthDictionary = Record<string, CharacterAuth>;
 
 const AUTH_STORE_KEY = "eve_auth_tokens";
 
+class MissingCharacterAbort extends Error {
+  constructor() {
+    super("Character no longer exists in auth dictionary");
+    this.name = "MissingCharacterAbort";
+  }
+}
+
 /**
  * Retrieves the full dictionary of authenticated characters.
  */
@@ -55,6 +62,37 @@ export async function addOrUpdateCharacter(
     });
   } catch (error) {
     throw new StorageError(`Failed to add or update character ${characterId} in storage`, error);
+  }
+}
+
+/**
+ * Updates an existing character's auth record inside IndexedDB only when the entry still exists.
+ * Prevents resurrecting removed or wiped pilots during an in-flight token refresh.
+ */
+export async function updateExistingCharacter(
+  characterId: string,
+  updater: (current: CharacterAuth) => CharacterAuth
+): Promise<CharacterAuth | null> {
+  try {
+    let updatedAuth: CharacterAuth | null = null;
+    await update<AuthDictionary | undefined>(AUTH_STORE_KEY, (val) => {
+      const existing = val?.[characterId];
+      if (!val || !existing) {
+        throw new MissingCharacterAbort();
+      }
+      const nextAuth = updater(existing);
+      updatedAuth = nextAuth;
+      return {
+        ...val,
+        [characterId]: nextAuth,
+      };
+    });
+    return updatedAuth;
+  } catch (error) {
+    if (error instanceof MissingCharacterAbort) {
+      return null;
+    }
+    throw new StorageError(`Failed to update character ${characterId} in storage`, error);
   }
 }
 

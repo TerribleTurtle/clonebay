@@ -28,20 +28,24 @@ export default function PrivacyPage() {
             1. Client-Only Storage Architecture
           </h2>
           <p className="mb-4 text-zinc-400">
-            Clone Bay has no backend user database, no tracking cookies, and no analytics. All data remains exclusively inside your browser:
+            Clone Bay has no backend user database, no tracking or session cookies, no advertisements, and zero analytics (no Google Analytics, Sentry, or Mixpanel). All persistent data remains exclusively inside your browser:
           </p>
           <div className="space-y-4">
-            <div className="bg-eve-void border border-eve-border/50 p-4">
-              <strong className="block text-status-cyan uppercase mb-1">
+            <div className="bg-eve-void border border-eve-border/50 p-4 space-y-2">
+              <strong className="block text-status-cyan uppercase">
                 IndexedDB (Persistent Client Cache)
               </strong>
               <ul className="text-xs text-zinc-400 space-y-1 list-disc list-inside">
-                <li><code className="text-zinc-300">eve_auth_tokens</code>: EVE SSO access and refresh tokens</li>
-                <li><code className="text-zinc-300">eve_name_cache</code>: Cached entity ID-to-name mappings</li>
-                <li><strong className="text-zinc-300">ESI HTTP Cache:</strong> Cached ESI responses, keyed by full request URL (<code className="text-zinc-300">https://esi.evetech.net/...</code>)</li>
-                <li><code className="text-zinc-300">eve_notifications_*</code>: Cached character notification feeds</li>
-                <li><code className="text-zinc-300">eve_wallet_journal_*</code>: Cached wallet journal transactions</li>
+                <li><code className="text-zinc-300">eve_auth_tokens</code>: OAuth 2.0 access tokens, refresh tokens, and character names keyed by character ID</li>
+                <li><strong className="text-zinc-300">ESI Response Cache:</strong> Cached CCP ESI responses keyed by full request URL (<code className="text-zinc-300">https://esi.evetech.net/...</code>), respecting HTTP cache headers</li>
+                <li><code className="text-zinc-300">eve_name_cache</code>: Resolved entity names (characters, corporations, solar systems, stations, and ship/item types)</li>
+                <li><strong className="text-zinc-300">SDE Cache (<code className="text-zinc-300">sde_type_*</code>, <code className="text-zinc-300">sde_system_*</code>):</strong> Static data export type and solar system definitions</li>
+                <li><code className="text-zinc-300">eve_notifications_&lt;characterId&gt;</code>: Cached character notifications for alert calculations</li>
+                <li><code className="text-zinc-300">eve_wallet_journal_&lt;characterId&gt;</code>: Cached recent wallet journal entries and transactions</li>
               </ul>
+              <p className="text-xs text-zinc-400 border-l-2 border-status-yellow/70 pl-3 pt-1">
+                Tokens are stored locally as plain JSON records in IndexedDB without application-level encryption, isolated to the Clone Bay origin by your browser&apos;s Same-Origin Policy.
+              </p>
             </div>
 
             <div className="bg-eve-void border border-eve-border/50 p-4">
@@ -49,8 +53,12 @@ export default function PrivacyPage() {
                 localStorage & sessionStorage
               </strong>
               <ul className="text-xs text-zinc-400 space-y-1 list-disc list-inside">
-                <li><strong className="text-zinc-300">localStorage:</strong> User settings, warning thresholds, character roster visibility, and diagnostic logs</li>
-                <li><strong className="text-zinc-300">sessionStorage:</strong> Temporary PKCE verifier (<code className="text-zinc-300">code_verifier</code>), cleared immediately after login</li>
+                <li>
+                  <strong className="text-zinc-300">localStorage:</strong> Client UI state (<code className="text-zinc-300">clonebay-storage</code>), user preferences (<code className="text-zinc-300">clonebay-settings</code>), per-character visibility and alert overrides (<code className="text-zinc-300">eve-character-config-storage</code>), local diagnostic logs (<code className="text-zinc-300">eve-log-store</code>), and offline mock-mode flag (<code className="text-zinc-300">eve_mock_mode</code>)
+                </li>
+                <li>
+                  <strong className="text-zinc-300">sessionStorage:</strong> Short-lived CSRF token (<code className="text-zinc-300">oauth_state</code>) and PKCE verifier (<code className="text-zinc-300">code_verifier</code>), cleared immediately when the login callback completes (success or failure) and discarded when the tab closes
+                </li>
               </ul>
             </div>
           </div>
@@ -67,7 +75,7 @@ export default function PrivacyPage() {
             All character data, authentication exchanges, and game metrics are requested directly from official CCP servers from your browser:
           </p>
           <ul className="space-y-2 text-xs text-zinc-400 bg-eve-void p-4 border border-eve-border">
-            <li><span className="text-zinc-200 font-bold">login.eveonline.com:</span> Official EVE SSO OAuth 2.0 PKCE authentication handshake.</li>
+            <li><span className="text-zinc-200 font-bold">login.eveonline.com:</span> Official EVE SSO OAuth 2.0 PKCE authentication and token refresh.</li>
             <li><span className="text-zinc-200 font-bold">esi.evetech.net:</span> Direct EVE Swagger Interface calls for skills, industry, and planetary data.</li>
             <li><span className="text-zinc-200 font-bold">images.evetech.net:</span> Official character portraits and game type icons.</li>
           </ul>
@@ -91,7 +99,10 @@ export default function PrivacyPage() {
               The web app makes no requests to project-run servers; only static assets are loaded from the host (Cloudflare Pages).
             </p>
             <p>
-              All game data and authentication requests go directly to CCP (<code className="text-zinc-300">esi.evetech.net</code>, <code className="text-zinc-300">login.eveonline.com</code>, and <code className="text-zinc-300">images.evetech.net</code> per the CSP policy).
+              All game data and authentication requests go directly to CCP (<code className="text-zinc-300">esi.evetech.net</code>, <code className="text-zinc-300">login.eveonline.com</code>, and <code className="text-zinc-300">images.evetech.net</code> per the CSP policy). Review the{' '}
+              <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer" className="text-eve-cryo underline hover:text-status-cyan">Cloudflare Privacy Policy</a>{' '}
+              and{' '}
+              <a href="https://www.ccpgames.com/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-eve-cryo underline hover:text-status-cyan">CCP Games Privacy Policy</a>.
             </p>
           </div>
         </section>
@@ -113,15 +124,23 @@ export default function PrivacyPage() {
                   Local Terminal Wipe
                 </strong>
                 <p className="text-xs text-zinc-400 mb-4">
-                  Permanently wipe all tokens, caches, and roster preferences stored on this device.
+                  Trigger <strong className="text-zinc-300">Execute Terminal Wipe</strong> on <code className="text-zinc-300">/trust</code> or <strong className="text-zinc-300">Initiate Total Local Data Wipe</strong> on <code className="text-zinc-300">/settings</code>. This immediately cancels pending debounced persistence timers, clears all IndexedDB caches and tokens, resets all in-memory Zustand stores (<code className="text-zinc-300">useBoundStore</code>, <code className="text-zinc-300">useCharacterConfigStore</code>, <code className="text-zinc-300">useLogStore</code>, and <code className="text-zinc-300">useSettingsStore</code>), and clears localStorage and sessionStorage.
                 </p>
               </div>
-              <Link
-                href="/settings"
-                className="inline-block text-center py-2 px-4 border border-status-red text-status-red hover:bg-status-red/10 uppercase text-xs tracking-wider transition-colors"
-              >
-                Go to Settings Wipe
-              </Link>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Link
+                  href="/trust"
+                  className="flex-1 text-center py-2 px-3 border border-status-red text-status-red hover:bg-status-red/10 uppercase text-xs tracking-wider transition-colors"
+                >
+                  Trust Kill-Switch
+                </Link>
+                <Link
+                  href="/settings"
+                  className="flex-1 text-center py-2 px-3 border border-status-red text-status-red hover:bg-status-red/10 uppercase text-xs tracking-wider transition-colors"
+                >
+                  Settings Wipe
+                </Link>
+              </div>
             </div>
 
             <div className="bg-eve-void border border-eve-border/50 p-4 flex flex-col justify-between">
@@ -130,11 +149,11 @@ export default function PrivacyPage() {
                   Revoke CCP SSO Authorization
                 </strong>
                 <p className="text-xs text-zinc-400 mb-4">
-                  Revoke Clone Bay&apos;s OAuth access tokens directly on CCP Games&apos; servers.
+                  To permanently invalidate refresh tokens so they can never be used again, revoke <strong className="text-zinc-300">Clone Bay</strong> (or your personal developer application) on CCP Games&apos; official authorized applications portal.
                 </p>
               </div>
               <a
-                href="https://community.eveonline.com"
+                href="https://developers.eveonline.com/authorized-apps"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-block text-center py-2 px-4 border border-status-yellow text-status-yellow hover:bg-status-yellow/10 uppercase text-xs tracking-wider transition-colors"

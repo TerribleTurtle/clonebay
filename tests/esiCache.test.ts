@@ -1,6 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { getCachedEsiData, setCachedEsiData } from '../src/services/esi/esiCache';
-import { clear } from 'idb-keyval';
+import {
+  getCachedEsiData,
+  setCachedEsiData,
+  deleteCachedCharacterEsiData,
+} from '../src/services/esi/esiCache';
+import { clear, get, set } from 'idb-keyval';
+import characterShip from './fixtures/character_ship.json';
+import characterPublic from './fixtures/character_public.json';
+import characterTransactions from './fixtures/character_transactions.json';
+import mockCorporationStructures from './fixtures/mockCorporationStructures.json';
 
 describe('esiCache', () => {
   beforeEach(async () => {
@@ -85,6 +93,37 @@ describe('esiCache', () => {
     const resultAfter = await getCachedEsiData(url, Date.now());
     expect(resultAfter).not.toBeNull();
     expect(resultAfter?.eTag).toBe('null-etag');
+  });
+
+  it('purges /latest/ and /v1/ character ESI cache entries without touching prefix-colliding pilots or shared caches', async () => {
+    const now = Date.now();
+    const charLatestShip = 'https://esi.evetech.net/latest/characters/123/ship/';
+    const charLatestRoot = 'https://esi.evetech.net/latest/characters/123/';
+    const charV1Transactions = 'https://esi.evetech.net/v1/characters/123/wallet/transactions/';
+    const prefixCollisionPilot = 'https://esi.evetech.net/latest/characters/1230/ship/';
+    const sharedCorpStructures = 'https://esi.evetech.net/latest/corporations/98000001/structures/';
+    const sharedUniverseNames = 'https://esi.evetech.net/latest/universe/names/';
+
+    await setCachedEsiData(charLatestShip, { ...characterShip }, 'etag-1', null, now);
+    await setCachedEsiData(charLatestRoot, { ...characterPublic, corporation_id: 98000001 }, 'etag-2', null, now);
+    await setCachedEsiData(charV1Transactions, [{ ...characterTransactions[0]! }], 'etag-3', null, now);
+    await setCachedEsiData(prefixCollisionPilot, { ...characterShip, ship_name: 'Keep Ship' }, 'etag-4', null, now);
+    await setCachedEsiData(sharedCorpStructures, [{ ...mockCorporationStructures[0]! }], 'etag-5', null, now);
+    await setCachedEsiData(sharedUniverseNames, [], 'etag-6', null, now);
+    await set('eve_auth_tokens', { '1230': { accessToken: 'a', refreshToken: 'r', characterName: 'Keep' } });
+
+    await deleteCachedCharacterEsiData('123');
+
+    expect(await getCachedEsiData(charLatestShip, now)).toBeNull();
+    expect(await getCachedEsiData(charLatestRoot, now)).toBeNull();
+    expect(await getCachedEsiData(charV1Transactions, now)).toBeNull();
+
+    expect(await getCachedEsiData(prefixCollisionPilot, now)).not.toBeNull();
+    expect(await getCachedEsiData(sharedCorpStructures, now)).not.toBeNull();
+    expect(await getCachedEsiData(sharedUniverseNames, now)).not.toBeNull();
+    expect(await get('eve_auth_tokens')).toEqual({
+      '1230': { accessToken: 'a', refreshToken: 'r', characterName: 'Keep' },
+    });
   });
 });
 

@@ -3,6 +3,8 @@ import { LiveEsiService } from '../../../src/services/esi/LiveEsiService';
 import * as esiClientModule from '../../../src/services/esi/esiClient';
 import { z } from 'zod';
 import { logger } from '../../../src/utils/logger';
+import { EsiCorporationStructureSchema } from '../../../src/schemas/esi/corporation';
+import mockCorporationStructuresRaw from '../../fixtures/mockCorporationStructures.json';
 
 vi.mock('../../../src/services/esi/esiClient', () => ({
   fetchEsi: vi.fn()
@@ -72,6 +74,28 @@ describe('LiveEsiService', () => {
     expect(logger.error).toHaveBeenCalledWith(
       expect.stringContaining('ESI Worker: Error fetching skills'),
       genericError
+    );
+  });
+
+  it('passes charId (never corpId) as characterId in getCorporationStructures', async () => {
+    const service = new LiveEsiService();
+    const baseStructure = EsiCorporationStructureSchema.parse(mockCorporationStructuresRaw[0]);
+    const clonedStructure = { ...baseStructure };
+
+    vi.mocked(esiClientModule.fetchEsi).mockResolvedValueOnce({
+      data: [clonedStructure],
+      status: 'Green',
+      cached: false
+    });
+
+    const response = await service.universe.getCorporationStructures(98000001, 'char-director-1', 'valid-token');
+    expect(response?.data).toEqual([clonedStructure]);
+    expect(esiClientModule.fetchEsi).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://esi.evetech.net/latest/corporations/98000001/structures/',
+        accessToken: 'valid-token',
+        characterId: 'char-director-1'
+      })
     );
   });
 });

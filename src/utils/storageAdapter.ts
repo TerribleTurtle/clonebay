@@ -1,12 +1,24 @@
 import { logger } from './logger';
 
+const LOG_STORE_KEY = 'eve-log-store';
+let isReportingStorageError = false;
+
 export const safeLocalStorage = {
   getItem: (name: string): string | null => {
     try {
       if (typeof window === 'undefined') return null;
       return window.localStorage.getItem(name);
     } catch (e) {
-      logger.error('Failed to get item from localStorage', e);
+      if (!isReportingStorageError && name !== LOG_STORE_KEY) {
+        isReportingStorageError = true;
+        try {
+          logger.error('Failed to get item from localStorage', e);
+        } finally {
+          isReportingStorageError = false;
+        }
+      } else {
+        console.warn('Failed to get item from localStorage', e);
+      }
       return null;
     }
   },
@@ -16,7 +28,16 @@ export const safeLocalStorage = {
         window.localStorage.setItem(name, value);
       }
     } catch (e) {
-      logger.error('Failed to set item in localStorage', e);
+      if (!isReportingStorageError && name !== LOG_STORE_KEY) {
+        isReportingStorageError = true;
+        try {
+          logger.error('Failed to set item in localStorage', e);
+        } finally {
+          isReportingStorageError = false;
+        }
+      } else {
+        console.warn('Failed to set item in localStorage', e);
+      }
     }
   },
   removeItem: (name: string): void => {
@@ -25,7 +46,16 @@ export const safeLocalStorage = {
         window.localStorage.removeItem(name);
       }
     } catch (e) {
-      logger.error('Failed to remove item from localStorage', e);
+      if (!isReportingStorageError && name !== LOG_STORE_KEY) {
+        isReportingStorageError = true;
+        try {
+          logger.error('Failed to remove item from localStorage', e);
+        } finally {
+          isReportingStorageError = false;
+        }
+      } else {
+        console.warn('Failed to remove item from localStorage', e);
+      }
     }
   },
 };

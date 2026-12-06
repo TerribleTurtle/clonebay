@@ -1,18 +1,38 @@
 import { addOrUpdateCharacter } from "@/auth/AuthRepository";
+import { withCharacterRefreshLock } from "@/auth/AuthService";
 import { getPkceState, getCodeVerifier, clearPkceData } from "@/utils/PkceStorage";
 import { exchangeCodeForToken } from "@/services/esi/ssoClient";
-import { CsrfError, SessionDataError } from "@/errors/AuthErrors";
+import { CsrfError, SessionDataError, SsoError } from "@/errors/AuthErrors";
 import { ENV } from "@/config/env";
 import { generateRandomString, generateCodeChallenge } from "@/auth/pkce";
 import { buildEsiAuthUrl } from "@/auth/esiAuth";
 import { setPkceState, setCodeVerifier } from "@/utils/PkceStorage";
+import { useBoundStore } from "@/store/useBoundStore";
 export class AuthService {
   /**
    * Exchanges an authorization code for an access token, verifying PKCE.
    * Throws AuthErrors on failure.
    */
-  static async handleCallback(code: string | null, state: string | null): Promise<void> {
+  static async handleCallback(
+    code: string | null,
+    state: string | null,
+    oauthError?: string | null,
+    errorDescription?: string | null
+  ): Promise<void> {
     try {
+      const trimmedError = oauthError?.trim();
+      const trimmedDescription = errorDescription?.trim();
+      if (trimmedError) {
+        throw new SsoError(
+          trimmedDescription
+            ? `OAuth authorization failed (${trimmedError}): ${trimmedDescription}`
+            : `OAuth authorization failed: ${trimmedError}`
+        );
+      }
+      if (!code && trimmedDescription) {
+        throw new SsoError(`OAuth authorization failed: ${trimmedDescription}`);
+      }
+
       const savedState = getPkceState();
       const codeVerifier = getCodeVerifier();
 
@@ -34,11 +54,17 @@ export class AuthService {
         redirectUri
       );
 
-      // Store in IndexedDB dictionary
-      await addOrUpdateCharacter(characterId, {
-        accessToken,
-        refreshToken,
-        characterName,
+      // Store in IndexedDB dictionary under per-character refresh lock
+      await withCharacterRefreshLock(characterId, async () => {
+        await addOrUpdateCharacter(characterId, {
+          accessToken,
+          refreshToken,
+          characterName,
+        });
+
+        if (useBoundStore.getState().characters[characterId]) {
+          useBoundStore.getState().updateCharacterStatus(characterId, { authExpired: false });
+        }
       });
     } finally {
       // Clean up session storage regardless of success or failure

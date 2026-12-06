@@ -6,6 +6,7 @@ const SECONDS_PER_MINUTE = 60;
 const MS_PER_SECOND = 1000;
 const MAX_CACHE_ENTRIES = 500; // Limit to prevent unbounded growth
 const GC_PROBABILITY = 0.1;
+const ESI_ORIGIN_PREFIX = 'https://esi.evetech.net/';
 
 export interface CacheEntry<T> {
   data: T;
@@ -92,6 +93,24 @@ export async function setCachedEsiData<T>(
     }
   } catch (error) {
     logger.error(`Failed to set cache for ${url}`, error);
+    throw error;
+  }
+}
+
+export async function deleteCachedCharacterEsiData(characterId: string): Promise<void> {
+  if (!characterId) return;
+  try {
+    const characterSegment = `/characters/${characterId}/`;
+    const allKeys = await keys();
+    const keysToDelete = allKeys.filter(
+      (key): key is string =>
+        typeof key === 'string' &&
+        key.startsWith(ESI_ORIGIN_PREFIX) &&
+        key.includes(characterSegment)
+    );
+    await Promise.all(keysToDelete.map((key) => del(key)));
+  } catch (error) {
+    logger.error(`Failed to delete cached ESI data for character ${characterId}`, error);
     throw error;
   }
 }

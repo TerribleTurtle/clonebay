@@ -17,6 +17,7 @@ export const DEFAULT_OFFLINE_STATUS = {
 
 export interface CharacterStatus {
   name?: string;
+  authExpired?: boolean;
   isk?: number;
   totalSp?: number;
   unallocatedSp?: number;

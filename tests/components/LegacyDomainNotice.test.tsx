@@ -61,8 +61,8 @@ describe('LegacyDomainNotice', () => {
     );
   });
 
-  it('calls handleWipeData on wipe button click and transitions to confirmation state', async () => {
-    mockHandleWipeData.mockResolvedValue(undefined);
+  it('calls handleWipeData on wipe button click and transitions to confirmation state when confirmed', async () => {
+    mockHandleWipeData.mockResolvedValue(true);
 
     render(<LegacyDomainNotice />);
     const wipeButton = screen.getByRole('button', {
@@ -79,6 +79,28 @@ describe('LegacyDomainNotice', () => {
         screen.getByText(/wiped successfully/i)
       ).toBeInTheDocument();
     });
+  });
+
+  it('keeps wipe button visible and does not show success banner when wipe is cancelled or fails', async () => {
+    mockHandleWipeData.mockResolvedValue(false);
+
+    render(<LegacyDomainNotice />);
+    const wipeButton = screen.getByRole('button', {
+      name: /Wipe this browser's data on the old site/i,
+    });
+
+    fireEvent.click(wipeButton);
+
+    await waitFor(() => {
+      expect(mockHandleWipeData).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByRole('button', {
+          name: /Wipe this browser's data on the old site/i,
+        })
+      ).not.toBeDisabled();
+    });
+
+    expect(screen.queryByText(/wiped successfully/i)).not.toBeInTheDocument();
   });
 
   it('renders notice instead of children when on legacy host', () => {

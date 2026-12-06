@@ -106,4 +106,16 @@ describe('useCharacterPresenter', () => {
       expect(result.current?.spContext).toEqual(spContext);
     });
   });
+
+  describe('authExpired passthrough', () => {
+    it('defaults authExpired to false when unset and exposes true when expired', () => {
+      const { result: okResult } = renderHook(() => useCharacterPresenter(createMockStatus(), 'char-1', BASE_NOW));
+      expect(okResult.current?.authExpired).toBe(false);
+
+      const { result: expiredResult } = renderHook(() =>
+        useCharacterPresenter(createMockStatus({ authExpired: true }), 'char-1', BASE_NOW)
+      );
+      expect(expiredResult.current?.authExpired).toBe(true);
+    });
+  });
 });

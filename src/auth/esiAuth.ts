@@ -1,15 +1,62 @@
-import { z } from 'zod';
 import { logger } from '../utils/logger';
 import { ENV } from '../config/env';
+import { OAuthExpiredError } from '../errors/AuthErrors';
+import {
+  EsiOAuthErrorResponseSchema,
+  EsiTokenRefreshResponseSchema,
+  type EsiOAuthErrorResponse,
+  type EsiTokenRefreshResponse,
+} from '../schemas/auth';
 
-export const EsiTokenRefreshResponseSchema = z.object({
-  access_token: z.string(),
-  expires_in: z.number().int().optional(),
-  token_type: z.string().optional(),
-  refresh_token: z.string().optional(),
-}).passthrough();
+const HTTP_STATUS_BAD_REQUEST = 400;
+const HTTP_STATUS_UNAUTHORIZED = 401;
+const OAUTH_CANDIDATE_EXPIRED_STATUSES = new Set([
+  HTTP_STATUS_BAD_REQUEST,
+  HTTP_STATUS_UNAUTHORIZED,
+]);
+const CONFIRMED_OAUTH_EXPIRED_ERRORS = new Set([
+  'invalid_grant',
+  'invalid_token',
+]);
 
-export async function fetchNewToken(characterId: string, currentRefreshToken: string): Promise<{ accessToken: string, refreshToken?: string }> {
+async function parseOAuthErrorBody(response: Response): Promise<EsiOAuthErrorResponse | null> {
+  try {
+    let raw: unknown = null;
+    if (typeof response.text === 'function') {
+      const text = await response.text();
+      if (!text.trim()) {
+        return null;
+      }
+      // eslint-disable-next-line no-restricted-syntax
+      raw = JSON.parse(text);
+    } else if (typeof response.json === 'function') {
+      raw = await response.json();
+    } else {
+      return null;
+    }
+    const parsed = EsiOAuthErrorResponseSchema.safeParse(raw);
+    if (!parsed.success) {
+      logger.warn(
+        `OAuth error response failed schema validation (status ${response.status})`,
+        parsed.error
+      );
+      return null;
+    }
+    return parsed.data;
+  } catch (parseError) {
+    logger.warn('Failed to parse OAuth error response as JSON', parseError);
+    return null;
+  }
+}
+
+export async function fetchNewToken(
+  characterId: string,
+  currentRefreshToken: string,
+  signal?: AbortSignal
+): Promise<{ accessToken: string; refreshToken?: string }> {
+  if (signal?.aborted) {
+    throw new Error('Refresh token request timed out');
+  }
   const clientId = ENV.NEXT_PUBLIC_EVE_CLIENT_ID;
   let refreshResponse;
   try {
@@ -22,21 +69,29 @@ export async function fetchNewToken(characterId: string, currentRefreshToken: st
         refresh_token: currentRefreshToken,
         client_id: clientId,
       }),
+      ...(signal !== undefined ? { signal } : {}),
     });
   } catch (error) {
     logger.error(`Network error refreshing access token for character ${characterId}`, error);
     throw new Error(`Network error refreshing access token for character ${characterId}: ${error}`);
   }
   if (refreshResponse.ok) {
-    const rawData = await refreshResponse.json();
-    const refreshData = await EsiTokenRefreshResponseSchema.parseAsync(rawData);
+    const rawData: unknown = await refreshResponse.json();
+    const refreshData: EsiTokenRefreshResponse = await EsiTokenRefreshResponseSchema.parseAsync(rawData);
     
     return {
       accessToken: refreshData.access_token,
       ...(refreshData.refresh_token !== undefined ? { refreshToken: refreshData.refresh_token } : {})
     };
   } else {
-    throw new Error(`ESI OAuth Refresh failed with status ${refreshResponse.status}`);
+    const message = `ESI OAuth Refresh failed with status ${refreshResponse.status}`;
+    if (OAUTH_CANDIDATE_EXPIRED_STATUSES.has(refreshResponse.status)) {
+      const oauthError = await parseOAuthErrorBody(refreshResponse);
+      if (oauthError !== null && CONFIRMED_OAUTH_EXPIRED_ERRORS.has(oauthError.error)) {
+        throw new OAuthExpiredError(characterId, message, refreshResponse.status);
+      }
+    }
+    throw new Error(message);
   }
 }
 

@@ -82,6 +82,32 @@ export class WorkerManager {
   public stop() {
     this.isRunning = false;
     this.cleanup();
+    this.notifyControlMessage('WORKER_STOPPED');
+  }
+
+  /**
+   * Cancels any buffered subscriber updates and, if polling is active, restarts the worker cleanly.
+   */
+  public restartIfRunning() {
+    if (!this.isRunning) {
+      this.notifyControlMessage('WORKER_STOPPED');
+      return;
+    }
+    this.retryAttempt = 0;
+    this.cleanup();
+    this.notifyControlMessage('WORKER_STOPPED');
+    this.initWorker();
+  }
+
+  private notifyControlMessage(type: 'WORKER_STOPPED') {
+    const event = new MessageEvent('message', { data: { type } });
+    this.messageHandlers.forEach((handler) => {
+      try {
+        handler(event);
+      } catch (error) {
+        logger.error('WorkerManager: Error in message handler', error);
+      }
+    });
   }
 
   private initWorker() {

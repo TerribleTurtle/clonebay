@@ -1,4 +1,7 @@
-import { EveSsoTokenResponseSchema, EveSsoJwtPayloadSchema } from "@/schemas/auth";
+import {
+  EveSsoTokenResponseSchema,
+  EveSsoJwtPayloadSchema,
+} from "@/schemas/auth";
 import { logger } from "../../utils/logger";
 import { HttpClient } from "../../utils/http/httpClient";
 
@@ -7,6 +10,8 @@ const EXPECTED_JWT_PARTS = 3;
 const HEX_RADIX = 16;
 const SLICE_LAST_TWO = -2;
 const BASE64_BLOCK_SIZE = 4;
+const MS_PER_SECOND = 1000;
+const CHARACTER_SUB_PREFIX = "CHARACTER:EVE:";
 
 export interface TokenExchangeResult {
   accessToken: string;
@@ -77,10 +82,34 @@ export async function exchangeCodeForToken(
   }
   const payload = await EveSsoJwtPayloadSchema.parseAsync(payloadUnparsed);
 
-  const characterId = payload.sub.split(":").pop();
+  if (payload.azp !== undefined && payload.azp !== clientId) {
+    throw new Error("JWT azp claim does not match client ID.");
+  }
+
+  if (payload.aud !== undefined) {
+    const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+    if (!audiences.includes(clientId)) {
+      throw new Error("JWT aud claim does not include client ID.");
+    }
+  }
+
+  if (payload.azp === undefined && payload.aud === undefined) {
+    throw new Error("Missing azp or aud claim in JWT payload.");
+  }
+
+  const nowSec = Math.floor(Date.now() / MS_PER_SECOND);
+  if (payload.exp <= nowSec) {
+    throw new Error("JWT token has expired.");
+  }
+
+  if (!payload.sub.startsWith(CHARACTER_SUB_PREFIX)) {
+    throw new Error("Invalid 'sub' claim in token payload.");
+  }
+
+  const characterId = payload.sub.slice(CHARACTER_SUB_PREFIX.length);
   const characterName = payload.name;
 
-  if (!characterId || !characterName) {
+  if (!characterId || !/^\d+$/.test(characterId) || !characterName) {
     throw new Error("Missing 'sub' or 'name' claims in token payload.");
   }
 

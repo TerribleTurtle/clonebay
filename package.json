@@ -23,7 +23,7 @@
   "dependencies": {
     "@radix-ui/react-tooltip": "^1.2.8",
     "idb-keyval": "6.2.5",
-    "next": "16.4.3",
+    "next": "16.5.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "zod": "4.6.7",
@@ -41,7 +41,7 @@
     "@vitest/coverage-v8": "4.1.12",
     "dependency-cruiser": "17.4.3",
     "eslint": "9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.5.0",
     "eslint-plugin-boundaries": "6.0.2",
     "eslint-plugin-functional": "10.0.0",
     "eslint-plugin-import": "2.32.0",

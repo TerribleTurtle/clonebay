@@ -25,3 +25,14 @@ export class SessionDataError extends SsoError {
     this.name = 'SessionDataError';
   }
 }
+
+export class OAuthExpiredError extends SsoError {
+  constructor(
+    public readonly characterId: string,
+    message: string = `OAuth session expired for character ${characterId}`,
+    public readonly status?: number
+  ) {
+    super(message);
+    this.name = 'OAuthExpiredError';
+  }
+}

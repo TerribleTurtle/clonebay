@@ -1,0 +1,11 @@
+{
+  "roles": [
+    "Director",
+    "Station_Manager"
+  ],
+  "roles_at_base": [],
+  "roles_at_hq": [
+    "Director"
+  ],
+  "roles_at_other": []
+}
