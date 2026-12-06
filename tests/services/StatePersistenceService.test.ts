@@ -1,0 +1,343 @@
+/* eslint-disable max-lines */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mockFleet } from '../../src/utils/mockFleet';
+import { StatePersistenceService } from '../../src/services/StatePersistenceService';
+import { WorkerService } from '../../src/services/WorkerService';
+import { WorkerManager } from '../../src/workers/WorkerManager';
+import { useBoundStore } from '../../src/store/useBoundStore';
+import { useCharacterConfigStore } from '../../src/store/useCharacterConfigStore';
+import { useLogStore } from '../../src/store/useLogStore';
+import { useSettingsStore } from '../../src/store/useSettingsStore';
+import { DEFAULT_OFFLINE_STATUS } from '../../src/store/slices/types';
+
+describe('StatePersistenceService', () => {
+  const originalLocation = window.location;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Object.defineProperty(window, 'location', {
+      writable: true,
+      value: { ...originalLocation, reload: vi.fn() },
+    });
+    localStorage.clear();
+    useBoundStore.setState({ characters: {}, lastPolled: null });
+    useCharacterConfigStore.setState({ configs: {} });
+    useLogStore.setState({ logs: [] });
+    useSettingsStore.getState().resetToDefaults();
+    StatePersistenceService.cleanup();
+  });
+
+  afterEach(() => {
+    WorkerManager.resetForTests();
+    StatePersistenceService.cleanup();
+    Object.defineProperty(window, 'location', {
+      writable: true,
+      value: originalLocation,
+    });
+    vi.useRealTimers();
+    localStorage.clear();
+  });
+
+  const seedPilot = (id: string, name: string) => {
+    useBoundStore.getState().updateCharacterStatus(id, { ...DEFAULT_OFFLINE_STATUS, name });
+  };
+
+  const seedLog = (id: string, message: string, level: 'info' | 'warn' | 'error' = 'info', source: 'main' | 'worker' = 'worker') => {
+    useLogStore.getState().addLog({ id, timestamp: 1700000000000, level, message, source });
+  };
+
+  it('persists log store and character store independently when both update within debounce window', () => {
+    StatePersistenceService.subscribe();
+    seedLog('log-1', 'Failed to refresh token', 'error', 'worker');
+
+    // Character store updates 50ms later (inside the 1000ms debounce window)
+    vi.advanceTimersByTime(50);
+    seedPilot('char-1', 'Test Pilot');
+
+    vi.advanceTimersByTime(1500);
+
+    const savedLogs = localStorage.getItem('eve-log-store');
+    const savedChars = localStorage.getItem('clonebay-storage');
+
+    expect(savedLogs).not.toBeNull();
+    expect(savedChars).not.toBeNull();
+    expect(JSON.parse(savedLogs!).state.logs).toHaveLength(1);
+    expect(JSON.parse(savedLogs!).state.logs[0].message).toBe('Failed to refresh token');
+    expect(JSON.parse(savedChars!).state.characters['char-1'].name).toBe('Test Pilot');
+  });
+
+  it('synchronously flushes pending debounced writes via flush() and cancels scheduled timers', () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+    StatePersistenceService.subscribe();
+    seedPilot('char-1', 'Flush Pilot');
+
+    expect(localStorage.getItem('clonebay-storage')).toBeNull();
+
+    StatePersistenceService.flush();
+
+    const savedChars = localStorage.getItem('clonebay-storage');
+    expect(savedChars).not.toBeNull();
+    expect(JSON.parse(savedChars!).state.characters['char-1'].name).toBe('Flush Pilot');
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+
+    // Advancing past the original debounce window must not double-write
+    vi.advanceTimersByTime(2000);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+    setItemSpy.mockRestore();
+  });
+
+  it('cancels pending timers and resets all four stores via cancelAll() and resetAllStores() without re-persisting', () => {
+    StatePersistenceService.subscribe();
+    seedPilot('char-1', 'Secret Pilot');
+    useBoundStore.getState().setLastPolled(1700000000000);
+    useCharacterConfigStore.getState().setOverride('char-1', 'walletRed', 50_000_000);
+    seedLog('log-secret', 'Diagnostic entry', 'info', 'main');
+    useSettingsStore.getState().setMockMode(true);
+    useSettingsStore.getState().setWalletYellowThreshold(999_000_000);
+
+    StatePersistenceService.cancelAll();
+    StatePersistenceService.resetAllStores();
+
+    expect(useBoundStore.getState().characters).toEqual({});
+    expect(useBoundStore.getState().lastPolled).toBeNull();
+    expect(useCharacterConfigStore.getState().configs).toEqual({});
+    expect(useLogStore.getState().logs).toEqual([]);
+    expect(useSettingsStore.getState().isMockMode).toBe(false);
+    expect(useSettingsStore.getState().walletYellowThreshold).toBe(500_000_000);
+
+    // Even after advancing timers past debounce window, nothing is written to localStorage
+    vi.advanceTimersByTime(3000);
+    expect(localStorage.getItem('clonebay-storage')).toBeNull();
+    expect(localStorage.getItem('eve-character-config-storage')).toBeNull();
+    expect(localStorage.getItem('eve-log-store')).toBeNull();
+    expect(localStorage.getItem('clonebay-settings')).toBeNull();
+  });
+
+  it('stops QuotaExceededError -> logger.error -> eve-log-store infinite recursion', () => {
+    const quotaErr = new DOMException('Quota exceeded', 'QuotaExceededError');
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw quotaErr;
+    });
+
+    StatePersistenceService.subscribe();
+    seedPilot('char-1', 'Quota Pilot');
+
+    // Trigger initial 1000ms debounce
+    vi.advanceTimersByTime(1000);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+
+    // Advance 10 full seconds; recursion must NOT re-trigger setItem every 1000ms
+    vi.advanceTimersByTime(10_000);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+
+    // Also verify direct eve-log-store persistence failure does not loop
+    seedLog('log-direct', 'Direct log while full', 'warn', 'worker');
+    vi.advanceTimersByTime(10_000);
+    expect(setItemSpy).toHaveBeenCalledTimes(2);
+
+    setItemSpy.mockRestore();
+  });
+
+  const dispatchStorage = (
+    key: string | null,
+    newValue: string | null = null,
+    storageArea: Storage = window.localStorage
+  ) => {
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea }));
+  };
+
+  const toStoredJson = (state: unknown) => JSON.stringify({ state, version: 0 });
+
+  it('stops worker, cancels pending timers, and resets all stores without re-persisting on cross-tab wipe (key === null)', () => {
+    StatePersistenceService.subscribe();
+    const stopSpy = vi.spyOn(WorkerService.getManager(), 'stop');
+
+    useBoundStore.getState().updateCharacterStatus('char-1', { ...DEFAULT_OFFLINE_STATUS, name: 'Wiped Pilot' });
+    useBoundStore.getState().setLastPolled(1700000000000);
+    useCharacterConfigStore.getState().setVisibility('char-1', 'trackPi', false);
+    useLogStore.getState().addLog({ id: 'log-wipe', timestamp: 1700000000000, level: 'info', message: 'Pre-wipe', source: 'main' });
+    useSettingsStore.getState().setMockMode(true);
+
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+    dispatchStorage(null);
+
+    expect(stopSpy).toHaveBeenCalledTimes(1);
+    expect(useBoundStore.getState().characters).toEqual({});
+    expect(useBoundStore.getState().lastPolled).toBeNull();
+    expect(useCharacterConfigStore.getState().configs).toEqual({});
+    expect(useLogStore.getState().logs).toEqual([]);
+    expect(useSettingsStore.getState().isMockMode).toBe(false);
+
+    vi.advanceTimersByTime(5000);
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    stopSpy.mockRestore();
+    setItemSpy.mockRestore();
+  });
+
+  it('reconciles cross-tab character and config deletions without re-entrancy writes or deleted-pilot resurrection', () => {
+    StatePersistenceService.subscribe();
+    const restartSpy = vi.spyOn(WorkerService.getManager(), 'restartIfRunning');
+
+    useBoundStore.getState().updateMultipleCharacters({
+      'char-1': { ...DEFAULT_OFFLINE_STATUS, name: 'Deleted In Tab A', isk: 100_000_000 },
+      'char-2': { ...DEFAULT_OFFLINE_STATUS, name: 'Kept Pilot', isk: 200_000_000 },
+    });
+    useCharacterConfigStore.getState().setVisibility('char-1', 'trackMail', false);
+    useCharacterConfigStore.getState().setOverride('char-2', 'walletRed', 40_000_000);
+
+    vi.advanceTimersByTime(200);
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+    dispatchStorage(
+      'clonebay-storage',
+      toStoredJson({
+        characters: { 'char-2': { ...DEFAULT_OFFLINE_STATUS, name: 'Kept Pilot', isk: 250_000_000 } },
+        lastPolled: 1700000009000,
+      })
+    );
+    dispatchStorage(
+      'eve-character-config-storage',
+      toStoredJson({
+        configs: {
+          'char-2': {
+            visibility: { trackSkills: true, trackPi: true, trackIndy: true, trackMail: true, trackWar: true },
+            overrides: { walletRed: 40_000_000 },
+          },
+        },
+      })
+    );
+
+    expect(restartSpy).toHaveBeenCalledTimes(1);
+    expect(useBoundStore.getState().characters['char-1']).toBeUndefined();
+    expect(useBoundStore.getState().characters['char-2']?.isk).toBe(250_000_000);
+    expect(useBoundStore.getState().lastPolled).toBe(1700000009000);
+    expect(useCharacterConfigStore.getState().configs['char-1']).toBeUndefined();
+    expect(useCharacterConfigStore.getState().configs['char-2']?.overrides.walletRed).toBe(40_000_000);
+
+    vi.advanceTimersByTime(5000);
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    useBoundStore.getState().setLastPolled(1700000069000);
+    vi.advanceTimersByTime(1500);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+    const parsedAfterPoll = JSON.parse(localStorage.getItem('clonebay-storage')!);
+    expect(parsedAfterPoll.state.characters['char-1']).toBeUndefined();
+    expect(parsedAfterPoll.state.characters['char-2']?.name).toBe('Kept Pilot');
+    expect(parsedAfterPoll.state.lastPolled).toBe(1700000069000);
+
+    restartSpy.mockRestore();
+    setItemSpy.mockRestore();
+  });
+
+  it('ignores sessionStorage events, handles key removal (newValue === null), and unregisters listener on cleanup()', () => {
+    StatePersistenceService.subscribe();
+    useBoundStore.getState().updateCharacterStatus('char-1', { ...DEFAULT_OFFLINE_STATUS, name: 'Active Pilot' });
+    StatePersistenceService.flush();
+
+    dispatchStorage('clonebay-storage', null, window.sessionStorage);
+    expect(useBoundStore.getState().characters['char-1']?.name).toBe('Active Pilot');
+
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+    dispatchStorage('clonebay-storage', null);
+    expect(useBoundStore.getState().characters).toEqual({});
+    expect(useBoundStore.getState().lastPolled).toBeNull();
+    vi.advanceTimersByTime(2000);
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    useBoundStore.getState().updateCharacterStatus('char-after', { ...DEFAULT_OFFLINE_STATUS, name: 'Post Cleanup Pilot' });
+    StatePersistenceService.cleanup();
+    dispatchStorage(null);
+    expect(useBoundStore.getState().characters['char-after']?.name).toBe('Post Cleanup Pilot');
+
+    setItemSpy.mockRestore();
+  });
+
+  it('stops worker, cancels pending writes, clears roster, and reloads once when another tab toggles Mock Mode', () => {
+    StatePersistenceService.subscribe();
+    const stopSpy = vi.spyOn(WorkerService.getManager(), 'stop');
+
+    seedPilot('2112345678', 'Live Pilot');
+    vi.advanceTimersByTime(200);
+
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+    dispatchStorage('eve_mock_mode', 'true');
+    dispatchStorage(
+      'clonebay-settings',
+      toStoredJson({
+        walletYellowThreshold: 400_000_000,
+        walletRedThreshold: 80_000_000,
+        isMockMode: true,
+      })
+    );
+
+    expect(stopSpy).toHaveBeenCalledTimes(1);
+    expect(useSettingsStore.getState().isMockMode).toBe(true);
+    expect(useSettingsStore.getState().walletYellowThreshold).toBe(400_000_000);
+    expect(useSettingsStore.getState().walletRedThreshold).toBe(80_000_000);
+    expect(useBoundStore.getState().characters).toEqual({});
+    expect(window.location.reload).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(5000);
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    stopSpy.mockRestore();
+    setItemSpy.mockRestore();
+  });
+
+  it('blocks mock-fleet storage events and cross-mode snapshots from polluting a live-mode tab', () => {
+    const mockCharacters = Object.fromEntries(
+      mockFleet.map((pilot) => [
+        pilot.characterId,
+        { ...DEFAULT_OFFLINE_STATUS, name: pilot.characterName, isk: pilot.isk },
+      ])
+    );
+
+    localStorage.setItem('eve_mock_mode', 'false');
+    localStorage.setItem(
+      'clonebay-storage',
+      JSON.stringify({
+        state: { characters: mockCharacters, lastPolled: 1700000050000 },
+        version: 0,
+        isMockMode: true,
+      })
+    );
+
+    StatePersistenceService.init();
+    expect(useSettingsStore.getState().isMockMode).toBe(false);
+    expect(useBoundStore.getState().characters).toEqual({});
+
+    seedPilot('2112345678', 'Live Main');
+    StatePersistenceService.flush();
+
+    // Fire storage event carrying the 4 mock pilots from a Mock-Mode tab into this Live-Mode tab
+    dispatchStorage(
+      'clonebay-storage',
+      JSON.stringify({
+        state: { characters: mockCharacters, lastPolled: 1700000099000 },
+        version: 0,
+        isMockMode: true,
+      })
+    );
+
+    expect(Object.keys(useBoundStore.getState().characters)).toEqual(['2112345678']);
+    expect(window.location.reload).not.toHaveBeenCalled();
+
+    useBoundStore.getState().setLastPolled(1700000120000);
+    StatePersistenceService.flush();
+    const persistedLive = JSON.parse(localStorage.getItem('clonebay-storage')!);
+    expect(persistedLive.isMockMode).toBe(false);
+    expect(Object.keys(persistedLive.state.characters)).toEqual(['2112345678']);
+
+    // Also verify if localStorage eve_mock_mode flipped before clonebay-storage arrived without isMockMode tag
+    localStorage.setItem('eve_mock_mode', 'true');
+    dispatchStorage(
+      'clonebay-storage',
+      toStoredJson({ characters: mockCharacters, lastPolled: 1700000150000 })
+    );
+    expect(useSettingsStore.getState().isMockMode).toBe(true);
+    expect(useBoundStore.getState().characters).toEqual({});
+    expect(window.location.reload).toHaveBeenCalledTimes(1);
+  });
+});

@@ -4,28 +4,114 @@ import { useLogStore } from '../store/useLogStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { safeLocalStorage } from '../utils/storageAdapter';
 import { logger } from '../utils/logger';
+import {
+  BOUND_STORE_KEY,
+  CONFIG_STORE_KEY,
+  LOG_STORE_KEY,
+  MOCK_MODE_KEY,
+  SETTINGS_STORE_KEY,
+  parsePersistedEnvelope,
+  type PendingStoreWrite,
+} from './persistence/storageEnvelope';
+import { handleCrossTabStorageEvent } from './persistence/storageReconciler';
 
 const DEBOUNCE_MS = 1000;
 
-// Debounce wrapper
-function debounce<Args extends unknown[]>(func: (...args: Args) => void, wait: number): (...args: Args) => void {
-  let timeout: ReturnType<typeof setTimeout> | null = null;
-  return function(this: unknown, ...args: Args) {
-    if (timeout) clearTimeout(timeout);
-    timeout = setTimeout(() => func.apply(this, args), wait);
-  };
-}
-
 export class StatePersistenceService {
   private static unsubscribes: Array<() => void> = [];
+  private static timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private static pendingStates = new Map<string, PendingStoreWrite>();
+  private static isPersisting = false;
+  private static isReconcilingFromStorage = false;
 
-  private static saveStoreDebounced = debounce((key: string, state: unknown) => {
+  private static persistKey(key: string, entry: PendingStoreWrite) {
+    this.isPersisting = true;
     try {
-      safeLocalStorage.setItem(key, JSON.stringify({ state, version: 0 }));
+      const payload =
+        entry.isMockMode !== undefined
+          ? { state: entry.state, version: 0, isMockMode: entry.isMockMode }
+          : { state: entry.state, version: 0 };
+      safeLocalStorage.setItem(key, JSON.stringify(payload));
     } catch (e) {
-      logger.error(`Failed to save store ${key}`, e);
+      if (key === LOG_STORE_KEY) console.warn(`Failed to save store ${key}`, e);
+      else logger.error(`Failed to save store ${key}`, e);
+    } finally {
+      this.isPersisting = false;
     }
-  }, DEBOUNCE_MS);
+  }
+
+  private static clearTimers() {
+    for (const timer of this.timers.values()) {
+      clearTimeout(timer);
+    }
+    this.timers.clear();
+  }
+
+  private static cancelKey(key: string) {
+    const existingTimer = this.timers.get(key);
+    if (existingTimer !== undefined) {
+      clearTimeout(existingTimer);
+      this.timers.delete(key);
+    }
+    this.pendingStates.delete(key);
+  }
+
+  private static withReconcilingGuard(fn: () => void) {
+    this.isReconcilingFromStorage = true;
+    try {
+      fn();
+    } finally {
+      this.isReconcilingFromStorage = false;
+    }
+  }
+
+  private static saveStoreDebounced(key: string, state: unknown, isMockMode?: boolean) {
+    if (this.isReconcilingFromStorage) return;
+    this.cancelKey(key);
+    const entry: PendingStoreWrite =
+      isMockMode !== undefined ? { state, isMockMode } : { state };
+    this.pendingStates.set(key, entry);
+    const timer = setTimeout(() => {
+      this.timers.delete(key);
+      const nextEntry = this.pendingStates.get(key);
+      if (!nextEntry) return;
+      this.pendingStates.delete(key);
+      this.persistKey(key, nextEntry);
+    }, DEBOUNCE_MS);
+    this.timers.set(key, timer);
+  }
+
+  private static handleStorageEvent = (event: StorageEvent) => {
+    handleCrossTabStorageEvent(event, {
+      cancelKey: (key) => this.cancelKey(key),
+      cancelAll: () => this.cancelAll(),
+      resetAllStores: () => this.resetAllStores(),
+      withReconcilingGuard: (fn) => this.withReconcilingGuard(fn),
+    });
+  };
+
+  static flush() {
+    this.clearTimers();
+    const entries = Array.from(this.pendingStates.entries());
+    this.pendingStates.clear();
+    for (const [key, nextEntry] of entries) {
+      this.persistKey(key, nextEntry);
+    }
+  }
+
+  static cancelAll() {
+    this.clearTimers();
+    this.pendingStates.clear();
+  }
+
+  static resetAllStores() {
+    this.cancelAll();
+    useBoundStore.setState({ characters: {}, lastPolled: null });
+    useCharacterConfigStore.setState({ configs: {} });
+    useLogStore.getState().clearLogs();
+    useSettingsStore.getState().resetToDefaults();
+    this.cancelAll();
+  }
 
   static init() {
     this.hydrate();
@@ -33,62 +119,70 @@ export class StatePersistenceService {
   }
 
   static cleanup() {
-    this.unsubscribes.forEach(unsub => unsub());
+    this.unsubscribes.forEach((unsub) => unsub());
     this.unsubscribes = [];
+    this.cancelAll();
   }
 
   static hydrate() {
-    this.hydrateStore('clonebay-storage', useBoundStore);
-    this.hydrateStore('eve-character-config-storage', useCharacterConfigStore);
-    this.hydrateStore('eve-log-store', useLogStore);
-    this.hydrateStore('clonebay-settings', useSettingsStore);
-    const rawMock = safeLocalStorage.getItem('eve_mock_mode');
+    this.hydrateStore(CONFIG_STORE_KEY, useCharacterConfigStore);
+    this.hydrateStore(LOG_STORE_KEY, useLogStore);
+    this.hydrateStore(SETTINGS_STORE_KEY, useSettingsStore);
+    const rawMock = safeLocalStorage.getItem(MOCK_MODE_KEY);
     if (rawMock !== null) {
       useSettingsStore.getState().setMockMode(rawMock === 'true');
     }
+    const rawBound = safeLocalStorage.getItem(BOUND_STORE_KEY);
+    if (!rawBound) return;
+    const boundEnvelope = parsePersistedEnvelope(BOUND_STORE_KEY, rawBound);
+    if (!boundEnvelope) return;
+    if (
+      boundEnvelope.isMockMode !== undefined &&
+      boundEnvelope.isMockMode !== useSettingsStore.getState().isMockMode
+    ) {
+      useBoundStore.setState({ characters: {}, lastPolled: null });
+      return;
+    }
+    useBoundStore.setState(boundEnvelope.state);
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, no-restricted-syntax
-  private static hydrateStore(key: string, store: any) {
+  private static hydrateStore<T>(key: string, store: { setState: (partial: Partial<T>) => void }) {
     const data = safeLocalStorage.getItem(key);
-    if (data) {
-      try {
-        // eslint-disable-next-line no-restricted-syntax
-        const parsed = JSON.parse(data);
-        if (parsed && parsed.state) {
-          store.setState(parsed.state);
-        }
-      } catch (e) {
-        logger.error(`Failed to hydrate store ${key}`, e);
-      }
+    if (!data) return;
+    const envelope = parsePersistedEnvelope(key, data);
+    if (envelope) {
+      store.setState(envelope.state);
     }
   }
 
   static subscribe() {
     this.cleanup();
 
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', this.handleStorageEvent);
+      this.unsubscribes.push(() =>
+        window.removeEventListener('storage', this.handleStorageEvent)
+      );
+    }
+
     this.unsubscribes.push(
       useBoundStore.subscribe((state) => {
-        const serialized = serializeCharacterState(state);
-        this.saveStoreDebounced('clonebay-storage', serialized);
-      })
-    );
-
-    this.unsubscribes.push(
+        if (this.isReconcilingFromStorage) return;
+        this.saveStoreDebounced(
+          BOUND_STORE_KEY,
+          serializeCharacterState(state),
+          useSettingsStore.getState().isMockMode
+        );
+      }),
       useCharacterConfigStore.subscribe((state) => {
-        this.saveStoreDebounced('eve-character-config-storage', state);
-      })
-    );
-
-    this.unsubscribes.push(
+        this.saveStoreDebounced(CONFIG_STORE_KEY, state);
+      }),
       useLogStore.subscribe((state) => {
-        this.saveStoreDebounced('eve-log-store', state);
-      })
-    );
-
-    this.unsubscribes.push(
+        if (this.isPersisting || this.isReconcilingFromStorage) return;
+        this.saveStoreDebounced(LOG_STORE_KEY, state);
+      }),
       useSettingsStore.subscribe((state) => {
-        this.saveStoreDebounced('clonebay-settings', state);
+        this.saveStoreDebounced(SETTINGS_STORE_KEY, state);
       })
     );
   }
