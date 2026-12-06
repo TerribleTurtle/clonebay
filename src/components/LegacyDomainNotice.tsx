@@ -64,7 +64,7 @@ export function LegacyDomainNotice({ children }: LegacyDomainNoticeProps) {
 
         <div className="space-y-6 text-zinc-300 text-sm">
           <p className="leading-relaxed">
-            Clone Bay has relocated to its permanent production domain at{" "}
+            I moved Clone Bay to its permanent home at{" "}
             <span className="text-status-cyan font-bold">{SITE_URL}</span>.
           </p>
 
@@ -83,9 +83,9 @@ export function LegacyDomainNotice({ children }: LegacyDomainNoticeProps) {
               Authentication &amp; Storage Notice
             </h2>
             <p className="text-xs text-zinc-400 leading-relaxed">
-              Because browser storage (IndexedDB and LocalStorage) is strictly isolated per domain,
-              your EVE SSO tokens, cached fleet data, and character settings cannot carry over
-              from the old site. You must log in again on the new site to re-authorize your characters.
+              Because browser storage (IndexedDB and localStorage) is isolated per domain,
+              your EVE SSO tokens, cached character data, and settings do not carry over
+              from clonebay.app. You&apos;ll need to log your characters back in on the new site.
             </p>
           </div>
 
@@ -117,7 +117,7 @@ export function LegacyDomainNotice({ children }: LegacyDomainNoticeProps) {
 
           <div className="border-t border-eve-border pt-4">
             <p className="text-zinc-500 text-xs leading-relaxed">
-              We also suggest revoking any old application grants at{" "}
+              I also recommend revoking any old Clone Bay grant at{" "}
               <a
                 href="https://developers.eveonline.com/authorized-apps"
                 target="_blank"

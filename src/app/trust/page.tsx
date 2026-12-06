@@ -27,8 +27,8 @@ export default function TrustPage() {
             Zero-Backend Architecture
           </h2>
           <p className="mb-6 text-zinc-400">
-            Clone Bay operates on a strict Zero-Trust philosophy. There are no
-            central servers, databases, or tracking scripts storing your data.
+            I built Clone Bay with no backend server, user database, or
+            tracking scripts. Everything stays in your browser.
           </p>
           <ul className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <li className="bg-eve-void border border-eve-border/50 p-4">
@@ -36,8 +36,8 @@ export default function TrustPage() {
                 No Secrets
               </strong>
               <span className="text-zinc-400 text-xs">
-                We use the EVE SSO PKCE flow. No <code>client_secret</code> is
-                ever required or stored.
+                Clone Bay uses the EVE SSO PKCE flow. No{" "}
+                <code>client_secret</code> is ever required or stored.
               </span>
             </li>
             <li className="bg-eve-void border border-eve-border/50 p-4">
@@ -45,8 +45,8 @@ export default function TrustPage() {
                 Browser Only
               </strong>
               <span className="text-zinc-400 text-xs">
-                Your Access and Refresh tokens are stored exclusively in
-                this browser&apos;s IndexedDB, isolated to this site&apos;s origin.
+                Your access and refresh tokens live in this browser&apos;s
+                IndexedDB as plain JSON, isolated to this site&apos;s origin.
               </span>
             </li>
             <li className="bg-eve-void border border-eve-border/50 p-4">
@@ -54,8 +54,8 @@ export default function TrustPage() {
                 Direct Fetch
               </strong>
               <span className="text-zinc-400 text-xs">
-                All ESI requests are made directly from your browser. Our
-                servers never touch data.
+                All ESI requests go straight from your browser to CCP. I do not
+                run an API proxy.
               </span>
             </li>
           </ul>
@@ -68,8 +68,8 @@ export default function TrustPage() {
             How to Verify (Trust, but Verify)
           </h2>
           <p className="mb-6 text-zinc-400">
-            Do not blindly trust web applications with your EVE SSO. You can
-            verify our zero-backend claims yourself:
+            You don&apos;t need to take my word for any of this. Here is how to
+            verify it in your own browser:
           </p>
           <ol className="space-y-6 text-zinc-400">
             <li className="border-l border-eve-border pl-4">
@@ -77,9 +77,10 @@ export default function TrustPage() {
                 1. Network Tab
               </strong>
               <p className="mt-2 text-xs">
-                Open Developer Tools (F12) &gt; Network. The only traffic
-                hitting our domain (`{siteHost}`) are static files. All game
-                data is fetched directly from official CCP servers:
+                Open Developer Tools (F12) &gt; Network. Requests to{" "}
+                <code className="text-zinc-300">{siteHost}</code> only load
+                static HTML, CSS, JS, and fonts. All game data comes directly
+                from CCP:
               </p>
               <div className="bg-eve-void p-4 border border-eve-border mt-3 text-[11px] text-zinc-500 font-mono">
                 <span className="text-status-cyan uppercase mb-2 block">
@@ -106,9 +107,9 @@ export default function TrustPage() {
                 2. Content Security Policy (CSP)
               </strong>
               <p className="mt-2 text-xs">
-                We mathematically bind your browser to prevent data theft. Our
-                strict CSP physically blocks network requests to unapproved
-                domains.
+                Each exported page ships with a hash-based Content Security
+                Policy header that restricts script execution and blocks network
+                requests to any domain outside this site and CCP.
               </p>
               <div className="bg-eve-void p-4 border border-eve-border mt-3 text-[11px] text-zinc-500 font-mono overflow-x-auto whitespace-pre-wrap">
                 default-src &apos;self&apos;; connect-src &apos;self&apos;
@@ -120,9 +121,9 @@ export default function TrustPage() {
                 3. Application Tab & Open Source
               </strong>
               <p className="mt-2 text-xs">
-                Check Developer Tools &gt; Application &gt; IndexedDB to see
-                tokens. The entire pipeline is open source and publicly
-                verifiable.
+                Inspect Developer Tools &gt; Application &gt; IndexedDB to see
+                what is stored locally, or audit the source code and build
+                workflow on GitHub.
               </p>
             </li>
           </ol>
@@ -138,9 +139,9 @@ export default function TrustPage() {
                 Zero Tracking Policy
               </strong>
               <p className="text-xs text-zinc-400">
-                No Google Analytics, Sentry, or telemetry. No cookie banners
-                required as local storage is used exclusively as a strictly
-                necessary database.
+                No Google Analytics, Sentry, or telemetry, and no tracking or
+                session cookies. Browser storage is only used to keep your
+                dashboard state and caches on your machine.
               </p>
             </div>
             <div className="bg-eve-void border border-eve-border/50 p-4 border-l-4 border-l-zinc-700">
@@ -158,9 +159,10 @@ export default function TrustPage() {
             The Kill-Switch
           </h2>
           <p className="mb-6 text-zinc-400 text-sm">
-            If compromised or on a public terminal, use this to immediately
-            permanently delete all IndexedDB and LocalStorage data associated
-            with Clone Bay on this browser.
+            If you are on a shared machine or done using Clone Bay, use this
+            button to cancel pending persistence writes, reset in-memory stores,
+            and wipe all IndexedDB, localStorage, and sessionStorage data in
+            this browser.
           </p>
           <button
             onClick={() =>

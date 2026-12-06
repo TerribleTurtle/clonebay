@@ -5,6 +5,9 @@ export const metadata: Metadata = {
   title: 'Privacy Protocol | Clone Bay (Unofficial)',
   description:
     'Privacy protocol and zero-telemetry architecture for Clone Bay: local browser storage, direct CCP requests, and data wipe controls.',
+  alternates: {
+    canonical: '/privacy/',
+  },
 };
 
 export default function PrivacyPage() {
@@ -54,7 +57,7 @@ export default function PrivacyPage() {
               </strong>
               <ul className="text-xs text-zinc-400 space-y-1 list-disc list-inside">
                 <li>
-                  <strong className="text-zinc-300">localStorage:</strong> Client UI state (<code className="text-zinc-300">clonebay-storage</code>), user preferences (<code className="text-zinc-300">clonebay-settings</code>), per-character visibility and alert overrides (<code className="text-zinc-300">eve-character-config-storage</code>), local diagnostic logs (<code className="text-zinc-300">eve-log-store</code>), and offline mock-mode flag (<code className="text-zinc-300">eve_mock_mode</code>)
+                  <strong className="text-zinc-300">localStorage:</strong> Client UI state (<code className="text-zinc-300">clonebay-storage</code>), user preferences such as wallet alert thresholds and mock mode (<code className="text-zinc-300">clonebay-settings</code>), per-character visibility and alert overrides (<code className="text-zinc-300">eve-character-config-storage</code>), local diagnostic logs (<code className="text-zinc-300">eve-log-store</code>), and offline mock-mode flag (<code className="text-zinc-300">eve_mock_mode</code>)
                 </li>
                 <li>
                   <strong className="text-zinc-300">sessionStorage:</strong> Short-lived CSRF token (<code className="text-zinc-300">oauth_state</code>) and PKCE verifier (<code className="text-zinc-300">code_verifier</code>), cleared immediately when the login callback completes (success or failure) and discarded when the tab closes
@@ -72,7 +75,7 @@ export default function PrivacyPage() {
             2. Direct Network Requests to CCP
           </h2>
           <p className="mb-4 text-zinc-400">
-            All character data, authentication exchanges, and game metrics are requested directly from official CCP servers from your browser:
+            Your browser requests all character data, token exchanges, and portraits directly from official CCP servers:
           </p>
           <ul className="space-y-2 text-xs text-zinc-400 bg-eve-void p-4 border border-eve-border">
             <li><span className="text-zinc-200 font-bold">login.eveonline.com:</span> Official EVE SSO OAuth 2.0 PKCE authentication and token refresh.</li>
@@ -96,7 +99,7 @@ export default function PrivacyPage() {
               No Application Server Requests:
             </strong>
             <p>
-              The web app makes no requests to project-run servers; only static assets are loaded from the host (Cloudflare Pages).
+              I do not run any application servers; the host only serves static HTML, JS, CSS, and fonts.
             </p>
             <p>
               All game data and authentication requests go directly to CCP (<code className="text-zinc-300">esi.evetech.net</code>, <code className="text-zinc-300">login.eveonline.com</code>, and <code className="text-zinc-300">images.evetech.net</code> per the CSP policy). Review the{' '}
@@ -112,10 +115,10 @@ export default function PrivacyPage() {
           <div className="absolute top-0 left-0 w-2 h-full bg-status-red/80" />
           <h2 className="text-xl font-bold text-status-red mb-4 uppercase tracking-wider flex items-center gap-3">
             <span className="w-2 h-2 bg-status-red animate-pulse" />
-            4. Complete Data Eradication & Revocation
+            4. Data Wipe &amp; Token Revocation
           </h2>
           <p className="mb-4 text-zinc-400">
-            You retain absolute sovereignty over your credentials at all times:
+            You can clear local browser data or revoke CCP access at any time:
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-eve-void border border-eve-border/50 p-4 flex flex-col justify-between">
