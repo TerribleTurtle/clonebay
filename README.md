@@ -18,7 +18,7 @@ Clone Bay shows a read-only overview of all your characters on one page: skill q
 
 ### Core Features
 
-- **Multi-Character EVE SSO**: Log in each character with OAuth 2.0 PKCE. No client secret is stored or needed.
+- **Multi-Character EVE SSO**: Log in each character with OAuth 2.0 PKCE (verified JWT `iss`, `aud`/`azp`, and `exp` claims; no client secret stored or needed). Coordinates cross-tab rotating refresh tokens via Web Locks and surfaces per-character `OAuth Session Expired` re-authentication banners while preserving last-known cached telemetry.
 - **Traffic Light Dashboard**: Green, Yellow, and Red status per character for skill queues, jobs, and alerts.
 - **Timers**:
   - **Skill Queues**: Training progress, completion times, and empty queue warnings.
@@ -45,7 +45,7 @@ Clone Bay has no backend:
   - **Local UI Preferences (localStorage)**: User settings (`clonebay-settings`, `eve_mock_mode`), dashboard state (`clonebay-storage`), character config (`eve-character-config-storage`), and diagnostics (`eve-log-store`).
   - **Ephemeral PKCE Parameters (sessionStorage)**: `oauth_state` and `code_verifier` are purged immediately upon login completion or failure.
 - **Content Security Policy**: Because tokens are readable by any script running on the page, the CSP is the main defence against injected scripts. It is sent as an HTTP header (no `'unsafe-eval'`, no `'unsafe-inline'` for scripts). `npm run build` runs `scripts/csp-hashes.mjs`, which hashes each inline Next.js bootstrap script and writes per-route CSP rules into `out/_headers`.
-- **Wipe Button**: A wipe button in the UI (`/trust` and `/settings`) clears stored tokens, localStorage, and session state.
+- **Wipe Button**: A wipe button in the UI (`/trust`, `/settings`, and the legacy domain notice) cancels pending debounced persistence writes, resets all in-memory Zustand stores, and clears stored IndexedDB tokens/caches, `localStorage`, and `sessionStorage`.
 - **Zero Telemetry**: No Google Analytics, Sentry, or tracking scripts are included. No tracking cookies are used.
 
 For full details, review our [Privacy Policy](PRIVACY.md) and [Security Policy](SECURITY.md).

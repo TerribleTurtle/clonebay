@@ -34,10 +34,10 @@ You can expect an initial response acknowledging receipt within 48 hours, follow
 
 Security issues concerning the code and client-side architecture of Clone Bay are in scope:
 
-- **Client-Side Token Management**: Storage, retrieval, and lifecycle of EVE SSO tokens in browser IndexedDB (`eve_auth_tokens`).
-- **PKCE Flow Integrity**: Verification of OAuth 2.0 PKCE implementation (`code_verifier`, `code_challenge`, and cryptographic `state` parameters to prevent CSRF / interception).
+- **Client-Side Token Management**: Storage, retrieval, and lifecycle of EVE SSO tokens in browser IndexedDB (`eve_auth_tokens`), including Web Locks (`navigator.locks`) refresh coordination, cross-tab rotating `refresh_token` recovery, and deletion-safe updates (`updateExistingCharacter`).
+- **PKCE Flow Integrity**: Verification of OAuth 2.0 PKCE implementation (`code_verifier`, `code_challenge`, cryptographic `state` parameters to prevent CSRF / interception, and JWT `iss`, `aud`/`azp`, and `exp` claim checks).
 - **Cross-Site Scripting (XSS) & Content Security Policy (CSP)**: Bypasses of CSP headers or injection vulnerabilities that could expose client-side storage.
-- **Data Erasure Integrity**: Failure of the in-app terminal wipe mechanism (`useDataWipe`) to purge credentials and stored states.
+- **Data Erasure Integrity**: Failure of the in-app terminal wipe mechanism (`useDataWipe` and `StatePersistenceService`) to cancel pending persistence writes, reset in-memory Zustand stores, and purge credentials and stored states.
 - **Client-Side Data Exfiltration**: Any unexpected network requests leaking user credentials or character data to third-party endpoints.
 
 ## Out of Scope
