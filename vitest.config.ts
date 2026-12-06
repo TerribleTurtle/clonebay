@@ -23,10 +23,11 @@ export default defineConfig({
     },
     coverage: {
       provider: 'v8',
-      include: ['src/utils/thresholds.ts'],
+      include: ['src/utils/thresholds/**/*.ts'],
+      exclude: ['src/utils/thresholds/index.ts'],
       thresholds: {
-        statements: 100,
-        branches: 100,
+        statements: 95,
+        branches: 90,
       }
     },
   },

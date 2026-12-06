@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,12 +17,13 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -29,10 +31,58 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run verification suite
-        run: npm run verify
+      - name: Check repository guardrails
+        run: |
+          if [ -d "src/app/api" ]; then
+            echo "FAIL: Backend routes under src/app/api are banned (static SPA export only)." >&2
+            exit 1
+          fi
+          tracked_env=$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -Ev '(^|/)\.env\.example$' || true)
+          if [ -n "$tracked_env" ]; then
+            echo "FAIL: Tracked environment file(s) detected:" >&2
+            printf '  %s\n' "$tracked_env" >&2
+            exit 1
+          fi
 
-      - name: Build static export
+      - name: Type-check
+        run: npm run type-check
+
+      - name: Verify mock schemas
+        run: npm run verify-mocks
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests and threshold coverage
+        run: npm run test:coverage
+
+      - name: Dependency boundary check
+        run: npm run deps:check
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Build static export and CSP headers
         env:
           NEXT_PUBLIC_EVE_CLIENT_ID: ci-placeholder-client-id
-        run: npm run build
+        run: |
+          npm run build
+          grep -q "Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-" out/_headers
+
+  secrets:
+    name: Secrets scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

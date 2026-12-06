@@ -25,7 +25,8 @@ function createLog(level: LogLevel, message: string, data?: unknown) {
   } else if (data !== undefined && data !== null) {
     try {
       safeData = structuredClone(data);
-    } catch (error) {
+    } catch (error) { // eslint-disable-line no-restricted-syntax -- logger cannot recurse into logger.error
+      // eslint-disable-next-line no-restricted-syntax -- logger owns native console.error sink
       console.error('Failed to stringify log data:', error);
       safeData = '[Uncloneable Object]';
     }
@@ -49,6 +50,7 @@ function createLog(level: LogLevel, message: string, data?: unknown) {
 
   // Preserve native console logging for development
   if (level === 'error') {
+    // eslint-disable-next-line no-restricted-syntax -- logger owns native console.error sink
     console.error(`[${logEntry.source}]`, message, data !== undefined ? data : '');
   } else if (level === 'warn') {
     console.warn(`[${logEntry.source}]`, message, data !== undefined ? data : '');
