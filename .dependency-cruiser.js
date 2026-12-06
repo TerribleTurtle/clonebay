@@ -20,7 +20,7 @@ module.exports = {
       comment: 'UI components are dumb and should not import auth logic directly.',
       severity: 'error',
       from: { path: '^src/components/ui' },
-      to: { path: '^src/lib/auth' }
+      to: { path: '^src/auth' }
     }
   ],
   options: {

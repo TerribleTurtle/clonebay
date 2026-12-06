@@ -9,8 +9,8 @@ We welcome bug fixes, documentation improvements, and feature contributions. Ple
 
 ### 1. Prerequisites
 
-- **Node.js**: v20 or higher recommended (compatible with v18+).
-- **npm**: v9 or higher.
+- **Node.js**: v22.12 or higher recommended (matches CI and Vite 8 engine requirements).
+- **npm**: v10 or higher.
 
 ### 2. Installation
 
@@ -65,7 +65,7 @@ npm run verify
 1. **Typecheck**: `npm run type-check` (`tsc --noEmit`)
 2. **Mock Schema Verification**: `npm run verify-mocks` (`tsx scripts/verify-mocks.ts`)
 3. **Linter**: `npm run lint` (`eslint`)
-4. **Unit & Core Tests**: `npm run test:core` (`vitest run`)
+4. **Unit & Core Tests**: `npm run test:core` (`vitest run`; CI runs `npm run test:coverage` to enforce threshold coverage)
 5. **Dependency Boundary Check**: `npm run deps:check` (`depcruise src`)
 
 Every check must exit with code `0`.
