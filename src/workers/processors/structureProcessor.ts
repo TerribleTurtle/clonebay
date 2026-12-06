@@ -1,9 +1,72 @@
 import { logger } from '../../utils/logger';
 import type { IEsiService } from '../../services/esi/IEsiService';
 import { calculateStructureStatus } from '../../utils/thresholds/structures';
+import { OAuthExpiredError } from '../../errors/AuthErrors';
 
 import type { EsiResponse } from '../../services/esi/esiClient';
 import type { EsiCorporationStructure } from '../../schemas/esi/corporation';
+
+type StructureCachePromise = Promise<EsiResponse<EsiCorporationStructure[]> | null>;
+
+const cachedPromiseOwners = new WeakMap<StructureCachePromise, string>();
+
+async function startTrackedStructureFetch(
+  corpId: number,
+  charId: string,
+  accessToken: string,
+  esiService: IEsiService,
+  structuresCache: Map<number, StructureCachePromise>
+): Promise<EsiResponse<EsiCorporationStructure[]> | null> {
+  const rawPromise = esiService.universe.getCorporationStructures(corpId, charId, accessToken);
+  let trackedPromise: StructureCachePromise | null = null;
+  const runFetch = async (): Promise<EsiResponse<EsiCorporationStructure[]> | null> => {
+    try {
+      return await rawPromise;
+    } catch (err) {
+      if (trackedPromise !== null && structuresCache.get(corpId) === trackedPromise) {
+        structuresCache.delete(corpId);
+      }
+      throw err;
+    }
+  };
+  trackedPromise = runFetch();
+  cachedPromiseOwners.set(trackedPromise, charId);
+  structuresCache.set(corpId, trackedPromise);
+  return await trackedPromise;
+}
+
+async function fetchStructuresWithCache(
+  corpId: number,
+  charId: string,
+  accessToken: string,
+  esiService: IEsiService,
+  structuresCache: Map<number, StructureCachePromise>
+): Promise<EsiResponse<EsiCorporationStructure[]> | null> {
+  const seenForeignPromises = new Set<StructureCachePromise>();
+
+  for (;;) {
+    const existing = structuresCache.get(corpId);
+    if (!existing) {
+      return await startTrackedStructureFetch(corpId, charId, accessToken, esiService, structuresCache);
+    }
+
+    if (cachedPromiseOwners.get(existing) === charId || seenForeignPromises.has(existing)) {
+      return await existing;
+    }
+    seenForeignPromises.add(existing);
+
+    try {
+      return await existing;
+    } catch (err) {
+      if (structuresCache.get(corpId) === existing) {
+        structuresCache.delete(corpId);
+      }
+      if (err instanceof OAuthExpiredError && err.characterId === charId) {
+        throw err;
+      }
+    }
+  }
+}
 
 export async function processStructures(
   charId: string,
@@ -38,11 +101,7 @@ export async function processStructures(
 
     const corpId = publicInfoRes.data.corporation_id;
 
-    if (!structuresCache.has(corpId)) {
-      structuresCache.set(corpId, esiService.universe.getCorporationStructures(corpId, accessToken));
-    }
-
-    const structuresRes = await structuresCache.get(corpId);
+    const structuresRes = await fetchStructuresWithCache(corpId, charId, accessToken, esiService, structuresCache);
     if (!structuresRes || !structuresRes.data) {
       postMessage({ type: 'ESI_DATA_UPDATE', payload: { characterId: charId, dataType: 'structures', status: 'Offline', data: [] } });
       return;

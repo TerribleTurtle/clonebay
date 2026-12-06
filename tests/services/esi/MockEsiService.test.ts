@@ -94,4 +94,12 @@ describe('MockEsiService', () => {
     const result = await service.skills.getSkillQueue('some_char_id');
     expect(result).toBeNull();
   });
+
+  it('accepts corpId, charId, and accessToken in universe.getCorporationStructures', async () => {
+    const service = new MockEsiService();
+    const fn: (corpId: number, charId: string, accessToken: string) => Promise<unknown> =
+      service.universe.getCorporationStructures.bind(service.universe);
+    expect(service.universe.getCorporationStructures.length).toBe(3);
+    await expect(fn(98000001, 'char-1', 'mock-token')).resolves.toBeNull();
+  });
 });

@@ -1,20 +1,37 @@
 import { logger } from "../../utils/logger";
 import { processMetrics } from "../processors/metricsProcessor";
+import { OAuthExpiredError } from "../../errors/AuthErrors";
 import type { IEsiService } from "../../services/esi/IEsiService";
 import type { WorkerContext } from "../types";
 import type { EsiRequestCache } from "./EsiRequestCache";
+
+function throwIfCharacterAuthExpired(charId: string, results: PromiseSettledResult<unknown>[]): void {
+  for (const result of results) {
+    if (
+      result.status === 'rejected' &&
+      result.reason instanceof OAuthExpiredError &&
+      result.reason.characterId === charId
+    ) {
+      throw result.reason;
+    }
+  }
+}
 
 export async function fetchAndProcessMetrics(charId: string, charName: string | undefined, isMockMode: boolean, workerContext: WorkerContext, esiService: IEsiService, accessToken: string, cache: EsiRequestCache) {
   try {
     const getVal = <T>(result: PromiseSettledResult<T>) => result.status === 'fulfilled' ? result.value : null;
 
-    const [
-      charSkillsSettled, walletSettled, locationSettled, shipSettled, skillsSettled,
-      clonesSettled, fatigueSettled, transactionsSettled, mailLabelsSettled, contractsSettled, marketOrdersSettled
-    ] = await Promise.allSettled([
+    const settledResults = await Promise.allSettled([
       cache.getCharacterSkills(), cache.getWallet(), cache.getLocation(), cache.getShip(), cache.getSkillQueue(),
       cache.getClones(), cache.getFatigue(), cache.getTransactions(), cache.getMailLabels(), cache.getContracts(), cache.getMarketOrders()
     ]);
+
+    throwIfCharacterAuthExpired(charId, settledResults);
+
+    const [
+      charSkillsSettled, walletSettled, locationSettled, shipSettled, skillsSettled,
+      clonesSettled, fatigueSettled, transactionsSettled, mailLabelsSettled, contractsSettled, marketOrdersSettled
+    ] = settledResults;
 
     await processMetrics({
       charId, charName, 

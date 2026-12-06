@@ -3,6 +3,7 @@ import { type EsiPlanet } from '../../schemas/esi';
 import type { EsiResponse } from '../../services/esi/esiClient';
 
 import { logger } from '../../utils/logger';
+import { OAuthExpiredError } from '../../errors/AuthErrors';
 
 import { IEsiService } from '../../services/esi/IEsiService';
 import { PI_SDE_DATA } from '../../utils/piSdeData';
@@ -28,6 +29,15 @@ export async function processPi(
       });
       
       const layoutsSettled = await Promise.allSettled(layoutPromises);
+      for (const settled of layoutsSettled) {
+        if (
+          settled.status === 'rejected' &&
+          settled.reason instanceof OAuthExpiredError &&
+          settled.reason.characterId === charId
+        ) {
+          throw settled.reason;
+        }
+      }
       const successfulLayouts = layoutsSettled.filter(r => r.status === 'fulfilled');
       
       if (planetsResult.data.length > 0 && successfulLayouts.length === 0) {

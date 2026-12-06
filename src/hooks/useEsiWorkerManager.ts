@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useBoundStore } from '../store/useBoundStore';
-import { CharacterStatus } from '../store/slices/types';
+import { CharacterStatus, DEFAULT_OFFLINE_STATUS } from '../store/slices/types';
 import { useLogStore } from '../store/useLogStore';
 import { WorkerService } from '../services/WorkerService';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -16,12 +16,20 @@ export const useEsiWorkerManager = () => {
       const manager = WorkerService.getManager();
       
       let pendingUpdates: Record<string, Partial<CharacterStatus>> = {};
-      const flushUpdates = () => {
-        if (Object.keys(pendingUpdates).length > 0) {
-          useBoundStore.getState().updateMultipleCharacters(pendingUpdates);
-          pendingUpdates = {};
+      const clearPendingUpdates = () => {
+        pendingUpdates = {};
+        if (flushTimeout !== null) {
+          clearTimeout(flushTimeout);
+          flushTimeout = null;
         }
+      };
+      const flushUpdates = () => {
+        const updatesToApply = pendingUpdates;
+        pendingUpdates = {};
         flushTimeout = null;
+        if (Object.keys(updatesToApply).length > 0) {
+          useBoundStore.getState().updateMultipleCharacters(updatesToApply);
+        }
       };
       
       const queueUpdate = (id: string, payload: Partial<CharacterStatus>) => {
@@ -37,9 +45,21 @@ export const useEsiWorkerManager = () => {
       
       unsubscribe = manager.subscribe((event) => {
         const { type, payload, timestamp } = event.data;
+        if (type === 'WORKER_STOPPED') {
+          clearPendingUpdates();
+          return;
+        }
         if (type === 'ESI_DATA_UPDATE') {
-          const stateKey = payload.dataType === 'war' ? 'warStatus' : payload.dataType;
+          const stateKey =
+            payload.dataType === 'war'
+              ? 'warStatus'
+              : payload.dataType === 'structures'
+                ? 'structureStatus'
+                : payload.dataType;
           const updatePayload: Partial<CharacterStatus> = { [stateKey]: payload.status };
+          if (payload.dataType === 'structures' && payload.status !== 'Offline' && Array.isArray(payload.data)) {
+            updatePayload.structures = payload.data;
+          }
           if (payload.dataType === 'skills' && payload.skillsContext) updatePayload.skillsContext = payload.skillsContext;
           if (payload.dataType === 'pi' && payload.piContext) updatePayload.piContext = payload.piContext;
           if (payload.dataType === 'industry' && payload.indyContext) updatePayload.indyContext = payload.indyContext;
@@ -49,6 +69,14 @@ export const useEsiWorkerManager = () => {
         } else if (type === 'ESI_METRICS_UPDATE') {
           const { characterId, ...metrics } = payload;
           queueUpdate(characterId, metrics);
+        } else if (type === 'AUTH_SYNC') {
+          const authenticatedSet = new Set<string>(Array.isArray(payload?.authenticatedIds) ? payload.authenticatedIds : []);
+          const existingIds = Object.keys(useBoundStore.getState().characters);
+          for (const charId of existingIds) {
+            if (!authenticatedSet.has(charId)) {
+              queueUpdate(charId, { ...DEFAULT_OFFLINE_STATUS, authExpired: true });
+            }
+          }
         } else if (type === 'POLL_COMPLETE') {
           useBoundStore.getState().setLastPolled(timestamp);
         } else if (type === 'WORKER_LOG') {

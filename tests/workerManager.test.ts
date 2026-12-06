@@ -11,13 +11,15 @@ vi.mock('../src/utils/logger', () => ({
   }
 }));
 
-class MockWorker {
-  onmessage: ((ev: MessageEvent) => unknown) | null = null;
-  onerror: ((ev: ErrorEvent) => unknown) | null = null;
+class MockWorker extends EventTarget implements Worker {
+  onmessage: ((this: Worker, ev: MessageEvent) => unknown) | null = null;
+  onmessageerror: ((this: Worker, ev: MessageEvent) => unknown) | null = null;
+  onerror: ((this: AbstractWorker, ev: ErrorEvent) => unknown) | null = null;
   
   static latestInstance: MockWorker | null = null;
 
   constructor() {
+    super();
     MockWorker.latestInstance = this;
   }
   
@@ -111,5 +113,34 @@ describe('WorkerManager', () => {
     
     expect(() => manager.start()).toThrow('Failed to create worker');
     expect(logger.error).toHaveBeenCalledWith('WorkerManager: Failed to initialize worker', error);
+  });
+
+  it('notifies WORKER_STOPPED on stop() and restarts active workers cleanly via restartIfRunning()', () => {
+    const manager = WorkerManager.getInstance(() => new MockWorker());
+    const events: string[] = [];
+    manager.subscribe((ev) => {
+      if (typeof ev.data === 'object' && ev.data !== null && 'type' in ev.data) {
+        events.push(String(ev.data.type));
+      }
+    });
+
+    // When not running, restartIfRunning emits WORKER_STOPPED without booting a worker
+    manager.restartIfRunning();
+    expect(MockWorker.latestInstance).toBeNull();
+    expect(events).toEqual(['WORKER_STOPPED']);
+
+    manager.start();
+    const firstWorker = MockWorker.latestInstance!;
+    expect(firstWorker).not.toBeNull();
+
+    manager.restartIfRunning();
+    const secondWorker = MockWorker.latestInstance!;
+    expect(firstWorker.terminate).toHaveBeenCalledTimes(1);
+    expect(secondWorker).not.toBe(firstWorker);
+    expect(events).toEqual(['WORKER_STOPPED', 'WORKER_STOPPED']);
+
+    manager.stop();
+    expect(secondWorker.terminate).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(['WORKER_STOPPED', 'WORKER_STOPPED', 'WORKER_STOPPED']);
   });
 });

@@ -1,11 +1,44 @@
+/* eslint-disable max-lines */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { clear, get, set } from 'idb-keyval';
 import { fetchCharacterData } from '../../src/workers/characterFetcher';
+import * as NotificationRepository from '../../src/repositories/NotificationRepository';
+import { logger } from '../../src/utils/logger';
+import { setCachedEsiData } from '../../src/services/esi/esiCache';
 import { MockEsiService } from '../../src/services/esi/MockEsiService';
 import { NameCacheService } from '../../src/services/NameCacheService';
 import type { WorkerContext } from '../../src/workers/types';
 import type { EsiResponse } from '../../src/services/esi/esiClient';
-import type { EsiCorporationStructure } from '../../src/schemas/esi/corporation';
 import type { Mock } from 'vitest';
+import { OAuthExpiredError } from '../../src/errors/AuthErrors';
+import { useBoundStore } from '../../src/store/useBoundStore';
+import { DEFAULT_OFFLINE_STATUS } from '../../src/store/slices/types';
+import { EsiCorporationStructureSchema, type EsiCorporationStructure } from '../../src/schemas/esi/corporation';
+import { EsiShipSchema, EsiClonesSchema, EsiPlanetSchema, EsiPlanetLayoutSchema } from '../../src/schemas/esi';
+import mockCorporationStructuresRaw from '../fixtures/mockCorporationStructures.json';
+import characterShipRaw from '../fixtures/character_ship.json';
+import characterClonesRaw from '../fixtures/character_clones.json';
+import mockPlanetsRaw from '../fixtures/mockPlanets.json';
+import characterPlanetRaw from '../fixtures/character_planet.json';
+import mockNotificationsRaw from '../fixtures/mockNotifications.json';
+import mockWalletJournalRaw from '../fixtures/mockWalletJournal.json';
+import characterSkillsRaw from '../fixtures/character_skills.json';
+
+function isRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null;
+}
+
+function extractPayload(msg: unknown): Record<string, unknown> {
+  if (isRecord(msg) && msg['type'] === 'ESI_METRICS_UPDATE' && isRecord(msg['payload'])) {
+    return Object.fromEntries(Object.entries(msg['payload']));
+  }
+  throw new Error('Expected ESI_METRICS_UPDATE message with object payload');
+}
+
+function stubCachedSecondaryEndpoints(service: MockEsiService) {
+  vi.spyOn(service.character, 'getCharacterNotifications').mockResolvedValue({ data: [], status: 'Green', cached: true });
+  vi.spyOn(service.wallet, 'getWalletJournal').mockResolvedValue({ data: [], status: 'Green', cached: true });
+}
 
 describe('characterFetcher', () => {
   let mockWorkerContext: WorkerContext;
@@ -16,49 +49,275 @@ describe('characterFetcher', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockPostMessage = vi.fn((_msg: unknown) => {});
+    mockPostMessage = vi.fn();
     mockWorkerContext = {
       postMessage: mockPostMessage,
-      setTimeout: vi.fn((_cb: TimerHandler, _ms: number) => 0),
-      clearTimeout: vi.fn((_id: number) => {}),
+      setTimeout: vi.fn(() => 0),
+      clearTimeout: vi.fn(),
     };
     mockEsiService = new MockEsiService();
     nameCache = new NameCacheService(mockEsiService.universe);
     structuresCache = new Map();
   });
 
-  it('catches and isolates errors in skills processor without throwing top-level error in Promise.allSettled', async () => {
-    // We mock the getSkillQueue to reject, simulating a network or parsing error
-    vi.spyOn(mockEsiService.skills, 'getSkillQueue').mockRejectedValue(new Error('Skill Queue Fetch Failed'));
+  const runPoll = (
+    isMockMode: boolean,
+    accessToken = 'token',
+    refreshToken = 'ref',
+    confirmCharacterActive?: () => Promise<boolean>
+  ) =>
+    fetchCharacterData(
+      'char-123',
+      { accessToken, refreshToken, characterName: 'Bob' },
+      isMockMode,
+      mockWorkerContext,
+      mockEsiService,
+      nameCache,
+      structuresCache,
+      confirmCharacterActive
+    );
 
-    // To prevent other processors from failing and cluttering logs, we ensure they resolve
+  it('catches and isolates errors in skills processor without throwing top-level error in Promise.allSettled', async () => {
+    vi.spyOn(mockEsiService.skills, 'getSkillQueue').mockRejectedValue(new Error('Skill Queue Fetch Failed'));
     vi.spyOn(mockEsiService.character, 'getCharacterNotifications').mockResolvedValue({ data: [], status: 'Green', cached: false });
     vi.spyOn(mockEsiService.wallet, 'getWalletJournal').mockResolvedValue({ data: [], status: 'Green', cached: false });
 
-    // We expect fetchCharacterData to reject because of the Promise.all() encompassing the processing logic
-    // Wait, let's look at fetchCharacterData. It uses Promise.all(), so it WILL throw, but first it will post Red status for the failed module!
-    // The instructions say: "ensuring errors in one processor (like skills) are caught and isolated, posting a specific Red status back to the main thread without halting the entire worker loop."
-    
-    await expect(
-      fetchCharacterData(
-        'char-123',
-        { accessToken: 'token', refreshToken: 'ref', characterName: 'Bob' },
-        true, // isMockMode
-        mockWorkerContext,
-        mockEsiService,
-        nameCache,
-        structuresCache
-      )
-    ).resolves.toBeUndefined();
+    await expect(runPoll(true)).resolves.toEqual({ authExpired: false });
 
     expect(mockPostMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'ESI_METRICS_UPDATE',
-        payload: expect.objectContaining({
-          characterId: 'char-123',
-          skills: 'Red',
-        })
+        payload: expect.objectContaining({ characterId: 'char-123', skills: 'Red' })
       })
     );
+  });
+
+  it('returns authExpired without posting premature ESI_METRICS_UPDATE or fake Red statuses on OAuthExpiredError', async () => {
+    const expiredErr = new OAuthExpiredError('char-123', 'ESI OAuth Refresh failed with status 400', 400);
+    vi.spyOn(mockEsiService.skills, 'getSkillQueue').mockRejectedValue(expiredErr);
+    vi.spyOn(mockEsiService.character, 'getMail').mockRejectedValue(expiredErr);
+    vi.spyOn(mockEsiService.character, 'getCharacterNotifications').mockRejectedValue(expiredErr);
+    vi.spyOn(mockEsiService.wallet, 'getWalletJournal').mockRejectedValue(expiredErr);
+
+    const result = await runPoll(false, 'expired-token', 'expired-ref');
+    expect(result).toEqual({ authExpired: true });
+    expect(mockPostMessage).not.toHaveBeenCalled();
+  });
+
+  it('clears authExpired on a successful poll', async () => {
+    vi.spyOn(mockEsiService.character, 'getCharacterNotifications').mockResolvedValue({ data: [], status: 'Green', cached: false });
+    vi.spyOn(mockEsiService.wallet, 'getWalletJournal').mockResolvedValue({ data: [], status: 'Green', cached: false });
+
+    const result = await runPoll(true);
+    expect(result).toEqual({ authExpired: false });
+
+    expect(mockPostMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'ESI_METRICS_UPDATE',
+        payload: expect.objectContaining({ characterId: 'char-123', authExpired: false })
+      })
+    );
+  });
+
+  it('surfaces OAuthExpiredError from nested metricsFetcher, industryFetcher, and piProcessor while preserving cached telemetry', async () => {
+    const expiredErr = new OAuthExpiredError('char-123', 'Refresh token invalid_grant', 400);
+
+    vi.spyOn(mockEsiService.wallet, 'getWallet').mockRejectedValue(expiredErr);
+    stubCachedSecondaryEndpoints(mockEsiService);
+    vi.spyOn(mockEsiService.character, 'getCharacterRoles').mockRejectedValue(new Error('Roles HTTP 500'));
+
+    const cachedShip = EsiShipSchema.parse(characterShipRaw);
+    const cachedClones = EsiClonesSchema.parse(characterClonesRaw);
+    const cachedStructure = EsiCorporationStructureSchema.parse(mockCorporationStructuresRaw[0]);
+
+    useBoundStore.setState({
+      characters: {
+        'char-123': {
+          ...DEFAULT_OFFLINE_STATUS,
+          name: 'Bob',
+          isk: 950_000_000,
+          totalSp: 42_000_000,
+          locationName: 'Jita',
+          ship: cachedShip,
+          clones: cachedClones,
+          structures: [cachedStructure],
+          skills: 'Green',
+          structureStatus: 'Green',
+        }
+      },
+      lastPolled: null,
+    });
+
+    const outcome = await runPoll(false, 'stale-token', 'expired-ref');
+    expect(outcome).toEqual({ authExpired: true });
+    expect(mockPostMessage).not.toHaveBeenCalled();
+
+    useBoundStore.getState().updateMultipleCharacters({
+      'char-123': { ...DEFAULT_OFFLINE_STATUS, authExpired: outcome.authExpired },
+    });
+    const stored = useBoundStore.getState().characters['char-123'];
+    expect(stored).toMatchObject({
+      authExpired: true,
+      skills: 'Offline',
+      structureStatus: 'Offline',
+      isk: 950_000_000,
+      totalSp: 42_000_000,
+      locationName: 'Jita',
+      ship: cachedShip,
+      clones: cachedClones,
+      structures: [cachedStructure],
+    });
+  });
+
+  it('propagates OAuthExpiredError from industryFetcher even when other endpoints succeed', async () => {
+    vi.spyOn(mockEsiService.industry, 'getIndustryJobs').mockRejectedValue(
+      new OAuthExpiredError('char-123', 'Industry refresh failed', 400)
+    );
+    stubCachedSecondaryEndpoints(mockEsiService);
+
+    await expect(runPoll(false)).resolves.toEqual({ authExpired: true });
+  });
+
+  it('propagates OAuthExpiredError from getPlanets and partial-cache getPlanetLayout without premature metrics post', async () => {
+    stubCachedSecondaryEndpoints(mockEsiService);
+    vi.spyOn(mockEsiService.industry, 'getPlanets').mockRejectedValueOnce(
+      new OAuthExpiredError('char-123', 'Planets refresh failed', 400)
+    );
+
+    await expect(runPoll(false)).resolves.toEqual({ authExpired: true });
+    expect(mockPostMessage).not.toHaveBeenCalled();
+
+    const basePlanet = EsiPlanetSchema.parse(mockPlanetsRaw[0]);
+    const twoPlanets = [
+      { ...basePlanet, planet_id: 40000001 },
+      { ...basePlanet, planet_id: 40000002 },
+    ];
+    const cachedLayout = EsiPlanetLayoutSchema.parse(characterPlanetRaw);
+
+    vi.spyOn(mockEsiService.industry, 'getPlanets').mockResolvedValueOnce({
+      data: twoPlanets,
+      status: 'Green',
+      cached: true,
+    });
+    vi.spyOn(mockEsiService.industry, 'getPlanetLayout')
+      .mockResolvedValueOnce({ data: cachedLayout, status: 'Green', cached: true })
+      .mockRejectedValueOnce(new OAuthExpiredError('char-123', 'Planet layout refresh failed', 400));
+
+    await expect(runPoll(false)).resolves.toEqual({ authExpired: true });
+    expect(mockPostMessage).not.toHaveBeenCalled();
+  });
+
+  it('isolates foreign-pilot OAuthExpiredError in getPlanets and partial-cache getPlanetLayout', async () => {
+    stubCachedSecondaryEndpoints(mockEsiService);
+    const basePlanet = EsiPlanetSchema.parse(mockPlanetsRaw[0]);
+    const twoPlanets = [
+      { ...basePlanet, planet_id: 40000001 },
+      { ...basePlanet, planet_id: 40000002 },
+    ];
+    const cachedLayout = EsiPlanetLayoutSchema.parse(characterPlanetRaw);
+
+    vi.spyOn(mockEsiService.industry, 'getPlanets').mockResolvedValueOnce({
+      data: twoPlanets,
+      status: 'Green',
+      cached: true,
+    });
+    vi.spyOn(mockEsiService.industry, 'getPlanetLayout')
+      .mockResolvedValueOnce({ data: cachedLayout, status: 'Green', cached: true })
+      .mockRejectedValueOnce(new OAuthExpiredError('other-pilot-999', 'Foreign layout expired', 400));
+
+    await expect(runPoll(false)).resolves.toEqual({ authExpired: false });
+    const partialPayload = extractPayload(mockPostMessage.mock.calls[0]?.[0]);
+    expect(partialPayload['authExpired']).toBe(false);
+    expect(partialPayload['pi']).not.toBe('Offline');
+
+    mockPostMessage.mockClear();
+    vi.spyOn(mockEsiService.industry, 'getPlanets').mockRejectedValueOnce(
+      new OAuthExpiredError('other-pilot-999', 'Foreign planets expired', 400)
+    );
+
+    await expect(runPoll(false)).resolves.toEqual({ authExpired: false });
+    const planetsErrPayload = extractPayload(mockPostMessage.mock.calls[0]?.[0]);
+    expect(planetsErrPayload['authExpired']).toBe(false);
+    expect(planetsErrPayload['pi']).toBe('Red');
+  });
+
+  it('ignores foreign character OAuthExpiredError and maps structure errors to structureStatus instead of structures', async () => {
+    vi.spyOn(mockEsiService.character, 'getCharacterRoles').mockRejectedValue(
+      new OAuthExpiredError('other-pilot-999', 'Other pilot expired', 400)
+    );
+    stubCachedSecondaryEndpoints(mockEsiService);
+
+    await expect(runPoll(true)).resolves.toEqual({ authExpired: false });
+    const payload = extractPayload(mockPostMessage.mock.calls[0]?.[0]);
+    expect(payload['authExpired']).toBe(false);
+    expect(payload['structureStatus']).toBe('Red');
+    expect('structures' in payload).toBe(false);
+  });
+
+  const seedCachedCharacterIdb = async (charId: string) => {
+    await set(`eve_notifications_${charId}`, [{ ...mockNotificationsRaw[0]!, notification_id: 99 }]);
+    await set(`eve_wallet_journal_${charId}`, [{ ...mockWalletJournalRaw[0]!, id: 88 }]);
+    await setCachedEsiData(
+      `https://esi.evetech.net/latest/characters/${charId}/skills/`,
+      { ...characterSkillsRaw, total_sp: 5_000_000 },
+      'etag',
+      null,
+      Date.now()
+    );
+  };
+
+  it('suppresses 200 OK ESI_METRICS_UPDATE and purges raced IDB caches when confirmCharacterActive resolves false', async () => {
+    await clear();
+    await seedCachedCharacterIdb('char-123');
+
+    const outcome = await runPoll(false, 'valid-20m-token', 'ref', async () => false);
+
+    expect(outcome).toEqual({ authExpired: false });
+    expect(mockPostMessage).not.toHaveBeenCalled();
+    expect(await get('eve_notifications_char-123')).toBeUndefined();
+    expect(await get('eve_wallet_journal_char-123')).toBeUndefined();
+    expect(await get('https://esi.evetech.net/latest/characters/char-123/skills/')).toBeUndefined();
+  });
+
+  it('purges raced IDB caches when confirmCharacterActive resolves false even if an endpoint threw OAuthExpiredError', async () => {
+    await clear();
+    await seedCachedCharacterIdb('char-123');
+    vi.spyOn(mockEsiService.wallet, 'getWallet').mockRejectedValue(
+      new OAuthExpiredError('char-123', 'Expired during delete', 400)
+    );
+
+    const outcome = await runPoll(false, 'stale-token', 'ref', async () => false);
+
+    expect(outcome).toEqual({ authExpired: false });
+    expect(mockPostMessage).not.toHaveBeenCalled();
+    expect(await get('eve_notifications_char-123')).toBeUndefined();
+    expect(await get('eve_wallet_journal_char-123')).toBeUndefined();
+    expect(await get('https://esi.evetech.net/latest/characters/char-123/skills/')).toBeUndefined();
+  });
+
+  it('logs cleanup errors loudly if raced IDB purge fails when confirmCharacterActive resolves false', async () => {
+    await clear();
+    await seedCachedCharacterIdb('char-123');
+    const storageErr = new Error('IDB delete blocked');
+    const deleteSpy = vi
+      .spyOn(NotificationRepository, 'deleteCharacterNotifications')
+      .mockRejectedValueOnce(storageErr);
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+    try {
+      const outcome = await runPoll(false, 'valid-20m-token', 'ref', async () => false);
+
+      expect(outcome).toEqual({ authExpired: false });
+      expect(mockPostMessage).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to purge raced IDB caches for char-123'),
+        storageErr
+      );
+      expect(await get('eve_wallet_journal_char-123')).toBeUndefined();
+      expect(await get('https://esi.evetech.net/latest/characters/char-123/skills/')).toBeUndefined();
+    } finally {
+      deleteSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
   });
 });

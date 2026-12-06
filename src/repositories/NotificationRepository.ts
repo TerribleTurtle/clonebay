@@ -1,4 +1,4 @@
-import { get, set } from "idb-keyval";
+import { get, set, del } from "idb-keyval";
 import { StorageError } from "../auth/AuthRepository";
 import type { EsiNotification } from "../schemas/esi";
 
@@ -21,5 +21,13 @@ export async function getCharacterNotifications(characterId: string): Promise<Es
     return data || [];
   } catch (error) {
     throw new StorageError(`Failed to get notifications for character ${characterId} from storage`, error);
+  }
+}
+
+export async function deleteCharacterNotifications(characterId: string): Promise<void> {
+  try {
+    await del(getStoreKey(characterId));
+  } catch (error) {
+    throw new StorageError(`Failed to delete notifications for character ${characterId} from storage`, error);
   }
 }

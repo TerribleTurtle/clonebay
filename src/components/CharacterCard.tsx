@@ -8,6 +8,7 @@ import { CharacterStatusBoard } from './ui/CharacterStatusBoard';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';
 import { SkeletonText } from './ui/SkeletonText';
 import { useState } from 'react';
+import Link from 'next/link';
 import { useCharacterConfigStore } from '../store/useCharacterConfigStore';
 import { CharacterSettingsDialog } from './ui/CharacterSettingsDialog';
 import { logger } from '../utils/logger';
@@ -48,6 +49,7 @@ export function CharacterCard({ characterId, onRemove }: CharacterCardProps) {
 
   const {
     displayName,
+    authExpired,
     locationText,
     isk,
     totalSp,
@@ -59,8 +61,12 @@ export function CharacterCard({ characterId, onRemove }: CharacterCardProps) {
     structureId
   } = presenter;
 
+  const cardBorderClass = authExpired
+    ? "border-status-yellow/80 hover:border-status-yellow"
+    : "border-eve-border hover:border-status-cyan hover:shadow-[0_0_8px_rgba(34,211,238,0.4)]";
+
   return (
-    <div className="bg-eve-void rounded-none border border-eve-border hover:border-status-cyan hover:shadow-[0_0_8px_rgba(34,211,238,0.4)] transition-all flex flex-col h-full min-h-[220px] relative" role="article" aria-label={`Character Card for ${displayName}`}>
+    <div className={`bg-eve-void rounded-none border ${cardBorderClass} transition-all flex flex-col h-full min-h-[220px] relative`} role="article" aria-label={`Character Card for ${displayName}`}>
       {/* Absolute Header Buttons */}
       <div className="absolute top-2 right-2 flex items-center gap-1 z-10">
         <button 
@@ -133,6 +139,29 @@ export function CharacterCard({ characterId, onRemove }: CharacterCardProps) {
           </TooltipProvider>
         </div>
       </div>
+
+      {/* Expired OAuth Warning Banner */}
+      {authExpired && (
+        <div
+          role="alert"
+          className="mx-4 mt-2 border border-status-yellow/60 bg-status-yellow/10 px-3 py-2 flex items-center justify-between gap-2 font-mono text-xs"
+        >
+          <div className="min-w-0">
+            <p className="text-status-yellow font-bold uppercase tracking-wider">
+              OAuth Session Expired
+            </p>
+            <p className="text-zinc-400 text-[11px]">
+              Cached data is stale. Re-authenticate to resume live updates.
+            </p>
+          </div>
+          <Link
+            href="/auth/login"
+            className="shrink-0 border border-status-yellow bg-status-yellow/20 hover:bg-status-yellow/30 text-status-yellow px-3 py-1.5 uppercase tracking-wider font-bold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-yellow"
+          >
+            Re-Auth
+          </Link>
+        </div>
+      )}
 
       {/* Main Content Scaffold */}
       <div className="flex-1 flex flex-col mt-3 min-w-0">

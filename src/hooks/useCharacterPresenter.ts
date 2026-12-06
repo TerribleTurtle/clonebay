@@ -92,6 +92,7 @@ export function useCharacterPresenter(status: CharacterStatus | undefined, chara
 
   return {
     displayName,
+    authExpired: Boolean(status.authExpired),
     locationText,
     isk,
     totalSp,

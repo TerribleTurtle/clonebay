@@ -133,5 +133,26 @@ describe('CharacterCard', () => {
     const { container } = render(<CharacterCard characterId="char-2" />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('renders OAuth Session Expired alert and Re-Auth link when authExpired is true', () => {
+    useBoundStore.getState().updateCharacterStatus('char-1', {
+      authExpired: true,
+      skills: 'Offline',
+      mailStatus: 'Offline',
+    });
+
+    render(<CharacterCard characterId="char-1" />);
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/OAuth Session Expired/i);
+    expect(alert).toHaveTextContent(/Cached data is stale/i);
+    const reauthLink = screen.getByRole('link', { name: /Re-Auth/i });
+    expect(reauthLink).toHaveAttribute('href', '/auth/login');
+  });
+
+  it('does not render OAuth Session Expired alert when authExpired is false', () => {
+    render(<CharacterCard characterId="char-1" />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });
 

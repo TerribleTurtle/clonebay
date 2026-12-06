@@ -17,6 +17,15 @@ import {
   EsiNotificationSchema,
   EsiWalletJournalEntrySchema
 } from '../src/schemas/esi';
+import {
+  EsiCharacterRolesSchema,
+  EsiPublicCharacterSchema,
+} from '../src/schemas/esi/character';
+import { EsiCorporationStructureSchema } from '../src/schemas/esi/corporation';
+import {
+  EveSsoTokenResponseSchema,
+  EveSsoJwtPayloadSchema,
+} from '../src/schemas/auth';
 
 async function verifyMock(filename: string, schema: z.ZodTypeAny) {
   const filePath = path.join(process.cwd(), 'tests', 'fixtures', filename);
@@ -52,6 +61,22 @@ async function main() {
   await verifyMock('universe_type.json', EsiSdeTypeSchema);
   await verifyMock('mockNotifications.json', z.array(EsiNotificationSchema));
   await verifyMock('mockWalletJournal.json', z.array(EsiWalletJournalEntrySchema));
+  await verifyMock('character_public.json', EsiPublicCharacterSchema);
+  await verifyMock('character_roles.json', EsiCharacterRolesSchema);
+  await verifyMock('mockCorporationStructures.json', z.array(EsiCorporationStructureSchema));
+  await verifyMock('mockOauth.json', EveSsoTokenResponseSchema);
+  await verifyMock('pi_layout.json', EsiPlanetLayoutSchema);
+  await verifyMock('mockSde.json', z.array(EsiSdeTypeSchema));
+
+  const oauthRaw = await fs.readFile(path.join(process.cwd(), 'tests', 'fixtures', 'mockOauth.json'), 'utf-8');
+  const oauthParsed = EveSsoTokenResponseSchema.parse(JSON.parse(oauthRaw));
+  const jwtPayloadSegment = oauthParsed.access_token.split('.')[1];
+  if (!jwtPayloadSegment) {
+    throw new Error('mockOauth.json access_token is missing JWT payload segment');
+  }
+  const jwtJson = Buffer.from(jwtPayloadSegment, 'base64url').toString('utf-8');
+  EveSsoJwtPayloadSchema.parse(JSON.parse(jwtJson));
+  console.log('\x1b[32m[PASS]\x1b[0m mockOauth.json JWT payload strictly matches schema.');
   
   console.log('\nAll mock data is 100% compliant with Zod schemas!');
 }
