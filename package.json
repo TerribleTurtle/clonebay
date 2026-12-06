@@ -2,6 +2,9 @@
   "name": "clonebay",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "next dev -p 3006",
     "build": "next build",
@@ -10,7 +13,8 @@
     "lint": "eslint",
     "type-check": "tsc --noEmit",
     "test:core": "vitest run",
-    "verify-mocks": "npx tsx scripts/verify-mocks.ts",
+    "test:coverage": "vitest run --coverage",
+    "verify-mocks": "tsx scripts/verify-mocks.ts",
     "verify": "npm run type-check && npm run verify-mocks && npm run lint && npm run test:core && npm run deps:check",
     "deps:check": "depcruise src",
     "prepare": "husky",
@@ -49,6 +53,7 @@
     "postcss": "8.5.31",
     "serve": "14.2.6",
     "tailwindcss": "4",
+    "tsx": "4.23.15",
     "typescript": "5",
     "vitest": "4.1.12"
   },
