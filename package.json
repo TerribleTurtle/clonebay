@@ -21,7 +21,7 @@
     "deploy:prod": "npm run build && node scripts/fix-windows-build.mjs && npx wrangler pages deploy out --project-name clonebay --branch main"
   },
   "dependencies": {
-    "@radix-ui/react-tooltip": "^1.2.8",
+    "@radix-ui/react-tooltip": "^1.4.1",
     "idb-keyval": "6.2.5",
     "next": "16.5.0",
     "react": "19.2.4",
