@@ -7,7 +7,7 @@ Clone Bay is an open-source, purely client-side SPA (Single Page Application) bu
 ## Architecture & Security (No Backend)
 Clone Bay has no backend.
 - It uses the EVE SSO PKCE OAuth flow, so no `client_secret` is required.
-- Access and refresh tokens are stored in the browser's IndexedDB (`idb-keyval`) as plain JSON, without application-level encryption. A hash-based Content Security Policy, sent as an HTTP header, is the main defence against injected scripts reading them.
+- Access and refresh tokens are stored in the browser's IndexedDB (`idb-keyval`) as plain JSON, without application-level encryption. A hash-based Content Security Policy, sent as an HTTP header, is the main defense against injected scripts reading them.
 - No central database or API exists. All data fetches to the EVE Swagger Interface (ESI) occur directly from the user's browser via Web Workers to prevent UI thread blocking.
 
 ## Tech Stack
@@ -16,5 +16,11 @@ Clone Bay has no backend.
 - State Management: Zustand
 - Data Validation: Zod (Strict schema validation for all ESI payloads)
 
-## Data Polling
-Polling logic (`esiWorker.ts`) handles HTTP 429 exponential backoffs and gracefully pauses during EVE Online's daily downtime (11:00-11:15 UTC).
+## Data Polling & ESI Resilience
+Background polling (`esiWorker.ts` and `pollingLoop.ts`) refreshes character data off the UI thread every 60 seconds, while `esiClient.ts` and `esiRateLimit.ts` handle ETag and `Expires` caching, `X-ESI-Error-Limit-Remain` pauses, HTTP 429 and 5xx exponential backoff, and EVE Online's daily downtime pause (11:00-11:15 UTC).
+
+## Links
+- Live Dashboard: https://clonebay.terribleturtles.dev/
+- Trust & Legal: https://clonebay.terribleturtles.dev/trust/
+- Privacy Policy: https://clonebay.terribleturtles.dev/privacy/
+- Source Repository: https://github.com/TerribleTurtle/clonebay
