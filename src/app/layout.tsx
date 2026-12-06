@@ -29,9 +29,6 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: "Clone Bay | Unofficial Multibox Command Center",
   description: "An unofficial, open-source EVE Online dashboard I built to check skill queues, industry jobs, and planetary interaction across several characters in one place. It runs entirely in your browser with no backend.",
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     title: "Clone Bay | Unofficial Multibox Command Center",
     description: "An unofficial, browser-only EVE Online dashboard for keeping an eye on several characters at once.",
@@ -81,7 +78,7 @@ export default function RootLayout({
               "@context": "https://schema.org",
               "@type": "WebApplication",
               "name": "Clone Bay",
-              "description": "Unofficial Unified Multibox Command Center for EVE Online.",
+              "description": "Unofficial, browser-only EVE Online dashboard for tracking skill queues, industry jobs, and planetary interaction across multiple characters.",
               "applicationCategory": "GameUtility",
               "operatingSystem": "All",
               "url": SITE_URL

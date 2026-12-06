@@ -1,7 +1,7 @@
 <!-- markdownlint-disable MD013 -->
 # Security Policy
 
-The Clone Bay project takes security seriously. As a zero-backend, client-side web application designed for EVE Online multiboxers, user privacy and credential isolation are primary design priorities.
+Clone Bay is a browser-only EVE Online dashboard I maintain as a solo developer. Because EVE SSO tokens live in your browser's IndexedDB rather than on a server, keeping client-side storage isolated and locked down is my top security priority.
 
 ## Supported Versions
 
@@ -25,26 +25,26 @@ If you discover a security vulnerability in Clone Bay, please report it privatel
    - Clear step-by-step instructions or Proof of Concept (PoC) to reproduce the vulnerability.
    - Affected browser(s) and environment details.
 
-You can expect an initial response acknowledging receipt within 48 hours, followed by coordinated disclosure and remediation timelines.
+I aim to acknowledge reports within 48 hours and will coordinate a fix and disclosure directly on the advisory.
 
 > [!IMPORTANT]
 > Please do NOT file public GitHub issues for undisclosed security vulnerabilities.
 
 ## Scope
 
-Security issues concerning the code and client-side architecture of Clone Bay are in scope:
+In-scope issues cover Clone Bay's client-side code and browser storage:
 
-- **Client-Side Token Management**: Storage, retrieval, and lifecycle of EVE SSO tokens in browser IndexedDB (`eve_auth_tokens`), including Web Locks (`navigator.locks`) refresh coordination, cross-tab rotating `refresh_token` recovery, and deletion-safe updates (`updateExistingCharacter`).
-- **PKCE Flow Integrity**: Verification of OAuth 2.0 PKCE implementation (`code_verifier`, `code_challenge`, cryptographic `state` parameters to prevent CSRF / interception, and JWT `iss`, `aud`/`azp`, and `exp` claim checks).
-- **Cross-Site Scripting (XSS) & Content Security Policy (CSP)**: Bypasses of CSP headers or injection vulnerabilities that could expose client-side storage.
-- **Data Erasure Integrity**: Failure of the in-app terminal wipe mechanism (`useDataWipe` and `StatePersistenceService`) to cancel pending persistence writes, reset in-memory Zustand stores, and purge credentials and stored states.
-- **Client-Side Data Exfiltration**: Any unexpected network requests leaking user credentials or character data to third-party endpoints.
+- Client-side token management: Storage, retrieval, and lifecycle of EVE SSO tokens in browser IndexedDB (`eve_auth_tokens`), including Web Locks (`navigator.locks`) refresh coordination, cross-tab rotating `refresh_token` recovery, and deletion-safe updates (`updateExistingCharacter`).
+- PKCE flow integrity: OAuth 2.0 PKCE (`code_verifier`, `code_challenge`, cryptographic `state` parameters against CSRF/interception, and JWT `iss`, `aud`/`azp`, and `exp` claim checks).
+- XSS and Content Security Policy: Bypasses of CSP headers or injection bugs that could expose client-side storage.
+- Data wipe integrity: Failure of the in-app wipe (`useDataWipe` and `StatePersistenceService`) to cancel pending persistence writes, reset in-memory Zustand stores, and purge credentials and cached state.
+- Client-side data exfiltration: Any unexpected network requests leaking user credentials or character data to third-party endpoints.
 
 ## Out of Scope
 
-The following areas are handled by external providers and are outside the scope of Clone Bay:
+External services and local host compromise are outside this repository's scope:
 
-- **CCP Games Infrastructure & ESI**: Vulnerabilities in CCP's EVE Swagger Interface (ESI), server downtime, or ESI data discrepancies. Report ESI issues to CCP Games via [developers.eveonline.com](https://developers.eveonline.com).
-- **CCP EVE SSO**: Vulnerabilities within CCP's OAuth authorization servers (`login.eveonline.com`). Report these directly to CCP Games via their official [Vulnerability Disclosure Policy](https://developers.eveonline.com).
-- **Compromised Host Environment**: Vulnerabilities arising from local machine malware, malicious browser extensions, or physical access to an unlocked terminal.
-- **Third-Party Hosting Provider**: Infrastructure vulnerabilities in Cloudflare Pages or Cloudflare's edge network (report directly to Cloudflare).
+- CCP Games infrastructure and ESI: Bugs in CCP's EVE Swagger Interface, server downtime, or ESI data discrepancies. Report those via [developers.eveonline.com](https://developers.eveonline.com).
+- CCP EVE SSO: Issues inside CCP's OAuth authorization servers (`login.eveonline.com`). Report those through CCP's [Vulnerability Disclosure Policy](https://developers.eveonline.com).
+- Compromised host environment: Local machine malware, malicious browser extensions, or physical access to an unlocked machine.
+- Third-party hosting provider: Infrastructure vulnerabilities in Cloudflare Pages or Cloudflare's edge network (report directly to Cloudflare).

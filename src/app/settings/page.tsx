@@ -34,8 +34,8 @@ export default function SettingsPage() {
             Global Thresholds
           </h2>
           <p className="text-sm text-zinc-400">
-            Configure the absolute values that trigger warning states on the
-            dashboard.
+            Set the ISK balances that trigger Yellow and Red wallet alerts
+            across your characters.
           </p>
 
           <div className="flex flex-col gap-6 bg-eve-tactical border border-eve-border p-4 md:p-6 shadow-glow-cyan">
@@ -151,8 +151,9 @@ export default function SettingsPage() {
             Data Management
           </h2>
           <p className="text-sm text-zinc-400">
-            Because Clone Bay has no backend, all your SSO tokens and cache live
-            exclusively in this browser. You can obliterate them here.
+            Clone Bay has no backend, so your SSO tokens, cached ESI responses,
+            and settings live only in this browser. You can clear all of them
+            here.
           </p>
 
           <div className="bg-eve-tactical border border-status-red/50 p-4 md:p-6 shadow-glow-red">

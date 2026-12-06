@@ -10,7 +10,7 @@ A web dashboard I built with Next.js and Tailwind CSS so I can check on several 
 
 ## The Problem
 
-Managing multiple EVE Online accounts requires constant alt-tabbing or cycling client logins just to check routine timers, expiring skill queues, extractors, and jobs. Existing tools are often legacy desktop utilities or complex, self-hosted corporate web applications requiring dedicated servers and database infrastructure.
+Running multiple EVE Online accounts usually means cycling through client logins just to check skill queues, PI extractors, and industry jobs. Most existing tools are either desktop utilities or alliance web stacks that need their own server and database.
 
 ## The Solution
 
@@ -18,37 +18,36 @@ Clone Bay shows a read-only overview of all your characters on one page: skill q
 
 ### Core Features
 
-- **Multi-Character EVE SSO**: Log in each character with OAuth 2.0 PKCE (verified JWT `iss`, `aud`/`azp`, and `exp` claims; no client secret stored or needed). Coordinates cross-tab rotating refresh tokens via Web Locks and surfaces per-character `OAuth Session Expired` re-authentication banners while preserving last-known cached telemetry.
-- **Traffic Light Dashboard**: Green, Yellow, and Red status per character for skill queues, jobs, and alerts.
-- **Timers**:
-  - **Skill Queues**: Training progress, completion times, and empty queue warnings.
-  - **Planetary Interaction (PI)**: Extractor cycle tracking and program expiration alerts.
-  - **Industry Jobs**: Manufacturing, research, and invention job states and completion countdowns.
-  - **Character Overview**: Jump fatigue, clone locations, current ship and location, wallet balance, notifications, and structure status.
-- **No Backend**: Runs as a static Single Page Application (SPA) in your browser.
+- Multi-character EVE SSO using OAuth 2.0 PKCE (verified JWT `iss`, `aud`/`azp`, and `exp` claims; no client secret stored or needed). Coordinates cross-tab rotating refresh tokens via Web Locks and surfaces per-character `OAuth Session Expired` re-authentication banners while keeping last-known cached telemetry visible.
+- Traffic light dashboard with Green, Yellow, and Red status per character across queues, jobs, and alerts.
+- Timers and character telemetry:
+  - Skill queues: training progress, completion times, and empty queue warnings.
+  - Planetary Interaction (PI): extractor cycle tracking and program expiration alerts.
+  - Industry jobs: manufacturing, research, and invention job states and completion countdowns.
+  - Character overview: jump fatigue, clone locations, current ship and location, wallet balance, notifications, and structure status.
+- Static Single Page Application (SPA) that runs in your browser with no backend.
 
 ---
 
 ## Privacy Model & Architecture
 
-Clone Bay has no backend:
+Clone Bay has no central servers, no user accounts, and no database:
 
-- **No Project Backend or Database**: Clone Bay has no central servers, no user accounts, and no database.
-- **Direct-to-CCP Requests**: All authentication and game data queries are made directly from your browser to CCP Games' official endpoints:
+- All authentication and game data queries go directly from your browser to CCP Games' official endpoints:
   - `https://login.eveonline.com`: EVE SSO authentication and token refresh.
   - `https://esi.evetech.net`: EVE Swagger Interface (ESI) game data.
   - `https://images.evetech.net`: Character portraits and ship rendering.
-- **Client-Side Storage**:
-  - **`eve_auth_tokens` (IndexedDB)**: Access and refresh tokens are stored locally on your machine in IndexedDB. Tokens are stored in plain JSON and protected by the browser's Same-Origin Policy (no application-level encryption).
-  - **ESI Response Cache (IndexedDB)**: Cached API responses keyed by the full request URL (`https://esi.evetech.net/...`) to respect CCP cache headers.
-  - **Name & SDE Cache (IndexedDB)**: Entity names (`eve_name_cache`) and Static Data Export definitions (`sde_type_*`, `sde_system_*`).
-  - **Local UI Preferences (localStorage)**: User settings (`clonebay-settings`, `eve_mock_mode`), dashboard state (`clonebay-storage`), character config (`eve-character-config-storage`), and diagnostics (`eve-log-store`).
-  - **Ephemeral PKCE Parameters (sessionStorage)**: `oauth_state` and `code_verifier` are purged immediately upon login completion or failure.
-- **Content Security Policy**: Because tokens are readable by any script running on the page, the CSP is the main defence against injected scripts. It is sent as an HTTP header (no `'unsafe-eval'`, no `'unsafe-inline'` for scripts). `npm run build` runs `scripts/csp-hashes.mjs`, which hashes each inline Next.js bootstrap script and writes per-route CSP rules into `out/_headers`.
-- **Wipe Button**: A wipe button in the UI (`/trust`, `/settings`, and the legacy domain notice) cancels pending debounced persistence writes, resets all in-memory Zustand stores, and clears stored IndexedDB tokens/caches, `localStorage`, and `sessionStorage`.
-- **Zero Telemetry**: No Google Analytics, Sentry, or tracking scripts are included. No tracking cookies are used.
+- Client-side storage stays inside your browser:
+  - `eve_auth_tokens` (IndexedDB): Access and refresh tokens stored locally as plain JSON and isolated by the browser's Same-Origin Policy (no application-level encryption).
+  - ESI response cache (IndexedDB): Cached API responses keyed by the full request URL (`https://esi.evetech.net/...`) to respect CCP cache headers.
+  - Name, SDE, and character caches (IndexedDB): Entity names (`eve_name_cache`), Static Data Export definitions (`sde_type_*`, `sde_system_*`), notifications (`eve_notifications_<characterId>`), and wallet journal entries (`eve_wallet_journal_<characterId>`).
+  - Local UI preferences (`localStorage`): User settings (`clonebay-settings`, `eve_mock_mode`), dashboard state (`clonebay-storage`), character config (`eve-character-config-storage`), and diagnostics (`eve-log-store`).
+  - Ephemeral PKCE parameters (`sessionStorage`): `oauth_state` and `code_verifier`, purged as soon as login completes or fails.
+- Content Security Policy: Because tokens are readable by any script running on the page, the CSP is the main defense against injected scripts. It is sent as an HTTP header (no `'unsafe-eval'`, no `'unsafe-inline'` for scripts). `npm run build` runs `scripts/csp-hashes.mjs`, which hashes each inline Next.js bootstrap script and writes per-route CSP rules into `out/_headers`.
+- Wipe button: A wipe control in the UI (`/trust`, `/settings`, and the legacy domain notice) cancels pending debounced persistence writes, resets all in-memory Zustand stores, and clears stored IndexedDB tokens/caches, `localStorage`, and `sessionStorage`.
+- Zero telemetry: No Google Analytics, Sentry, tracking scripts, or tracking cookies are included.
 
-For full details, review our [Privacy Policy](PRIVACY.md) and [Security Policy](SECURITY.md).
+For full details, see the [Privacy Policy](PRIVACY.md) and [Security Policy](SECURITY.md).
 
 ---
 
@@ -56,8 +55,8 @@ For full details, review our [Privacy Policy](PRIVACY.md) and [Security Policy](
 
 ### Prerequisites
 
-- **Node.js**: v20 or higher recommended (v18+ compatible)
-- **npm**: v9 or higher
+- Node.js v22.12.0 or higher (enforced in `package.json` `engines`, matching CI and Vite 8)
+- npm v10 or higher
 
 ### 1. Clone & Install Dependencies
 
@@ -72,12 +71,12 @@ npm install
 To use EVE SSO locally, register an application on CCP's developer portal:
 
 1. Visit [developers.eveonline.com](https://developers.eveonline.com/applications) and log in.
-2. Click **Create Application**.
-3. Set **Name** (e.g. `Clone Bay Local Dev`).
-4. Set **Connection Type**: `Authentication & API Access`.
-5. Set **Callback URL**: `http://localhost:3006/auth/callback`.
-6. Enable **PKCE** (no `client_secret` is generated or needed).
-7. Select the following **15 OAuth Scopes**:
+2. Click Create Application.
+3. Set a name (e.g. `Clone Bay Local Dev`).
+4. Set Connection Type to `Authentication & API Access`.
+5. Set Callback URL to `http://localhost:3006/auth/callback`.
+6. Enable PKCE (no `client_secret` is generated or needed).
+7. Select the 15 OAuth scopes below:
    - `esi-skills.read_skillqueue.v1`
    - `esi-skills.read_skills.v1`
    - `esi-industry.read_character_jobs.v1`
@@ -93,7 +92,7 @@ To use EVE SSO locally, register an application on CCP's developer portal:
    - `esi-characters.read_notifications.v1`
    - `esi-characters.read_corporation_roles.v1`
    - `esi-corporations.read_structures.v1`
-8. Save the application and copy your **Client ID**.
+8. Save the application and copy your Client ID.
 
 ### 3. Configure Environment Variables
 
@@ -131,6 +130,7 @@ Clone Bay enforces strict architectural standards, TypeScript type-checking, and
 | `npm run type-check` | TypeScript compiler check without emitting output (`tsc --noEmit`) |
 | `npm run lint` | ESLint verification with strict architectural boundary rules |
 | `npm run test:core` | Runs unit and core logic test suite via Vitest (`vitest run`) |
+| `npm run test:coverage` | Runs unit and core tests with V8 coverage thresholds (`vitest run --coverage`, enforced in CI) |
 | `npm run verify-mocks` | Validates all mock test fixtures against strict Zod schemas |
 | `npm run deps:check` | Verifies architectural module boundaries via Dependency Cruiser |
 
@@ -142,7 +142,7 @@ Before opening a pull request, ensure `npm run verify` passes with exit code `0`
 
 Clone Bay is built as a static Single Page Application (`output: 'export'`):
 
-1. **Build Static Export**:
+1. Build the static export:
 
    ```bash
    npm run build
@@ -150,14 +150,16 @@ Clone Bay is built as a static Single Page Application (`output: 'export'`):
 
    Static HTML, CSS, and JS assets are emitted into the `out/` directory.
 
-2. **Deploy to Cloudflare Pages**:
-   The production deployment is hosted on Cloudflare Pages. Cloudflare serves static assets globally at the edge without requiring a Node.js server.
+2. Deploy to Cloudflare Pages:
+   Pushes to `main` automatically build `out/` (including per-route CSP hashes in `out/_headers`) and deploy to Cloudflare Pages via GitHub Actions (`.github/workflows/deploy.yml`).
+
+   For manual local deployments via Wrangler (including the Windows static-export path fix):
 
    ```bash
    npm run deploy:prod
    ```
 
-   The production deployment is live at [https://clonebay.terribleturtles.dev](https://clonebay.terribleturtles.dev). During the transition period, the legacy `clonebay.app` domain displays a migration notice prompting users to migrate and clean up old browser data before the legacy domain is retired.
+   The live app is hosted at [https://clonebay.terribleturtles.dev](https://clonebay.terribleturtles.dev). During the domain transition, the legacy `clonebay.app` host shows a migration notice so returning users can wipe old browser data and move over cleanly.
 
 ---
 
