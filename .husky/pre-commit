@@ -1,3 +1,36 @@
 #!/bin/sh
-if [ -d "src/app/api" ]; then echo "FAIL: Backend routes are banned"; exit 1; fi
+cr=$(printf '\r')
+
+branch=$(git symbolic-ref --short HEAD 2>/dev/null || true)
+branch=${branch%"$cr"}
+git_dir=$(git rev-parse --git-dir 2>/dev/null || echo ".git")
+git_dir=${git_dir%"$cr"}
+
+if [ "$branch" = "main" ] && [ ! -f "$git_dir/MERGE_HEAD" ]; then
+  echo "pre-commit BLOCKED: direct commits to 'main' are disabled (PR-only workflow)." >&2
+  echo "  Cut a branch first: git checkout -b feat/<name> origin/main (or fix/<name>)" >&2
+  exit 1
+fi
+
+if [ -d "src/app/api" ]; then
+  echo "FAIL: Backend routes are banned" >&2
+  exit 1
+fi
+
+staged_files=$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null || true)
+if [ -n "$staged_files" ]; then
+  bad_env=$(printf '%s\n' "$staged_files" | grep -E '(^|/)\.env($|\.)' | grep -Ev '(^|/)\.env\.example$' || true)
+  if [ -n "$bad_env" ]; then
+    echo "pre-commit BLOCKED: refusing to commit local environment file(s):" >&2
+    printf '  %s\n' "$bad_env" >&2
+    exit 1
+  fi
+fi
+
+secret_hits=$(git diff --cached -U0 --diff-filter=ACMR 2>/dev/null | grep -E '^\+.*(-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|ghp_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{20,}|sk-[A-Za-z0-9]{32,})' || true)
+if [ -n "$secret_hits" ]; then
+  echo "pre-commit BLOCKED: staged diff appears to contain a secret or private key." >&2
+  exit 1
+fi
+
 npm run verify

@@ -1,0 +1,55 @@
+#!/bin/sh
+msg_file="$1"
+[ -z "$msg_file" ] || [ ! -f "$msg_file" ] && exit 0
+
+cr=$(printf '\r')
+git_dir=$(git rev-parse --git-dir 2>/dev/null || echo ".git")
+git_dir=${git_dir%"$cr"}
+[ -f "$git_dir/MERGE_HEAD" ] && exit 0
+
+subject=""
+clean_msg=""
+while IFS= read -r line || [ -n "$line" ]; do
+  line=${line%"$cr"}
+  case "$line" in
+    '# ------------------------ >8'*) break ;;
+    '#'*) continue ;;
+  esac
+  if [ -z "$subject" ]; then
+    case "$line" in
+      *[![:space:]]*) subject="$line" ;;
+    esac
+  fi
+  clean_msg="${clean_msg}${line}
+"
+done < "$msg_file"
+
+[ -z "$subject" ] && exit 0
+case "$subject" in
+  "Merge "*|"Revert "*) exit 0 ;;
+esac
+
+if printf '%s\n' "$clean_msg" | grep -Eq '#[0-9]+'; then
+  echo "commit-msg BLOCKED: omit #<num> references in commit messages; link issues once via 'Closes #<num>' in the PR body." >&2
+  exit 1
+fi
+
+case "$clean_msg" in
+  *—*)
+    echo "commit-msg BLOCKED: Unicode em-dash detected in commit message; use standard punctuation." >&2
+    exit 1
+    ;;
+esac
+
+if [ "${#subject}" -gt 100 ]; then
+  echo "commit-msg BLOCKED: commit subject exceeds 100 characters (${#subject} chars)." >&2
+  exit 1
+fi
+
+if ! printf '%s\n' "$subject" | grep -Eq '^(feat|fix|chore|docs|refactor|test|style|perf|ci|build|revert)(\([a-zA-Z0-9_./-]+\))?!?: .+'; then
+  echo "commit-msg BLOCKED: subject must follow Conventional Commits (e.g., 'feat(auth): ...' or 'fix: ...')." >&2
+  echo "  Got: $subject" >&2
+  exit 1
+fi
+
+exit 0

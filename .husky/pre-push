@@ -1,2 +1,11 @@
 #!/bin/sh
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -z "$remote_ref" ] && continue
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "pre-push BLOCKED: direct pushes to 'main' are disabled (PR-only workflow)." >&2
+    echo "  Push your feature/fix branch and open a Pull Request instead." >&2
+    exit 1
+  fi
+done
+
 npm run test:core
