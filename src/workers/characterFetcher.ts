@@ -1,4 +1,6 @@
+import { getAuthDictionary } from "../auth/AuthRepository";
 import { logger } from "../utils/logger";
+import { processNotifications } from "./processors/notificationProcessor";
 import { processStructures } from "./processors/structureProcessor";
 import { fetchAndProcessMetrics } from "./fetchers/metricsFetcher";
 import { fetchAndProcessSkills } from "./fetchers/skillsFetcher";
@@ -22,8 +24,23 @@ interface WorkerMsg {
   payload?: Record<string, unknown>;
 }
 
-function isWorkerMsg(msg: unknown): msg is WorkerMsg {
-  return typeof msg === 'object' && msg !== null;
+async function fetchMockNotificationsWithoutIdb(
+  charId: string,
+  workerContext: WorkerContext,
+  esiService: IEsiService,
+  cache: EsiRequestCache
+): Promise<void> {
+  try {
+    const notificationsResponse = await cache.getNotifications();
+    if (notificationsResponse?.data) {
+      await processNotifications(charId, notificationsResponse.data, esiService, (msg) =>
+        workerContext.postMessage(msg)
+      );
+    }
+  } catch (err) {
+    logger.error(`ESI Worker: Error processing mock notifications for ${charId}`, err);
+    throw err;
+  }
 }
 
 export async function fetchCharacterData(
@@ -49,9 +66,10 @@ export async function fetchCharacterData(
     const interceptorContext: WorkerContext = {
       ...workerContext,
       postMessage: (msg: unknown) => {
-        if (isWorkerMsg(msg)) {
-          if (msg.type === 'ESI_DATA_UPDATE' && msg.payload) {
-            const { dataType, status, data, skillsContext, piContext, indyContext, warContext, maxClones } = msg.payload;
+        if (typeof msg === 'object' && msg !== null) {
+          const candidate: WorkerMsg = msg;
+          if (candidate.type === 'ESI_DATA_UPDATE' && candidate.payload) {
+            const { dataType, status, data, skillsContext, piContext, indyContext, warContext, maxClones } = candidate.payload;
             const stateKey =
               dataType === 'war'
                 ? 'warStatus'
@@ -65,11 +83,16 @@ export async function fetchCharacterData(
             if (skillsContext) batchedPayload['skillsContext'] = skillsContext;
             if (piContext) batchedPayload['piContext'] = piContext;
             if (indyContext) batchedPayload['indyContext'] = indyContext;
-            if (warContext) batchedPayload['warContext'] = warContext;
+            const nestedWarContext =
+              typeof data === 'object' && data !== null && 'warContext' in data
+                ? data.warContext
+                : undefined;
+            const resolvedWarContext = warContext ?? nestedWarContext;
+            if (resolvedWarContext) batchedPayload['warContext'] = resolvedWarContext;
             if (maxClones !== undefined) batchedPayload['maxClones'] = maxClones;
-          } else if (msg.type === 'ESI_METRICS_UPDATE' && msg.payload) {
+          } else if (candidate.type === 'ESI_METRICS_UPDATE' && candidate.payload) {
             // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            const { characterId, ...metrics } = msg.payload;
+            const { characterId, ...metrics } = candidate.payload;
             Object.assign(batchedPayload, metrics);
           } else {
             workerContext.postMessage(msg);
@@ -85,16 +108,27 @@ export async function fetchCharacterData(
       fetchAndProcessSkills(charId, interceptorContext, nameCache, cache),
       fetchAndProcessIndustry(charId, interceptorContext, nameCache, cache),
       fetchAndProcessPi(charId, interceptorContext, esiService, accessToken, nameCache, cache),
-      fetchAndProcessNotifications(charId, interceptorContext, esiService, cache),
-      fetchAndProcessWalletJournal(charId, cache),
+      isMockMode
+        ? fetchMockNotificationsWithoutIdb(charId, interceptorContext, esiService, cache)
+        : fetchAndProcessNotifications(charId, interceptorContext, esiService, cache),
+      isMockMode ? Promise.resolve() : fetchAndProcessWalletJournal(charId, cache),
       processStructures(charId, esiService, accessToken, structuresCache, (msg) => interceptorContext.postMessage(msg))
     ]);
 
     if (!isMockMode && confirmCharacterActive && !(await confirmCharacterActive())) {
+      const remainingCharacterIds = await getAuthDictionary()
+        .then((dict) => Object.keys(dict))
+        .catch((dictErr: unknown) => {
+          logger.error(`ESI Worker: Failed to read remaining characters during raced delete cleanup for ${charId}:`, dictErr);
+          return undefined;
+        });
       const cleanupResults = await Promise.allSettled([
         deleteCharacterNotifications(charId),
         deleteCharacterWalletJournal(charId),
-        deleteCachedCharacterEsiData(charId),
+        deleteCachedCharacterEsiData(
+          charId,
+          remainingCharacterIds !== undefined ? { remainingCharacterIds } : undefined
+        ),
       ]);
       for (const cleanup of cleanupResults) {
         if (cleanup.status === 'rejected') {

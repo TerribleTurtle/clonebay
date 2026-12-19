@@ -143,4 +143,25 @@ describe('WorkerManager', () => {
     expect(secondWorker.terminate).toHaveBeenCalledTimes(1);
     expect(events).toEqual(['WORKER_STOPPED', 'WORKER_STOPPED', 'WORKER_STOPPED']);
   });
+
+  it('validates outbound worker messages with strict Zod union and drops invalid payloads before notifying subscribers', () => {
+    const manager = WorkerManager.getInstance(() => new MockWorker());
+    const received: unknown[] = [];
+    manager.subscribe((ev) => {
+      received.push(ev.data);
+    });
+
+    manager.start();
+    const worker = MockWorker.latestInstance!;
+
+    worker.onmessage?.(new MessageEvent('message', { data: { type: 'UNKNOWN_EVENT' } }));
+    worker.onmessage?.(new MessageEvent('message', { data: { type: 'PONG', extra: 123 } }));
+    worker.onmessage?.(new MessageEvent('message', { data: { type: 'POLL_COMPLETE', timestamp: 'not-a-number' } }));
+
+    expect(received).toHaveLength(0);
+    expect(logger.error).toHaveBeenCalledTimes(3);
+
+    worker.onmessage?.(new MessageEvent('message', { data: { type: 'POLL_COMPLETE', timestamp: 1700000000000 } }));
+    expect(received).toEqual([{ type: 'POLL_COMPLETE', timestamp: 1700000000000 }]);
+  });
 });

@@ -106,18 +106,99 @@ export async function setCachedEsiData(
   }
 }
 
-export async function deleteCachedCharacterEsiData(characterId: string): Promise<void> {
+export interface DeleteCharacterCacheOptions {
+  remainingCharacterIds: readonly string[];
+  removedCorpIds?: readonly number[];
+  retainedCorpIds?: readonly number[];
+}
+
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function extractCachedCorporationId(rawEntry: unknown): number | null {
+  const parsed = CacheEntrySchema.safeParse(rawEntry);
+  if (!parsed.success || typeof parsed.data.data !== 'object' || parsed.data.data === null) {
+    return null;
+  }
+  if (!('corporation_id' in parsed.data.data)) {
+    return null;
+  }
+  const corpId = parsed.data.data.corporation_id;
+  return typeof corpId === 'number' && Number.isInteger(corpId) && corpId > 0 ? corpId : null;
+}
+
+async function readCachedCorpIdsForCharacter(
+  allEsiKeys: readonly string[],
+  characterId: string
+): Promise<number[]> {
+  const rootPattern = new RegExp(
+    `^https://esi\\.evetech\\.net/[^/]+/characters/${escapeRegExp(characterId)}/$`
+  );
+  const matchingRoots = allEsiKeys.filter((key) => rootPattern.test(key));
+  const corpIds: number[] = [];
+  for (const key of matchingRoots) {
+    const corpId = extractCachedCorporationId(await get<unknown>(key));
+    if (corpId !== null) {
+      corpIds.push(corpId);
+    }
+  }
+  return corpIds;
+}
+
+export async function deleteCachedCharacterEsiData(
+  characterId: string,
+  options?: DeleteCharacterCacheOptions
+): Promise<void> {
   if (!characterId) return;
   try {
     const characterSegment = `/characters/${characterId}/`;
     const allKeys = await keys();
-    const keysToDelete = allKeys.filter(
-      (key): key is string =>
-        typeof key === 'string' &&
-        key.startsWith(ESI_ORIGIN_PREFIX) &&
-        key.includes(characterSegment)
+    const allEsiKeys = allKeys.filter(
+      (key): key is string => typeof key === 'string' && key.startsWith(ESI_ORIGIN_PREFIX)
     );
-    await Promise.all(keysToDelete.map((key) => del(key)));
+    const keysToDelete = new Set<string>(
+      allEsiKeys.filter((key) => key.includes(characterSegment))
+    );
+
+    if (options !== undefined) {
+      if (options.remainingCharacterIds.length === 0) {
+        const corpStructuresPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/corporations\/\d+\/structures\/$/;
+        for (const key of allEsiKeys) {
+          if (corpStructuresPattern.test(key)) {
+            keysToDelete.add(key);
+          }
+        }
+      } else {
+        const candidateRemovedCorps = new Set<number>(options.removedCorpIds ?? []);
+        for (const corpId of await readCachedCorpIdsForCharacter(allEsiKeys, characterId)) {
+          candidateRemovedCorps.add(corpId);
+        }
+
+        if (candidateRemovedCorps.size > 0) {
+          const retainedCorps = new Set<number>(options.retainedCorpIds ?? []);
+          for (const remId of options.remainingCharacterIds) {
+            if (remId === characterId) continue;
+            for (const corpId of await readCachedCorpIdsForCharacter(allEsiKeys, remId)) {
+              retainedCorps.add(corpId);
+            }
+          }
+
+          for (const corpId of candidateRemovedCorps) {
+            if (!retainedCorps.has(corpId)) {
+              const corpSegment = `/corporations/${corpId}/structures/`;
+              for (const key of allEsiKeys) {
+                if (key.endsWith(corpSegment)) {
+                  keysToDelete.add(key);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    await Promise.all(Array.from(keysToDelete).map((key) => del(key)));
   } catch (error) {
     logger.error(`Failed to delete cached ESI data for character ${characterId}`, error);
     throw error;

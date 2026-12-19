@@ -17,6 +17,25 @@ const HTTP_STATUS_TOO_MANY_REQUESTS = 429;
 const HTTP_STATUS_INTERNAL_SERVER_ERROR = 500;
 const BACKOFF_BASE = 2;
 const MS_PER_SECOND = 1000;
+const TRUSTED_ESI_ORIGIN = 'https://esi.evetech.net';
+const TRUSTED_ESI_URL_PREFIX = 'https://esi.evetech.net/';
+
+function assertTrustedEsiOrigin(rawUrl: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(`Invalid ESI request URL: ${rawUrl}`);
+  }
+  if (
+    parsed.origin !== TRUSTED_ESI_ORIGIN ||
+    !parsed.href.startsWith(TRUSTED_ESI_URL_PREFIX) ||
+    parsed.username !== '' ||
+    parsed.password !== ''
+  ) {
+    throw new Error(`Refusing ESI request to untrusted origin: ${parsed.origin}`);
+  }
+}
 
 export interface EsiRequestOptions<T> {
   url: string;
@@ -113,6 +132,7 @@ async function refreshAndRetry(
 }
 
 export const esiAuthInterceptor: HttpInterceptor = async (req, next) => {
+  assertTrustedEsiOrigin(req.url);
   req.headers = { ...req.headers, 'Accept': 'application/json' };
 
   if (req.context.accessToken && req.context.characterId) {
@@ -125,6 +145,9 @@ export const esiAuthInterceptor: HttpInterceptor = async (req, next) => {
 
   if (req.context.accessToken) {
     req.headers['Authorization'] = `Bearer ${req.context.accessToken}`;
+  } else {
+    delete req.headers['Authorization'];
+    delete req.headers['authorization'];
   }
 
   if (req.body !== undefined) {
@@ -133,7 +156,7 @@ export const esiAuthInterceptor: HttpInterceptor = async (req, next) => {
 
   let response = await next(req);
 
-  if (response.status === HTTP_STATUS_UNAUTHORIZED) {
+  if (response.status === HTTP_STATUS_UNAUTHORIZED && Boolean(req.context.accessToken)) {
     const firstAttempt = await refreshAndRetry(req, next);
     response = firstAttempt.response;
 
@@ -189,6 +212,7 @@ export const esiClient = new HttpClient()
 
 export async function fetchEsi<T>(options: EsiRequestOptions<T>, retries: number = DEFAULT_RETRIES): Promise<EsiResponse<T>> {
   try {
+    assertTrustedEsiOrigin(options.url);
     const req: HttpRequest = {
       url: options.url,
       ...(options.method !== undefined && { method: options.method }),

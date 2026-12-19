@@ -1,13 +1,18 @@
 import { clearAuthDictionary } from '../../auth/AuthRepository';
+import { deleteCharacterNotifications } from '../../repositories/NotificationRepository';
+import { deleteCharacterWalletJournal } from '../../repositories/WalletJournalRepository';
 import {
   PersistedBoundStateSchema,
   PersistedConfigStateSchema,
   PersistedSettingsStateSchema,
+  type CharacterStatus,
 } from '../../schemas/storage';
 import { useBoundStore, resetSerializedCharacterCache } from '../../store/useBoundStore';
 import { useCharacterConfigStore } from '../../store/useCharacterConfigStore';
+import { useLogStore } from '../../store/useLogStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { safeLocalStorage } from '../../utils/storageAdapter';
+import { deleteCachedCharacterEsiData } from '../esi/esiCache';
 import { WorkerService } from '../WorkerService';
 import {
   BOUND_STORE_KEY,
@@ -26,17 +31,47 @@ export interface ReconcilerHooks {
   withReconcilingGuard: (fn: () => void) => void;
 }
 
+function extractCorpIds(status: CharacterStatus | undefined): number[] {
+  if (!status?.structures) {
+    return [];
+  }
+  return Array.from(new Set(status.structures.map((s) => s.corporation_id)));
+}
+
 function reconcileCharacters(
   nextCharacters: ReturnType<typeof useBoundStore.getState>['characters'],
   lastPolled: number | null
 ) {
-  const removedAny = Object.keys(useBoundStore.getState().characters).some(
-    (id) => !(id in nextCharacters)
+  const prevCharacters = useBoundStore.getState().characters;
+  const removedIds = Object.keys(prevCharacters).filter((id) => !(id in nextCharacters));
+  const remainingCharacterIds = Object.keys(nextCharacters);
+  const retainedCorpIds = remainingCharacterIds.flatMap((id) => extractCorpIds(nextCharacters[id]));
+  const removedCorpIdsByChar = new Map<string, number[]>(
+    removedIds.map((id) => [id, extractCorpIds(prevCharacters[id])])
   );
+
   resetSerializedCharacterCache();
   useBoundStore.setState({ characters: nextCharacters, lastPolled });
   resetSerializedCharacterCache();
-  if (removedAny) WorkerService.getManager().restartIfRunning();
+
+  if (removedIds.length > 0) {
+    WorkerService.getManager().restartIfRunning();
+    for (const removedId of removedIds) {
+      useLogStore.getState().scrubCharacterLogs(removedId);
+      const removedCorpIds = removedCorpIdsByChar.get(removedId) ?? [];
+      Promise.all([
+        deleteCharacterNotifications(removedId),
+        deleteCharacterWalletJournal(removedId),
+        deleteCachedCharacterEsiData(removedId, {
+          remainingCharacterIds,
+          removedCorpIds,
+          retainedCorpIds,
+        }),
+      ]).catch((err: unknown) => {
+        console.warn(`Failed to re-clean deleted character ${removedId} on cross-tab reconciliation`, err);
+      });
+    }
+  }
 }
 
 function applyCrossTabModeSwitch(nextMockMode: boolean, hooks: ReconcilerHooks) {

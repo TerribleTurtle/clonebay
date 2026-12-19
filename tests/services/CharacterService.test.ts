@@ -7,12 +7,16 @@ import { WorkerManager } from '../../src/workers/WorkerManager';
 import * as AuthRepository from '../../src/auth/AuthRepository';
 import { useBoundStore, DEFAULT_OFFLINE_STATUS } from '../../src/store/useBoundStore';
 import { useCharacterConfigStore } from '../../src/store/useCharacterConfigStore';
+import { useLogStore } from '../../src/store/useLogStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
 import { setCachedEsiData } from '../../src/services/esi/esiCache';
+import { mockFleet } from '../../src/utils/mockFleet';
 import mockNotifications from '../fixtures/mockNotifications.json';
 import mockWalletJournal from '../fixtures/mockWalletJournal.json';
 import characterSkills from '../fixtures/character_skills.json';
+import characterPublic from '../fixtures/character_public.json';
 import characterTransactions from '../fixtures/character_transactions.json';
+import mockCorporationStructures from '../fixtures/mockCorporationStructures.json';
 
 vi.mock('../../src/auth/AuthRepository', () => ({
   removeCharacter: vi.fn()
@@ -215,6 +219,152 @@ describe('CharacterService', () => {
 
     expect(callOrder).toEqual(['worker.stop', 'reload']);
     stopSpy.mockRestore();
+  });
+
+  it('scrubs removed pilot logs, purges orphaned corp structures cache, and re-cleans deleted pilot IDB keys on cross-tab reconciliation', async () => {
+    localStorage.clear();
+    await clear();
+    useLogStore.setState({ logs: [] });
+    StatePersistenceService.subscribe();
+    vi.mocked(AuthRepository.removeCharacter).mockResolvedValue();
+
+    const now = Date.now();
+    await setCachedEsiData(
+      'https://esi.evetech.net/latest/characters/char-1/',
+      { ...characterPublic, corporation_id: 98000001 },
+      'e-c1',
+      null,
+      now
+    );
+    await setCachedEsiData(
+      'https://esi.evetech.net/latest/characters/char-10/',
+      { ...characterPublic, corporation_id: 98000099 },
+      'e-c10',
+      null,
+      now
+    );
+    await setCachedEsiData(
+      'https://esi.evetech.net/latest/corporations/98000001/structures/',
+      [{ ...mockCorporationStructures[0]!, corporation_id: 98000001 }],
+      'e-corp1',
+      null,
+      now
+    );
+    await setCachedEsiData(
+      'https://esi.evetech.net/latest/corporations/98000099/structures/',
+      [{ ...mockCorporationStructures[0]!, corporation_id: 98000099 }],
+      'e-corp99',
+      null,
+      now
+    );
+
+    useBoundStore.setState({
+      characters: {
+        'char-1': { name: 'Removed Director', ...DEFAULT_OFFLINE_STATUS },
+        'char-10': { name: 'Prefix Sibling Director', ...DEFAULT_OFFLINE_STATUS },
+      },
+      lastPolled: null,
+    });
+
+    useLogStore.getState().addLog({
+      id: 'l1',
+      timestamp: now,
+      level: 'error',
+      message: 'Error fetching https://esi.evetech.net/latest/characters/char-1/skills/',
+      source: 'worker',
+    });
+    useLogStore.getState().addLog({
+      id: 'l2',
+      timestamp: now,
+      level: 'info',
+      message: 'Healthy poll for https://esi.evetech.net/latest/characters/char-10/skills/',
+      source: 'worker',
+    });
+
+    await CharacterService.removeAndReload('char-1');
+
+    expect(useLogStore.getState().logs.map((l) => l.id)).toEqual(['l2']);
+    expect(await get('https://esi.evetech.net/latest/corporations/98000001/structures/')).toBeUndefined();
+    expect(await get('https://esi.evetech.net/latest/corporations/98000099/structures/')).toBeDefined();
+
+    // Simulate sibling tab reconciliation re-cleaning raced IDB keys and scrubbing sibling useLogStore
+    useBoundStore.setState({
+      characters: {
+        'char-1': { name: 'Removed Director', ...DEFAULT_OFFLINE_STATUS },
+        'char-10': { name: 'Prefix Sibling Director', ...DEFAULT_OFFLINE_STATUS },
+      },
+      lastPolled: null,
+    });
+    useLogStore.getState().addLog({
+      id: 'l3',
+      timestamp: now,
+      level: 'warn',
+      message: 'Raced warning for character char-1',
+      source: 'worker',
+    });
+    await set('eve_notifications_char-1', [{ ...mockNotifications[0]! }]);
+    await set('eve_wallet_journal_char-1', [{ ...mockWalletJournal[0]! }]);
+    await setCachedEsiData(
+      'https://esi.evetech.net/latest/characters/char-1/skills/',
+      { ...characterSkills },
+      'e-race',
+      null,
+      now
+    );
+
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'clonebay-storage',
+        newValue: JSON.stringify({
+          state: {
+            characters: {
+              'char-10': { name: 'Prefix Sibling Director', ...DEFAULT_OFFLINE_STATUS },
+            },
+            lastPolled: now,
+          },
+          version: 0,
+        }),
+        storageArea: window.localStorage,
+      })
+    );
+
+    await vi.waitFor(async () => {
+      expect(await get('eve_notifications_char-1')).toBeUndefined();
+      expect(await get('eve_wallet_journal_char-1')).toBeUndefined();
+      expect(await get('https://esi.evetech.net/latest/characters/char-1/skills/')).toBeUndefined();
+    });
+    expect(useLogStore.getState().logs.map((l) => l.id)).toEqual(['l2']);
+  });
+
+  it('cleans mock fleet IndexedDB keys before window.location.reload on toggleMockMode without touching live pilot keys', async () => {
+    await clear();
+    const mockId = mockFleet[0]!.characterId;
+    const mockSkillsUrl = `https://esi.evetech.net/latest/characters/${mockId}/skills/`;
+    await set(`eve_notifications_${mockId}`, [{ ...mockNotifications[0]! }]);
+    await set(`eve_wallet_journal_${mockId}`, [{ ...mockWalletJournal[0]! }]);
+    await setCachedEsiData(
+      mockSkillsUrl,
+      { ...characterSkills },
+      'e-mock',
+      null,
+      Date.now()
+    );
+    await set('eve_notifications_2112345678', [{ ...mockNotifications[0]! }]);
+
+    let idbSnapshotAtReload: Promise<[unknown, unknown, unknown]> | null = null;
+    vi.mocked(window.location.reload).mockImplementation(() => {
+      idbSnapshotAtReload = Promise.all([
+        get(`eve_notifications_${mockId}`),
+        get(`eve_wallet_journal_${mockId}`),
+        get(mockSkillsUrl),
+      ]);
+    });
+
+    await CharacterService.toggleMockMode(true);
+
+    expect(idbSnapshotAtReload).not.toBeNull();
+    expect(await idbSnapshotAtReload!).toEqual([undefined, undefined, undefined]);
+    expect(await get('eve_notifications_2112345678')).toBeDefined();
   });
 });
 

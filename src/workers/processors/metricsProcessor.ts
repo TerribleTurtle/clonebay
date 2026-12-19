@@ -30,6 +30,11 @@ import { buildClonesContext } from "../../utils/metrics/buildClonesContext";
 import { buildMailContext } from "../../utils/metrics/buildMailContext";
 import { buildSpContext } from "../../utils/metrics/buildSpContext";
 
+const JITA_SOLAR_SYSTEM_ID = 30000142;
+const MOCK_SYSTEM_NAMES: Readonly<Record<number, string>> = {
+  [JITA_SOLAR_SYSTEM_ID]: "Jita",
+};
+
 export interface EsiMetricsContext {
   charId: string;
   charName: string | undefined;
@@ -93,10 +98,14 @@ export async function processMetrics(context: EsiMetricsContext) {
     let shipTypeName = undefined;
 
     if (locationId) {
-      locationName = await fetchSdeSystem(locationId).catch((err) => {
-        logger.error(`Failed to fetch SDE system name for ${locationId}`, err);
-        throw err;
-      });
+      if (isMockMode) {
+        locationName = MOCK_SYSTEM_NAMES[locationId] ?? `System ${locationId}`;
+      } else {
+        locationName = await fetchSdeSystem(locationId).catch((err) => {
+          logger.error(`Failed to fetch SDE system name for ${locationId}`, err);
+          throw err;
+        });
+      }
     }
 
     const nameCache = new NameCacheService(esiService.universe);

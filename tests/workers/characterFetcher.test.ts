@@ -1,8 +1,9 @@
 /* eslint-disable max-lines */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { clear, get, set } from 'idb-keyval';
+import { clear, get, keys, set } from 'idb-keyval';
 import { fetchCharacterData } from '../../src/workers/characterFetcher';
 import * as NotificationRepository from '../../src/repositories/NotificationRepository';
+import * as sdeClient from '../../src/services/esi/sdeClient';
 import { logger } from '../../src/utils/logger';
 import { setCachedEsiData } from '../../src/services/esi/esiCache';
 import { MockEsiService } from '../../src/services/esi/MockEsiService';
@@ -318,6 +319,34 @@ describe('characterFetcher', () => {
     } finally {
       deleteSpy.mockRestore();
       errorSpy.mockRestore();
+    }
+  });
+
+  it('bypasses live IndexedDB writes and live fetchSdeSystem network calls when polling in Mock Mode', async () => {
+    await clear();
+    const sdeSpy = vi.spyOn(sdeClient, 'fetchSdeSystem');
+
+    try {
+      const outcome = await fetchCharacterData(
+        '90000001',
+        undefined,
+        true,
+        mockWorkerContext,
+        mockEsiService,
+        nameCache,
+        structuresCache
+      );
+
+      expect(outcome).toEqual({ authExpired: false });
+      expect(sdeSpy).not.toHaveBeenCalled();
+      expect(await keys()).toEqual([]);
+
+      const emitted = extractPayload(mockPostMessage.mock.calls[0]?.[0]);
+      expect(emitted['characterId']).toBe('90000001');
+      expect(emitted['locationName']).toBe('Jita');
+      expect(emitted['warStatus']).toBeDefined();
+    } finally {
+      sdeSpy.mockRestore();
     }
   });
 });

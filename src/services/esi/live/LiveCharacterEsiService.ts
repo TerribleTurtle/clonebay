@@ -38,7 +38,7 @@ export class LiveCharacterEsiService implements ICharacterEsiService {
     }
 
     getPublicCharacterInfo(charId: string): Promise<EsiResponse<EsiPublicCharacter> | null> {
-        return this.fetcher.safeFetch(`https://esi.evetech.net/latest/characters/${charId}/`, '', charId, EsiPublicCharacterSchema, 'public character info');
+        return this.fetcher.safeFetch(`https://esi.evetech.net/latest/characters/${charId}/`, '', '', EsiPublicCharacterSchema, 'public character info');
     }
 
     getCharacterRoles(charId: string, accessToken: string): Promise<EsiResponse<EsiCharacterRoles> | null> {

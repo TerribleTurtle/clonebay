@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Dashboard } from '../../src/components/Dashboard';
 import { SettingsRepository } from '../../src/repositories/SettingsRepository';
@@ -59,14 +59,16 @@ describe('Dashboard', () => {
     expect(screen.getByRole('heading', { name: 'Bob' })).toBeInTheDocument();
   });
 
-  it('toggles mock mode', () => {
+  it('toggles mock mode', async () => {
     render(<Dashboard />);
     const btn = screen.getByRole('button', { name: /Mock Mode: OFF/i });
     fireEvent.click(btn);
     
-    // Meaningful integration assertion: the store clears, local storage is updated, and reload is called
+    // Meaningful integration assertion: the store clears, local storage is updated, and reload is called after async mock IDB cleanup
     expect(SettingsRepository.getMockMode()).toBe(true);
     expect(useBoundStore.getState().characters).toEqual({});
-    expect(window.location.reload).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(window.location.reload).toHaveBeenCalled();
+    });
   });
 });
