@@ -16,9 +16,10 @@ const geistMono = Geist_Mono({
 });
 
 const rajdhani = Rajdhani({
-  weight: ["300", "400", "500", "600", "700"],
+  weight: ["700"],
   variable: "--font-rajdhani",
   subsets: ["latin"],
+  preload: false,
 });
 
 const jetbrainsMono = JetBrains_Mono({

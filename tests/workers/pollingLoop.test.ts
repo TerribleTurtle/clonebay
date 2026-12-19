@@ -6,6 +6,7 @@ import { server } from '../setup';
 import { http, HttpResponse } from 'msw';
 import { resetGlobalPauseForTests } from '../../src/services/esi/esiClient';
 import { DEFAULT_OFFLINE_STATUS } from '../../src/store/slices/types';
+import { logger } from '../../src/utils/logger';
 import type { WorkerContext } from '../../src/workers/types';
 import type { Mock } from 'vitest';
 
@@ -97,10 +98,19 @@ describe('pollingLoop', () => {
     expectMetricsUpdate({ characterId: '12345' });
   });
 
-  it('emits AUTH_SYNC with empty authenticatedIds when IndexedDB has no tokens', async () => {
-    vi.mocked(get).mockResolvedValueOnce(undefined);
-    await startPollingAndSettle(false);
-    expect(mockPostMessage).toHaveBeenCalledWith({ type: 'AUTH_SYNC', payload: { authenticatedIds: [] } });
+  it('emits AUTH_SYNC with empty authenticatedIds and logs info (not warn) when IndexedDB has no tokens', async () => {
+    const warnSpy = vi.spyOn(logger, 'warn');
+    const infoSpy = vi.spyOn(logger, 'info');
+    try {
+      vi.mocked(get).mockResolvedValueOnce(undefined);
+      await startPollingAndSettle(false);
+      expect(mockPostMessage).toHaveBeenCalledWith({ type: 'AUTH_SYNC', payload: { authenticatedIds: [] } });
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(infoSpy).toHaveBeenCalledWith('ESI Worker: No auth tokens found in indexedDB.');
+    } finally {
+      warnSpy.mockRestore();
+      infoSpy.mockRestore();
+    }
   });
 
   const mockIdbAuthEntry = (getTokens: () => { accessToken: string; refreshToken: string }) => {
