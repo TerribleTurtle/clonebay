@@ -147,7 +147,7 @@ async function pollData(
   if (!isMockMode) {
     workerContext.postMessage({ type: 'AUTH_SYNC', payload: { authenticatedIds: characterIds } });
     if (characterIds.length === 0) {
-      logger.warn("ESI Worker: No auth tokens found in indexedDB.");
+      logger.info("ESI Worker: No auth tokens found in indexedDB.");
       return;
     }
   }
