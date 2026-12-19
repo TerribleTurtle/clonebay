@@ -34,10 +34,10 @@ I aim to acknowledge reports within 48 hours and will coordinate a fix and discl
 
 In-scope issues cover Clone Bay's client-side code and browser storage:
 
-- Client-side token management: Storage, retrieval, and lifecycle of EVE SSO tokens in browser IndexedDB (`eve_auth_tokens`), including Web Locks (`navigator.locks`) refresh coordination, cross-tab rotating `refresh_token` recovery, and deletion-safe updates (`updateExistingCharacter`).
+- Client-side token and storage integrity: Storage, retrieval, and strict Zod runtime validation of EVE SSO tokens and persisted records across IndexedDB (`eve_auth_tokens`, caches, notifications, and wallet journals) and `localStorage` envelopes, including Web Locks (`navigator.locks`) refresh coordination, cross-tab rotating `refresh_token` recovery, and deletion-safe updates (`updateExistingCharacter`).
 - PKCE flow integrity: OAuth 2.0 PKCE (`code_verifier`, `code_challenge`, cryptographic `state` parameters against CSRF/interception, and JWT `iss`, `aud`/`azp`, and `exp` claim checks).
 - XSS and Content Security Policy: Bypasses of CSP headers or injection bugs that could expose client-side storage.
-- Data wipe integrity: Failure of the in-app wipe (`useDataWipe` and `StatePersistenceService`) to cancel pending persistence writes, reset in-memory Zustand stores, and purge credentials and cached state.
+- Data wipe integrity: Failure of the in-app wipe (`useDataWipe`, `BrowserStorageService`, and `StatePersistenceService`) to stop workers, cancel pending persistence writes, reset in-memory Zustand stores and serialization caches, isolate `localStorage` and `sessionStorage` clearing across open tabs, and purge IndexedDB credentials and cached state.
 - Client-side data exfiltration: Any unexpected network requests leaking user credentials or character data to third-party endpoints.
 
 ## Out of Scope

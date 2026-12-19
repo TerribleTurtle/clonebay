@@ -40,7 +40,7 @@ export default function PrivacyPage() {
               </strong>
               <ul className="text-xs text-zinc-400 space-y-1 list-disc list-inside">
                 <li><code className="text-zinc-300">eve_auth_tokens</code>: OAuth 2.0 access tokens, refresh tokens, and character names keyed by character ID</li>
-                <li><strong className="text-zinc-300">ESI Response Cache:</strong> Cached CCP ESI responses keyed by full request URL (<code className="text-zinc-300">https://esi.evetech.net/...</code>), respecting HTTP cache headers</li>
+                <li><strong className="text-zinc-300">ESI Response Cache:</strong> Cached CCP ESI <code className="text-zinc-300">GET</code> responses keyed by full request URL (<code className="text-zinc-300">https://esi.evetech.net/...</code>), respecting HTTP cache headers</li>
                 <li><code className="text-zinc-300">eve_name_cache</code>: Resolved entity names (characters, corporations, solar systems, stations, and ship/item types)</li>
                 <li><strong className="text-zinc-300">SDE Cache (<code className="text-zinc-300">sde_type_*</code>, <code className="text-zinc-300">sde_system_*</code>):</strong> Static data export type and solar system definitions</li>
                 <li><code className="text-zinc-300">eve_notifications_&lt;characterId&gt;</code>: Cached character notifications for alert calculations</li>
@@ -127,7 +127,7 @@ export default function PrivacyPage() {
                   Local Terminal Wipe
                 </strong>
                 <p className="text-xs text-zinc-400 mb-4">
-                  Trigger <strong className="text-zinc-300">Execute Terminal Wipe</strong> on <code className="text-zinc-300">/trust</code> or <strong className="text-zinc-300">Initiate Total Local Data Wipe</strong> on <code className="text-zinc-300">/settings</code>. This immediately cancels pending debounced persistence timers, clears all IndexedDB caches and tokens, resets all in-memory Zustand stores (<code className="text-zinc-300">useBoundStore</code>, <code className="text-zinc-300">useCharacterConfigStore</code>, <code className="text-zinc-300">useLogStore</code>, and <code className="text-zinc-300">useSettingsStore</code>), and clears localStorage and sessionStorage.
+                  Trigger <strong className="text-zinc-300">Execute Terminal Wipe</strong> on <code className="text-zinc-300">/trust</code> or <strong className="text-zinc-300">Initiate Total Local Data Wipe</strong> on <code className="text-zinc-300">/settings</code>. This stops background polling, cancels pending debounced persistence timers, resets all in-memory Zustand stores (<code className="text-zinc-300">useBoundStore</code>, <code className="text-zinc-300">useCharacterConfigStore</code>, <code className="text-zinc-300">useLogStore</code>, and <code className="text-zinc-300">useSettingsStore</code>) and serialization caches, clears localStorage and sessionStorage across open tabs, and clears all IndexedDB caches and tokens.
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-2">
