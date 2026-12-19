@@ -57,10 +57,10 @@ export default function PrivacyPage() {
               </strong>
               <ul className="text-xs text-zinc-400 space-y-1 list-disc list-inside">
                 <li>
-                  <strong className="text-zinc-300">localStorage:</strong> Client UI state (<code className="text-zinc-300">clonebay-storage</code>), user preferences such as wallet alert thresholds and mock mode (<code className="text-zinc-300">clonebay-settings</code>), per-character visibility and alert overrides (<code className="text-zinc-300">eve-character-config-storage</code>), local diagnostic logs (<code className="text-zinc-300">eve-log-store</code>), and offline mock-mode flag (<code className="text-zinc-300">eve_mock_mode</code>)
+                  <strong className="text-zinc-300">localStorage:</strong> Client UI state (<code className="text-zinc-300">clonebay-storage</code>), user preferences such as wallet alert thresholds and mock mode (<code className="text-zinc-300">clonebay-settings</code>), per-character visibility and alert overrides (<code className="text-zinc-300">eve-character-config-storage</code>), token-redacted local diagnostic logs (<code className="text-zinc-300">eve-log-store</code>), and offline mock-mode flag (<code className="text-zinc-300">eve_mock_mode</code>; Mock Mode runs isolated from live IndexedDB writes)
                 </li>
                 <li>
-                  <strong className="text-zinc-300">sessionStorage:</strong> Short-lived CSRF token (<code className="text-zinc-300">oauth_state</code>) and PKCE verifier (<code className="text-zinc-300">code_verifier</code>), cleared immediately when the login callback completes (success or failure) and discarded when the tab closes
+                  <strong className="text-zinc-300">sessionStorage:</strong> Short-lived CSRF token (<code className="text-zinc-300">oauth_state</code>, verified before inspecting callback errors) and PKCE verifier (<code className="text-zinc-300">code_verifier</code>), cleared alongside callback URL query parameters as soon as login completes or fails and discarded when the tab closes
                 </li>
               </ul>
             </div>
@@ -127,7 +127,7 @@ export default function PrivacyPage() {
                   Local Terminal Wipe
                 </strong>
                 <p className="text-xs text-zinc-400 mb-4">
-                  Trigger <strong className="text-zinc-300">Execute Terminal Wipe</strong> on <code className="text-zinc-300">/trust</code> or <strong className="text-zinc-300">Initiate Total Local Data Wipe</strong> on <code className="text-zinc-300">/settings</code>. This stops background polling, cancels pending debounced persistence timers, resets all in-memory Zustand stores (<code className="text-zinc-300">useBoundStore</code>, <code className="text-zinc-300">useCharacterConfigStore</code>, <code className="text-zinc-300">useLogStore</code>, and <code className="text-zinc-300">useSettingsStore</code>) and serialization caches, clears localStorage and sessionStorage across open tabs, and clears all IndexedDB caches and tokens.
+                  Removing an individual pilot purges that pilot&apos;s IndexedDB tokens, caches, orphaned corporation structures, config, and diagnostic log entries across tabs. For a full reset, trigger <strong className="text-zinc-300">Execute Terminal Wipe</strong> on <code className="text-zinc-300">/trust</code> or <strong className="text-zinc-300">Initiate Total Local Data Wipe</strong> on <code className="text-zinc-300">/settings</code>. This stops background polling, cancels pending debounced persistence timers, resets all in-memory Zustand stores (<code className="text-zinc-300">useBoundStore</code>, <code className="text-zinc-300">useCharacterConfigStore</code>, <code className="text-zinc-300">useLogStore</code>, and <code className="text-zinc-300">useSettingsStore</code>) and serialization caches, clears localStorage and sessionStorage across open tabs, and clears all IndexedDB caches and tokens.
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-2">

@@ -27,14 +27,14 @@ Persistent application data stays in your browser using standard web storage API
 - `clonebay-storage`: Client UI state.
 - `clonebay-settings`: User preferences (wallet alert thresholds and the mock-mode flag).
 - `eve-character-config-storage`: Per-character visibility settings and alert threshold overrides.
-- `eve-log-store`: Local client diagnostic logs for in-browser debugging.
-- `eve_mock_mode`: Flag toggling local mock fixtures during offline development.
+- `eve-log-store`: Local client diagnostic logs for in-browser debugging (Bearer tokens, JWTs, OAuth parameters, and sensitive keys are redacted automatically before storage, and native `console.*` output is suppressed in production builds).
+- `eve_mock_mode`: Flag toggling local mock fixtures during offline development (Mock Mode skips live IndexedDB writes and live SDE lookups, and toggling Mock Mode cleans mock-fleet keys before reload).
 
 ### SessionStorage
 
-- `oauth_state`: Cryptographically random string generated for Cross-Site Request Forgery (CSRF) protection during EVE SSO login.
+- `oauth_state`: Cryptographically random string generated for Cross-Site Request Forgery (CSRF) protection during EVE SSO login, verified before inspecting callback query parameters.
 - `code_verifier`: PKCE code verifier generated on your client for token exchange.
-- Both values are cleared as soon as the login callback finishes (success or failure), and `sessionStorage` is discarded when the browser tab closes.
+- Callback query parameters are scrubbed immediately from browser history via `history.replaceState`, both `sessionStorage` values are cleared as soon as the login callback finishes (success or failure), and `sessionStorage` is discarded when the browser tab closes.
 
 ## 3. Network Requests & Third-Party Services
 
@@ -59,5 +59,6 @@ Clone Bay includes no Google Analytics, Sentry, Mixpanel, telemetry scripts, or 
 
 You can clear your stored credentials and character data at any time:
 
-1. Local browser wipe: Open `/trust` or `/settings` in Clone Bay and click `Execute Terminal Wipe` or `Initiate Total Local Data Wipe`. This stops background polling, cancels pending debounced persistence timers, resets all in-memory Zustand stores (`useBoundStore`, `useCharacterConfigStore`, `useLogStore`, and `useSettingsStore`) and serialization caches, clears `localStorage` and `sessionStorage` in isolated steps (propagating the wipe across open tabs), and clears all IndexedDB entries (including `eve_auth_tokens`, ESI/SDE/name caches, notifications, and wallet journal records).
-2. Revoke EVE SSO grants: To invalidate refresh tokens on CCP's side so they cannot be used again, open [Manage Authorized Applications on developers.eveonline.com](https://developers.eveonline.com/authorized-apps), locate Clone Bay (or your personal developer application), and click Revoke.
+1. Single-pilot removal: Click `Remove` on any character card to stop polling, delete that pilot's IndexedDB credentials, notifications, wallet journal, character ESI caches, orphaned corporation structure caches, character config, and diagnostic log references, and reconcile removal across open tabs.
+2. Full local browser wipe: Open `/trust` or `/settings` in Clone Bay and click `Execute Terminal Wipe` or `Initiate Total Local Data Wipe`. This stops background polling, cancels pending debounced persistence timers, resets all in-memory Zustand stores (`useBoundStore`, `useCharacterConfigStore`, `useLogStore`, and `useSettingsStore`) and serialization caches, clears `localStorage` and `sessionStorage` in isolated steps (propagating the wipe across open tabs), and clears all IndexedDB entries (including `eve_auth_tokens`, ESI/SDE/name caches, notifications, and wallet journal records).
+3. Revoke EVE SSO grants: To invalidate refresh tokens on CCP's side so they cannot be used again, open [Manage Authorized Applications on developers.eveonline.com](https://developers.eveonline.com/authorized-apps), locate Clone Bay (or your personal developer application), and click Revoke.
