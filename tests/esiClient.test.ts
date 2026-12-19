@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { fetchEsi, checkDailyDowntime, resetGlobalPauseForTests, getAdjustedNow, resetQueueForTests } from '../src/services/esi/esiClient';
 import { addOrUpdateCharacter, getAuthDictionary } from '../src/auth/AuthRepository';
 import { OAuthExpiredError } from '../src/errors/AuthErrors';
-import { setCachedEsiData } from '../src/services/esi/esiCache';
+import { setCachedEsiData, getCachedEsiData } from '../src/services/esi/esiCache';
 import { clear as idbClear } from 'idb-keyval';
 import { server } from './setup';
 import mockSkillQueue from './fixtures/mockSkillQueue.json';
@@ -737,5 +737,52 @@ describe('ESI Client', () => {
     });
     expect(pausedFollowUp.status).toBe('Offline');
     expect(pausedFollowUp.data).toBeNull();
+  });
+
+  it('bypasses esiCacheInterceptor for POST /latest/universe/names/ requests with distinct bodies', async () => {
+    const date = new Date(Date.UTC(MOCK_YEAR, 1, 1, NON_DOWNTIME_HOUR, 0, 0));
+    vi.setSystemTime(date);
+
+    const namesUrl = 'https://esi.evetech.net/latest/universe/names/';
+    let postCount = 0;
+    server.use(
+      http.post(namesUrl, async ({ request }) => {
+        postCount++;
+        const ids = await z.array(z.number()).parseAsync(await request.json());
+        return HttpResponse.json(
+          ids.map((id) => ({ id, name: `Resolved-${id}`, category: 'character' })),
+          {
+            headers: {
+              ETag: `"etag-${postCount}"`,
+              Expires: new Date(date.getTime() + 5 * 60 * 1000).toUTCString(),
+            },
+          }
+        );
+      })
+    );
+
+    const batchOne = await fetchEsi({
+      url: namesUrl,
+      method: 'POST',
+      body: [90000001],
+      accessToken: '',
+      characterId: '',
+      schema: z.array(z.object({ id: z.number(), name: z.string(), category: z.string() })),
+    });
+    const batchTwo = await fetchEsi({
+      url: namesUrl,
+      method: 'POST',
+      body: [90000002],
+      accessToken: '',
+      characterId: '',
+      schema: z.array(z.object({ id: z.number(), name: z.string(), category: z.string() })),
+    });
+
+    expect(postCount).toBe(2);
+    expect(batchOne.cached).toBe(false);
+    expect(batchTwo.cached).toBe(false);
+    expect(batchOne.data).toEqual([{ id: 90000001, name: 'Resolved-90000001', category: 'character' }]);
+    expect(batchTwo.data).toEqual([{ id: 90000002, name: 'Resolved-90000002', category: 'character' }]);
+    expect(await getCachedEsiData(namesUrl, date.getTime())).toBeNull();
   });
 });

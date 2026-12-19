@@ -81,12 +81,12 @@ export async function processMetrics(context: EsiMetricsContext) {
     const currentClonesCount = clonesResult?.data?.jump_clones?.length || 0;
     const maxClones = calculateMaxClones(charSkillsResult?.data?.skills, currentClonesCount);
 
-    const isk = walletResult?.data;
+    const isk = walletResult?.data ?? undefined;
     const locationId = locationResult?.data?.solar_system_id;
     const stationId = locationResult?.data?.station_id;
     const structureId = locationResult?.data?.structure_id;
-    const location = locationResult?.data;
-    const ship = shipResult?.data;
+    const location = locationResult?.data ?? undefined;
+    const ship = shipResult?.data ?? undefined;
 
     let locationName = undefined;
     let stationName = undefined;
@@ -117,12 +117,12 @@ export async function processMetrics(context: EsiMetricsContext) {
       shipTypeName = resolvedShip[ship.ship_type_id];
     }
 
-    const clones = clonesResult?.data;
-    const fatigue = fatigueResult?.data;
+    const clones = clonesResult?.data ?? undefined;
+    const fatigue = fatigueResult?.data ?? undefined;
     const transactions = transactionsResult?.data
       ? { count: transactionsResult.data.length }
       : undefined;
-    const mail = mailLabelsResult?.data;
+    const mail = mailLabelsResult?.data ?? undefined;
     const contracts = contractsResult?.data
       ? { count: contractsResult.data.length }
       : undefined;

@@ -1,13 +1,6 @@
-type LogLevel = 'info' | 'warn' | 'error';
+import type { LogEntry, LogLevel } from '../schemas/storage';
 
-export interface LogEntry {
-  id: string;
-  timestamp: number;
-  level: LogLevel;
-  message: string;
-  source: 'main' | 'worker';
-  data?: unknown;
-}
+export type { LogEntry, LogLevel };
 
 export type LogListener = (log: LogEntry) => void;
 const listeners: LogListener[] = [];

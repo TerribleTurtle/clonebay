@@ -1,4 +1,5 @@
 import type { IEsiService } from '../../src/services/esi/IEsiService';
+import { MockEsiService } from '../../src/services/esi/MockEsiService';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { processMetrics, type EsiMetricsContext } from '../../src/workers/processors/metricsProcessor';
 import { EsiShipSchema } from '../../src/schemas/esi';
@@ -141,5 +142,45 @@ describe('metricsProcessor', () => {
         shipTypeName: 'Megathron'
       })
     }));
+  });
+
+  it('normalizes Offline null endpoint payloads to undefined instead of poisoning character status with nulls', async () => {
+    const offline = { status: 'Offline' as const, cached: false, data: null };
+    const esiService = new MockEsiService();
+    vi.spyOn(esiService.character, 'getMail').mockResolvedValue(offline);
+    vi.spyOn(esiService.character, 'getAttributes').mockResolvedValue(offline);
+    vi.spyOn(esiService.skills, 'getSkillQueue').mockResolvedValue(offline);
+    const context: EsiMetricsContext = {
+      charId: 'char-offline',
+      charName: 'Downtime Pilot',
+      charSkillsResult: offline,
+      walletResult: offline,
+      locationResult: offline,
+      shipResult: offline,
+      skillsResult: offline,
+      clonesResult: offline,
+      fatigueResult: offline,
+      transactionsResult: offline,
+      mailLabelsResult: offline,
+      contractsResult: offline,
+      marketOrdersResult: offline,
+      isMockMode: false,
+      postMessage: mockPostMessage,
+      esiService,
+      accessToken: 'token',
+    };
+
+    const promise = processMetrics(context);
+    await vi.runAllTimersAsync();
+    await promise;
+
+    const posted = mockPostMessage.mock.calls[0]?.[0];
+    expect(posted.type).toBe('ESI_METRICS_UPDATE');
+    expect(posted.payload.isk).toBeUndefined();
+    expect(posted.payload.location).toBeUndefined();
+    expect(posted.payload.ship).toBeUndefined();
+    expect(posted.payload.clones).toBeUndefined();
+    expect(posted.payload.fatigue).toBeUndefined();
+    expect(posted.payload.mail).toBeUndefined();
   });
 });

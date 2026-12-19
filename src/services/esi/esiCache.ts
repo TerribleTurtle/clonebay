@@ -1,5 +1,8 @@
 import { get, set, keys, del } from 'idb-keyval';
+import { CacheEntrySchema, type CacheEntry } from '../../schemas/storage';
 import { logger } from '../../utils/logger';
+
+export type { CacheEntry };
 
 const DEFAULT_CACHE_MINUTES = 5;
 const SECONDS_PER_MINUTE = 60;
@@ -7,13 +10,6 @@ const MS_PER_SECOND = 1000;
 const MAX_CACHE_ENTRIES = 500; // Limit to prevent unbounded growth
 const GC_PROBABILITY = 0.1;
 const ESI_ORIGIN_PREFIX = 'https://esi.evetech.net/';
-
-export interface CacheEntry<T> {
-  data: T;
-  eTag: string | null;
-  expires: number;
-  lastAccessed?: number;
-}
 
 // Background GC
 async function enforceCacheLimits(nowMs: number) {
@@ -25,14 +21,16 @@ async function enforceCacheLimits(nowMs: number) {
 
     const entries = await Promise.all(
       esiKeys.map(async key => {
-        const entry = await get<CacheEntry<unknown>>(key);
-        return { key, entry };
+        const raw = await get<unknown>(key);
+        const parsed = CacheEntrySchema.safeParse(raw);
+        return { key, entry: parsed.success ? parsed.data : undefined };
       })
     );
 
     entries.sort((a, b) => {
-      if (!a.entry) return 1;
-      if (!b.entry) return -1;
+      if (!a.entry && !b.entry) return 0;
+      if (!a.entry) return -1;
+      if (!b.entry) return 1;
       if (a.entry.expires < nowMs && b.entry.expires >= nowMs) return -1;
       if (b.entry.expires < nowMs && a.entry.expires >= nowMs) return 1;
       return (a.entry.lastAccessed || 0) - (b.entry.lastAccessed || 0);
@@ -46,24 +44,33 @@ async function enforceCacheLimits(nowMs: number) {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function getCachedEsiData<T>(url: string, _nowMs: number): Promise<CacheEntry<T> | null> {
+export async function getCachedEsiData(url: string, _nowMs: number): Promise<CacheEntry | null> {
   try {
-    const entry = await get<CacheEntry<T>>(url);
-    if (entry !== undefined) {
-      entry.lastAccessed = Date.now();
-      await set(url, entry);
-      return entry;
+    const raw = await get<unknown>(url);
+    if (raw === undefined) {
+      return null;
     }
-    return null;
+    const parsed = CacheEntrySchema.safeParse(raw);
+    if (!parsed.success) {
+      logger.error(`Corrupted ESI cache entry for ${url}; evicting cache key`, parsed.error);
+      await del(url);
+      return null;
+    }
+    const updatedEntry: CacheEntry = {
+      ...parsed.data,
+      lastAccessed: Date.now(),
+    };
+    await set(url, updatedEntry);
+    return updatedEntry;
   } catch (error) {
     logger.error(`Failed to get cache for ${url}`, error);
     throw error;
   }
 }
 
-export async function setCachedEsiData<T>(
+export async function setCachedEsiData(
   url: string,
-  data: T,
+  data: unknown,
   eTag: string | null,
   expiresHeader: string | null,
   nowMs: number
@@ -78,7 +85,7 @@ export async function setCachedEsiData<T>(
       }
     }
     
-    const entry: CacheEntry<T> = {
+    const entry: CacheEntry = {
       data,
       eTag,
       expires,
@@ -89,7 +96,9 @@ export async function setCachedEsiData<T>(
     
     // Probabilistic background GC to avoid blocking main thread on every request
     if (Math.random() < GC_PROBABILITY) {
-      enforceCacheLimits(nowMs).catch(() => {});
+      enforceCacheLimits(nowMs).catch((gcErr: unknown) => {
+        logger.error('Unexpected background cache GC failure', gcErr);
+      });
     }
   } catch (error) {
     logger.error(`Failed to set cache for ${url}`, error);

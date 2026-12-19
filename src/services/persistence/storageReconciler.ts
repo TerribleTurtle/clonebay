@@ -1,8 +1,13 @@
-import { useBoundStore } from '../../store/useBoundStore';
+import { clearAuthDictionary } from '../../auth/AuthRepository';
+import {
+  PersistedBoundStateSchema,
+  PersistedConfigStateSchema,
+  PersistedSettingsStateSchema,
+} from '../../schemas/storage';
+import { useBoundStore, resetSerializedCharacterCache } from '../../store/useBoundStore';
 import { useCharacterConfigStore } from '../../store/useCharacterConfigStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { safeLocalStorage } from '../../utils/storageAdapter';
-import { logger } from '../../utils/logger';
 import { WorkerService } from '../WorkerService';
 import {
   BOUND_STORE_KEY,
@@ -10,8 +15,7 @@ import {
   MOCK_MODE_KEY,
   SETTINGS_STORE_KEY,
   extractSettingsThresholds,
-  isPlainObject,
-  parsePersistedEnvelope,
+  parsePersistedStoreState,
   readPersistedMockMode,
 } from './storageEnvelope';
 
@@ -29,7 +33,9 @@ function reconcileCharacters(
   const removedAny = Object.keys(useBoundStore.getState().characters).some(
     (id) => !(id in nextCharacters)
   );
+  resetSerializedCharacterCache();
   useBoundStore.setState({ characters: nextCharacters, lastPolled });
+  resetSerializedCharacterCache();
   if (removedAny) WorkerService.getManager().restartIfRunning();
 }
 
@@ -40,7 +46,9 @@ function applyCrossTabModeSwitch(nextMockMode: boolean, hooks: ReconcilerHooks) 
       WorkerService.getManager().stop();
     } finally {
       useSettingsStore.getState().setMockMode(nextMockMode);
+      resetSerializedCharacterCache();
       useBoundStore.setState({ characters: {}, lastPolled: null });
+      resetSerializedCharacterCache();
       hooks.cancelAll();
     }
   });
@@ -61,22 +69,22 @@ function reconcileBoundStore(rawValue: string | null, hooks: ReconcilerHooks) {
     hooks.withReconcilingGuard(() => reconcileCharacters({}, null));
     return;
   }
-  const envelope = parsePersistedEnvelope(BOUND_STORE_KEY, rawValue);
-  if (!envelope) return;
-  if (envelope.isMockMode !== undefined && envelope.isMockMode !== activeMockMode) {
-    return;
-  }
-  if (!isPlainObject(envelope.state.characters)) {
-    logger.error(`Invalid persisted state payload for ${BOUND_STORE_KEY}`);
+  const parsed = parsePersistedStoreState(
+    BOUND_STORE_KEY,
+    rawValue,
+    PersistedBoundStateSchema
+  );
+  if (!parsed) return;
+  if (parsed.isMockMode !== undefined && parsed.isMockMode !== activeMockMode) {
     return;
   }
   const lastPolled =
-    typeof envelope.state.lastPolled === 'number' || envelope.state.lastPolled === null
-      ? envelope.state.lastPolled
+    parsed.state.lastPolled !== undefined
+      ? parsed.state.lastPolled
       : useBoundStore.getState().lastPolled;
   hooks.cancelKey(BOUND_STORE_KEY);
   hooks.withReconcilingGuard(() =>
-    reconcileCharacters(envelope.state.characters, lastPolled)
+    reconcileCharacters(parsed.state.characters, lastPolled)
   );
 }
 
@@ -86,15 +94,15 @@ function reconcileConfigStore(rawValue: string | null, hooks: ReconcilerHooks) {
     hooks.withReconcilingGuard(() => useCharacterConfigStore.setState({ configs: {} }));
     return;
   }
-  const envelope = parsePersistedEnvelope(CONFIG_STORE_KEY, rawValue);
-  if (!envelope) return;
-  if (isPlainObject(envelope.state.configs)) {
-    hooks.withReconcilingGuard(() =>
-      useCharacterConfigStore.setState({ configs: envelope.state.configs })
-    );
-  } else {
-    logger.error(`Invalid persisted state payload for ${CONFIG_STORE_KEY}`);
-  }
+  const parsed = parsePersistedStoreState(
+    CONFIG_STORE_KEY,
+    rawValue,
+    PersistedConfigStateSchema
+  );
+  if (!parsed) return;
+  hooks.withReconcilingGuard(() =>
+    useCharacterConfigStore.setState({ configs: parsed.state.configs })
+  );
 }
 
 function reconcileSettingsStore(rawValue: string | null, hooks: ReconcilerHooks) {
@@ -111,18 +119,20 @@ function reconcileSettingsStore(rawValue: string | null, hooks: ReconcilerHooks)
     }
     return;
   }
-  const envelope = parsePersistedEnvelope(SETTINGS_STORE_KEY, rawValue);
-  if (!envelope) return;
-  const thresholds = extractSettingsThresholds(envelope.state);
-  if (Object.keys(thresholds).length > 0) {
-    hooks.withReconcilingGuard(() => useSettingsStore.setState(thresholds));
-  }
+  const parsed = parsePersistedStoreState(
+    SETTINGS_STORE_KEY,
+    rawValue,
+    PersistedSettingsStateSchema
+  );
+  if (!parsed) return;
+  const thresholds = extractSettingsThresholds(parsed.state);
+  hooks.withReconcilingGuard(() => useSettingsStore.setState(thresholds));
   const rawMock = safeLocalStorage.getItem(MOCK_MODE_KEY);
   const effectiveMockMode =
     rawMock !== null
       ? rawMock === 'true'
-      : typeof envelope.state.isMockMode === 'boolean'
-        ? envelope.state.isMockMode
+      : typeof parsed.state.isMockMode === 'boolean'
+        ? parsed.state.isMockMode
         : null;
   if (effectiveMockMode !== null && effectiveMockMode !== useSettingsStore.getState().isMockMode) {
     applyCrossTabModeSwitch(effectiveMockMode, hooks);
@@ -144,6 +154,9 @@ export function handleCrossTabStorageEvent(event: StorageEvent, hooks: Reconcile
       } finally {
         hooks.resetAllStores();
       }
+    });
+    clearAuthDictionary().catch((err: unknown) => {
+      console.warn('Failed to clear auth dictionary on cross-tab wipe', err);
     });
     return;
   }

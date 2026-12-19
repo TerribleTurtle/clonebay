@@ -1,8 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { saveCharacterNotifications, getCharacterNotifications } from '../../src/repositories/NotificationRepository';
 import { StorageError } from '../../src/auth/AuthRepository';
+import mockNotifications from '../fixtures/mockNotifications.json';
 import * as idb from 'idb-keyval';
 import 'fake-indexeddb/auto';
+
+function cloneNotification(overrides: Partial<(typeof mockNotifications)[number]> = {}) {
+  const base = mockNotifications[0];
+  if (!base) {
+    throw new Error('Missing mockNotifications[0] fixture');
+  }
+  return { ...base, ...overrides };
+}
 
 let failIdb = false;
 vi.mock('idb-keyval', async (importOriginal) => {
@@ -33,17 +42,38 @@ describe('NotificationRepository', () => {
 
   it('saves character notifications', async () => {
     await idb.del('eve_notifications_char1');
-    const mockNotes = [{ notification_id: 1, sender_id: 2, sender_type: 'character', text: '', timestamp: '2025-01-01T00:00:00Z', type: 'test' }];
-    
-    await saveCharacterNotifications('char1', mockNotes as Parameters<typeof saveCharacterNotifications>[1]);
+    const mockNotes = [
+      cloneNotification({
+        notification_id: 1,
+        sender_id: 2,
+        sender_type: 'character',
+        text: '',
+        timestamp: '2025-01-01T00:00:00Z',
+        type: 'test',
+      }),
+    ];
+
+    await saveCharacterNotifications('char1', mockNotes);
     const dict = await idb.get('eve_notifications_char1');
     expect(dict).toEqual(mockNotes);
   });
 
   it('gets character notifications', async () => {
-    await idb.set('eve_notifications_char1', [{ notification_id: 1 }]);
+    const expectedNotes = [cloneNotification({ notification_id: 1 })];
+    await idb.set('eve_notifications_char1', expectedNotes);
     const notes = await getCharacterNotifications('char1');
-    expect(notes).toEqual([{ notification_id: 1 }]);
+    expect(notes).toEqual(expectedNotes);
+    expect(notes[0]?.notification_id).toBe(1);
+  });
+
+  it('throws StorageError when persisted notifications fail strict Zod validation', async () => {
+    await idb.set('eve_notifications_char1', [{ notification_id: 1 }]);
+    await expect(getCharacterNotifications('char1')).rejects.toThrow(StorageError);
+
+    await idb.set('eve_notifications_char1', [
+      { ...cloneNotification({ notification_id: 2 }), unexpectedKey: true },
+    ]);
+    await expect(getCharacterNotifications('char1')).rejects.toThrow(StorageError);
   });
 
   it('fails loudly with StorageError on IDB read failure', async () => {

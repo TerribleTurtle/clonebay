@@ -45,7 +45,11 @@ export const esiDowntimeInterceptor: HttpInterceptor = async (req, next) => {
 };
 
 export const esiCacheInterceptor: HttpInterceptor = async (req, next) => {
-  const cachedEntry = await getCachedEsiData<unknown>(req.url, getAdjustedNow());
+  if ((req.method ?? 'GET').toUpperCase() !== 'GET') {
+    return next(req);
+  }
+
+  const cachedEntry = await getCachedEsiData(req.url, getAdjustedNow());
   
   if (cachedEntry !== null) {
     if (getAdjustedNow() < cachedEntry.expires) {

@@ -1,4 +1,13 @@
 import { get, update, clear as idbClear } from "idb-keyval";
+import {
+  AuthDictionarySchema,
+  CharacterAuthSchema,
+  type AuthDictionary,
+  type CharacterAuth,
+} from "../schemas/auth";
+import { logger } from "../utils/logger";
+
+export type { AuthDictionary, CharacterAuth };
 
 export class StorageError extends Error {
   constructor(message: string, public originalError?: unknown) {
@@ -6,14 +15,6 @@ export class StorageError extends Error {
     this.name = 'StorageError';
   }
 }
-
-export interface CharacterAuth {
-  accessToken: string;
-  refreshToken: string;
-  characterName: string;
-}
-
-export type AuthDictionary = Record<string, CharacterAuth>;
 
 const AUTH_STORE_KEY = "eve_auth_tokens";
 
@@ -28,21 +29,39 @@ class MissingCharacterAbort extends Error {
  * Retrieves the full dictionary of authenticated characters.
  */
 export async function getAuthDictionary(): Promise<AuthDictionary> {
+  let data: unknown;
   try {
-    const data = await get<AuthDictionary>(AUTH_STORE_KEY);
-    return data || {};
+    data = await get<unknown>(AUTH_STORE_KEY);
   } catch (error) {
+    logger.error("Failed to get auth dictionary from storage", error);
     throw new StorageError("Failed to get auth dictionary from storage", error);
   }
+
+  if (data === undefined) {
+    return {};
+  }
+
+  const parsed = AuthDictionarySchema.safeParse(data);
+  if (!parsed.success) {
+    logger.error("Invalid auth dictionary payload in storage", parsed.error);
+    throw new StorageError("Invalid auth dictionary payload in storage", parsed.error);
+  }
+  return parsed.data;
 }
 
 /**
  * Overwrites the entire auth dictionary.
  */
 export async function setAuthDictionary(dict: AuthDictionary): Promise<void> {
+  const parsed = AuthDictionarySchema.safeParse(dict);
+  if (!parsed.success) {
+    logger.error("Invalid auth dictionary passed to setAuthDictionary", parsed.error);
+    throw new StorageError("Invalid auth dictionary payload", parsed.error);
+  }
   try {
-    await update<AuthDictionary>(AUTH_STORE_KEY, () => dict);
+    await update<AuthDictionary>(AUTH_STORE_KEY, () => parsed.data);
   } catch (error) {
+    logger.error("Failed to set auth dictionary in storage", error);
     throw new StorageError("Failed to set auth dictionary in storage", error);
   }
 }
@@ -54,13 +73,30 @@ export async function addOrUpdateCharacter(
   characterId: string,
   authData: CharacterAuth
 ): Promise<void> {
+  const parsedAuth = CharacterAuthSchema.safeParse(authData);
+  if (!parsedAuth.success) {
+    logger.error(`Invalid auth payload for character ${characterId}`, parsedAuth.error);
+    throw new StorageError(`Invalid auth payload for character ${characterId}`, parsedAuth.error);
+  }
   try {
-    await update<AuthDictionary>(AUTH_STORE_KEY, (val) => {
-      const dict = val || {};
-      dict[characterId] = authData;
-      return dict;
+    await update<unknown>(AUTH_STORE_KEY, (val) => {
+      if (val === undefined) {
+        return { [characterId]: parsedAuth.data };
+      }
+      const parsedDict = AuthDictionarySchema.safeParse(val);
+      if (!parsedDict.success) {
+        throw new StorageError("Invalid auth dictionary payload in storage", parsedDict.error);
+      }
+      return {
+        ...parsedDict.data,
+        [characterId]: parsedAuth.data,
+      };
     });
   } catch (error) {
+    logger.error(`Failed to add or update character ${characterId} in storage`, error);
+    if (error instanceof StorageError) {
+      throw error;
+    }
     throw new StorageError(`Failed to add or update character ${characterId} in storage`, error);
   }
 }
@@ -75,22 +111,37 @@ export async function updateExistingCharacter(
 ): Promise<CharacterAuth | null> {
   try {
     let updatedAuth: CharacterAuth | null = null;
-    await update<AuthDictionary | undefined>(AUTH_STORE_KEY, (val) => {
-      const existing = val?.[characterId];
-      if (!val || !existing) {
+    await update<unknown>(AUTH_STORE_KEY, (val) => {
+      if (val === undefined) {
+        throw new MissingCharacterAbort();
+      }
+      const parsedDict = AuthDictionarySchema.safeParse(val);
+      if (!parsedDict.success) {
+        throw new StorageError("Invalid auth dictionary payload in storage", parsedDict.error);
+      }
+      const existing = parsedDict.data[characterId];
+      if (!existing) {
         throw new MissingCharacterAbort();
       }
       const nextAuth = updater(existing);
-      updatedAuth = nextAuth;
+      const parsedNext = CharacterAuthSchema.safeParse(nextAuth);
+      if (!parsedNext.success) {
+        throw new StorageError(`Invalid updated auth payload for character ${characterId}`, parsedNext.error);
+      }
+      updatedAuth = parsedNext.data;
       return {
-        ...val,
-        [characterId]: nextAuth,
+        ...parsedDict.data,
+        [characterId]: parsedNext.data,
       };
     });
     return updatedAuth;
   } catch (error) {
     if (error instanceof MissingCharacterAbort) {
       return null;
+    }
+    logger.error(`Failed to update character ${characterId} in storage`, error);
+    if (error instanceof StorageError) {
+      throw error;
     }
     throw new StorageError(`Failed to update character ${characterId} in storage`, error);
   }
@@ -101,12 +152,23 @@ export async function updateExistingCharacter(
  */
 export async function removeCharacter(characterId: string): Promise<void> {
   try {
-    await update<AuthDictionary>(AUTH_STORE_KEY, (val) => {
-      const dict = val || {};
-      delete dict[characterId];
-      return dict;
+    await update<unknown>(AUTH_STORE_KEY, (val) => {
+      if (val === undefined) {
+        return {};
+      }
+      const parsedDict = AuthDictionarySchema.safeParse(val);
+      if (!parsedDict.success) {
+        throw new StorageError("Invalid auth dictionary payload in storage", parsedDict.error);
+      }
+      const nextDict: AuthDictionary = { ...parsedDict.data };
+      delete nextDict[characterId];
+      return nextDict;
     });
   } catch (error) {
+    logger.error(`Failed to remove character ${characterId} from storage`, error);
+    if (error instanceof StorageError) {
+      throw error;
+    }
     throw new StorageError(`Failed to remove character ${characterId} from storage`, error);
   }
 }

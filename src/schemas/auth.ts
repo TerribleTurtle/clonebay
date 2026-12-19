@@ -50,3 +50,16 @@ export const EveSsoJwtPayloadSchema = z.object({
 }).strict();
 
 export type EveSsoJwtPayload = z.infer<typeof EveSsoJwtPayloadSchema>;
+
+export const CharacterAuthSchema = z.object({
+  accessToken: z.string().min(1),
+  refreshToken: z.string().min(1),
+  characterName: z.string().min(1),
+}).strict();
+
+export type CharacterAuth = z.infer<typeof CharacterAuthSchema>;
+export type CharacterAuthToken = z.infer<typeof CharacterAuthSchema>;
+
+export const AuthDictionarySchema = z.record(z.string().min(1), CharacterAuthSchema);
+
+export type AuthDictionary = z.infer<typeof AuthDictionarySchema>;

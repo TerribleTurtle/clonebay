@@ -125,6 +125,20 @@ describe('esiCache', () => {
       '1230': { accessToken: 'a', refreshToken: 'r', characterName: 'Keep' },
     });
   });
+
+  it('evicts corrupted cache entries, logs logger.error, and returns null cache miss', async () => {
+    const corruptedUrl = 'https://esi.evetech.net/latest/characters/123/wallet/';
+    await set(corruptedUrl, {
+      data: 1000,
+      eTag: '"bad-entry"',
+      expires: Date.now() + 60_000,
+      unexpectedKey: 'corrupted',
+    });
+
+    const result = await getCachedEsiData(corruptedUrl, Date.now());
+    expect(result).toBeNull();
+    expect(await get(corruptedUrl)).toBeUndefined();
+  });
 });
 
 

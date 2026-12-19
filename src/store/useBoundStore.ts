@@ -14,12 +14,23 @@ let lastSerialized: Partial<BoundStoreState> | null = null;
 let lastCharacters: Record<string, CharacterStatus> | null = null;
 let serializedCharacters: Record<string, CharacterStatus> = {};
 
+export function resetSerializedCharacterCache(): void {
+  lastState = null;
+  lastSerialized = null;
+  lastCharacters = null;
+  serializedCharacters = {};
+}
+
 export function serializeCharacterState(state: BoundStoreState): Partial<BoundStoreState> {
   if (state === lastState && lastSerialized) return lastSerialized;
   lastState = state;
 
-  if (state.characters === lastCharacters && lastSerialized) {
-     return lastSerialized;
+  if (state.characters === lastCharacters) {
+    lastSerialized = {
+      ...state,
+      characters: serializedCharacters,
+    };
+    return lastSerialized;
   }
   
   const newSerializedCharacters: Record<string, CharacterStatus> = {};
@@ -57,10 +68,20 @@ export function serializeCharacterState(state: BoundStoreState): Partial<BoundSt
   return lastSerialized;
 }
 
-export const useBoundStore = create<BoundStoreState>()(
-  (...a) => ({
-    ...createCoreSlice(...a),
+export const useBoundStore = create<BoundStoreState>()((...a) => {
+  const coreSlice = createCoreSlice(...a);
+  return {
+    ...coreSlice,
+    deleteCharacterState: (id) => {
+      resetSerializedCharacterCache();
+      coreSlice.deleteCharacterState(id);
+    },
+    clearAll: () => {
+      resetSerializedCharacterCache();
+      coreSlice.clearAll();
+      resetSerializedCharacterCache();
+    },
     ...createSkillsSlice(...a),
     ...createIndustrySlice(...a),
-  })
-);
+  };
+});

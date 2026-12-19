@@ -1,14 +1,22 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { useBoundStore } from "../../src/store/useBoundStore";
+import {
+  useBoundStore,
+  serializeCharacterState,
+  resetSerializedCharacterCache,
+  DEFAULT_OFFLINE_STATUS,
+} from "../../src/store/useBoundStore";
 
 describe('useBoundStore', () => {
   beforeEach(() => {
     localStorage.clear();
+    resetSerializedCharacterCache();
     // Reset store before each test
     useBoundStore.setState({ characters: {}, lastPolled: null });
+    resetSerializedCharacterCache();
   });
 
   afterEach(() => {
+    resetSerializedCharacterCache();
     localStorage.clear();
   });
 
@@ -54,6 +62,48 @@ describe('useBoundStore', () => {
       structureStatus: 'Offline',
       warStatus: 'Offline'
     });
+  });
+
+  it('updates serialized lastPolled even when characters reference has not changed', () => {
+    useBoundStore.getState().updateCharacterStatus('char-1', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Pilot One',
+    });
+    useBoundStore.getState().setLastPolled(1700000001000);
+    const firstSerialized = serializeCharacterState(useBoundStore.getState());
+    expect(firstSerialized.lastPolled).toBe(1700000001000);
+
+    useBoundStore.getState().setLastPolled(1700000002000);
+    const secondSerialized = serializeCharacterState(useBoundStore.getState());
+    expect(secondSerialized.lastPolled).toBe(1700000002000);
+    expect(secondSerialized.characters).toBe(firstSerialized.characters);
+  });
+
+  it('clears memoized character PII on resetSerializedCharacterCache, deleteCharacterState, and clearAll', () => {
+    useBoundStore.getState().updateMultipleCharacters({
+      'char-1': { ...DEFAULT_OFFLINE_STATUS, name: 'Sensitive One', isk: 99_000_000 },
+      'char-2': { ...DEFAULT_OFFLINE_STATUS, name: 'Sensitive Two', isk: 42_000_000 },
+    });
+
+    const snapshotBefore = useBoundStore.getState();
+    const memoizedBefore = serializeCharacterState(snapshotBefore);
+    expect(serializeCharacterState(snapshotBefore)).toBe(memoizedBefore);
+
+    resetSerializedCharacterCache();
+    const recomputed = serializeCharacterState(snapshotBefore);
+    expect(recomputed).not.toBe(memoizedBefore);
+    expect(recomputed.characters?.['char-1']).not.toBe(memoizedBefore.characters?.['char-1']);
+
+    useBoundStore.getState().deleteCharacterState('char-1');
+    const afterDelete = serializeCharacterState(useBoundStore.getState());
+    expect(afterDelete.characters?.['char-1']).toBeUndefined();
+    expect(serializeCharacterState(snapshotBefore).characters?.['char-2']).not.toBe(
+      recomputed.characters?.['char-2']
+    );
+
+    useBoundStore.getState().clearAll();
+    expect(useBoundStore.getState().characters).toEqual({});
+    expect(serializeCharacterState(snapshotBefore)).not.toBe(recomputed);
   });
 });
 
