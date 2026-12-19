@@ -1,18 +1,14 @@
 "use client";
 
-import { Geist, Geist_Mono, Rajdhani, JetBrains_Mono } from "next/font/google";
+import { Inter, Rajdhani, JetBrains_Mono } from "next/font/google";
 import { useEffect } from "react";
 import { SystemErrorUI } from "../components/SystemErrorUI";
 import { logger } from "../utils/logger";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+  preload: false,
 });
 
 const rajdhani = Rajdhani({
@@ -25,6 +21,7 @@ const rajdhani = Rajdhani({
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   subsets: ["latin"],
+  preload: false,
 });
 
 export default function GlobalError({
@@ -35,16 +32,16 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Log the error to an error reporting service in production
+    // Record the error in the local diagnostic log (no remote telemetry)
     logger.error("Global Layout Error:", error);
   }, [error]);
 
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${rajdhani.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${inter.variable} ${rajdhani.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-eve-void text-zinc-50">
+      <body className="min-h-full flex flex-col bg-eve-void text-zinc-50 font-sans">
         <main className="flex-1 w-full flex items-center justify-center p-4">
           <SystemErrorUI error={error} reset={reset} />
         </main>
