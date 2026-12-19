@@ -8,6 +8,12 @@ import { generateRandomString, generateCodeChallenge } from "@/auth/pkce";
 import { buildEsiAuthUrl } from "@/auth/esiAuth";
 import { setPkceState, setCodeVerifier } from "@/utils/PkceStorage";
 import { useBoundStore } from "@/store/useBoundStore";
+function scrubCallbackUrl(): void {
+  if (typeof window !== "undefined" && typeof window.history?.replaceState === "function") {
+    window.history.replaceState(null, "", window.location.pathname);
+  }
+}
+
 export class AuthService {
   /**
    * Exchanges an authorization code for an access token, verifying PKCE.
@@ -19,7 +25,19 @@ export class AuthService {
     oauthError?: string | null,
     errorDescription?: string | null
   ): Promise<void> {
+    scrubCallbackUrl();
     try {
+      const savedState = getPkceState();
+      const codeVerifier = getCodeVerifier();
+
+      if (!state || !savedState || !codeVerifier) {
+        throw new SessionDataError();
+      }
+
+      if (state !== savedState) {
+        throw new CsrfError();
+      }
+
       const trimmedError = oauthError?.trim();
       const trimmedDescription = errorDescription?.trim();
       if (trimmedError) {
@@ -33,15 +51,8 @@ export class AuthService {
         throw new SsoError(`OAuth authorization failed: ${trimmedDescription}`);
       }
 
-      const savedState = getPkceState();
-      const codeVerifier = getCodeVerifier();
-
-      if (!code || !state || !savedState || !codeVerifier) {
+      if (!code) {
         throw new SessionDataError();
-      }
-
-      if (state !== savedState) {
-        throw new CsrfError();
       }
 
       const clientId = ENV.NEXT_PUBLIC_EVE_CLIENT_ID;

@@ -1,4 +1,5 @@
 import { getAuthDictionary, type AuthDictionary } from "../auth/AuthRepository";
+import { WorkerInboundMessageSchema } from "../schemas/worker";
 import { logger } from "../utils/logger";
 import { mockFleet } from "../utils/mockFleet";
 import { LiveEsiService } from "../services/esi/LiveEsiService";
@@ -18,6 +19,7 @@ const MS_PER_SECOND = 1000;
 let isPolling = false;
 let pollingTimeout: number | null = null;
 let activeMockMode = false;
+let pollGeneration = 0;
 const expiredRefreshTokens = new Set<string>();
 
 export function resetExpiredTokensForTests() {
@@ -57,18 +59,25 @@ function emitAuthExpiredUpdate(workerContext: WorkerContext, charId: string, log
 }
 
 export async function handleWorkerMessage(event: MessageEvent, workerContext: WorkerContext) {
-  const { type, isMockMode } = event.data;
+  const parsed = WorkerInboundMessageSchema.safeParse(event.data);
+  if (!parsed.success) {
+    logger.error("ESI Worker: Rejected invalid inbound worker message", parsed.error);
+    return;
+  }
+  const message = parsed.data;
 
-  if (type === "PING") {
+  if (message.type === "PING") {
     workerContext.postMessage({ type: "PONG" });
-  } else if (type === "START_POLLING") {
+  } else if (message.type === "START_POLLING") {
     if (!isPolling) {
       logger.info("ESI Worker: Polling started");
-      activeMockMode = isMockMode || false;
+      activeMockMode = message.isMockMode ?? false;
       isPolling = true;
-      pollLoop(workerContext);
+      const generation = ++pollGeneration;
+      void pollLoop(workerContext, generation);
     }
-  } else if (type === "STOP_POLLING") {
+  } else if (message.type === "STOP_POLLING") {
+    pollGeneration++;
     if (isPolling) {
       logger.info("ESI Worker: Polling stopped");
       if (pollingTimeout !== null) {
@@ -80,23 +89,39 @@ export async function handleWorkerMessage(event: MessageEvent, workerContext: Wo
   }
 }
 
-async function pollLoop(workerContext: WorkerContext) {
-  if (!isPolling) return;
+async function pollLoop(workerContext: WorkerContext, generation: number) {
+  const isCurrentGeneration = () => isPolling && pollGeneration === generation;
+  if (!isCurrentGeneration()) return;
+
+  const guardedContext: WorkerContext = {
+    ...workerContext,
+    postMessage: (msg: unknown) => {
+      if (!isCurrentGeneration()) return;
+      workerContext.postMessage(msg);
+    },
+  };
+
   const esiService: IEsiService = activeMockMode
     ? new MockEsiService()
     : new LiveEsiService();
 
-  await pollData(esiService, workerContext);
+  await pollData(esiService, guardedContext, isCurrentGeneration);
 
-  if (isPolling) {
+  if (isCurrentGeneration()) {
     pollingTimeout = workerContext.setTimeout(
-      () => pollLoop(workerContext),
+      () => {
+        void pollLoop(workerContext, generation);
+      },
       POLLING_INTERVAL_SECONDS * MS_PER_SECOND,
     );
   }
 }
 
-async function pollData(esiService: IEsiService, workerContext: WorkerContext): Promise<void> {
+async function pollData(
+  esiService: IEsiService,
+  workerContext: WorkerContext,
+  isCurrentGeneration: () => boolean
+): Promise<void> {
   const isMockMode = activeMockMode;
   const nameCache = new NameCacheService(esiService.universe);
   const structuresCache = new Map<
@@ -112,6 +137,8 @@ async function pollData(esiService: IEsiService, workerContext: WorkerContext): 
       return;
     }
   }
+
+  if (!isCurrentGeneration()) return;
 
   const characterIds = isMockMode
     ? mockFleet.map((c) => c.characterId)
@@ -150,7 +177,7 @@ async function pollData(esiService: IEsiService, workerContext: WorkerContext): 
       isCharacterStillAuthenticated
     );
 
-    if (isMockMode) return;
+    if (isMockMode || !isCurrentGeneration()) return;
 
     if (!authExpired) {
       clearExpiredTokensForCharacter(charId);
@@ -204,5 +231,6 @@ async function pollData(esiService: IEsiService, workerContext: WorkerContext): 
   });
 
   await Promise.allSettled(characterPromises);
+  if (!isCurrentGeneration()) return;
   workerContext.postMessage({ type: 'POLL_COMPLETE', timestamp: Date.now() });
 }

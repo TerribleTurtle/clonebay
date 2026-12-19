@@ -25,7 +25,7 @@ function CallbackLogic() {
       const errorDescription = searchParams.get("error_description");
 
       await AuthService.handleCallback(code, state, oauthError, errorDescription);
-      router.push("/");
+      router.replace("/");
     }
 
     processCallback().catch((err: unknown) => {
@@ -40,7 +40,7 @@ function CallbackLogic() {
         <h1 className="mb-4 text-2xl font-display font-bold uppercase tracking-widest border-b border-status-red pb-2">Authentication Failed</h1>
         <p className="max-w-md text-center font-mono text-sm mb-6">{error}</p>
         <Button
-          onClick={() => router.push("/")}
+          onClick={() => router.replace("/")}
           variant="destructive"
           className="px-6 py-2 uppercase tracking-widest text-sm"
         >

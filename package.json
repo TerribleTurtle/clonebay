@@ -7,10 +7,9 @@
   },
   "scripts": {
     "dev": "next dev -p 3006",
-    "build": "next build",
-    "postbuild": "node scripts/csp-hashes.mjs",
+    "build": "next build && node scripts/csp-hashes.mjs",
     "start": "serve out",
-    "lint": "eslint",
+    "lint": "eslint src tests scripts",
     "type-check": "tsc --noEmit",
     "test:core": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -18,7 +17,7 @@
     "verify": "npm run type-check && npm run verify-mocks && npm run lint && npm run test:core && npm run deps:check",
     "deps:check": "depcruise src",
     "prepare": "husky",
-    "deploy:prod": "npm run build && node scripts/fix-windows-build.mjs && npx wrangler pages deploy out --project-name clonebay --branch main"
+    "deploy:prod": "npm run build && node scripts/fix-windows-build.mjs && node scripts/csp-hashes.mjs --assert && npx wrangler pages deploy out --project-name clonebay --branch main"
   },
   "dependencies": {
     "@radix-ui/react-tooltip": "^1.4.1",

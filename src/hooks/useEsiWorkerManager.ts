@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { WorkerOutboundMessageSchema } from '../schemas/worker';
 import { useBoundStore } from '../store/useBoundStore';
 import { CharacterStatus, DEFAULT_OFFLINE_STATUS } from '../store/slices/types';
 import { useLogStore } from '../store/useLogStore';
@@ -44,12 +45,20 @@ export const useEsiWorkerManager = () => {
       };
       
       unsubscribe = manager.subscribe((event) => {
-        const { type, payload, timestamp } = event.data;
-        if (type === 'WORKER_STOPPED') {
-          clearPendingUpdates();
+        const parsed = WorkerOutboundMessageSchema.safeParse(event.data);
+        if (!parsed.success) {
+          logger.error('[useEsiWorkerManager] Rejected invalid worker message', parsed.error);
           return;
         }
-        if (type === 'ESI_DATA_UPDATE') {
+        const message = parsed.data;
+        if (message.type === 'WORKER_STOPPED' || message.type === 'PONG') {
+          if (message.type === 'WORKER_STOPPED') {
+            clearPendingUpdates();
+          }
+          return;
+        }
+        if (message.type === 'ESI_DATA_UPDATE') {
+          const { payload } = message;
           const stateKey =
             payload.dataType === 'war'
               ? 'warStatus'
@@ -63,24 +72,27 @@ export const useEsiWorkerManager = () => {
           if (payload.dataType === 'skills' && payload.skillsContext) updatePayload.skillsContext = payload.skillsContext;
           if (payload.dataType === 'pi' && payload.piContext) updatePayload.piContext = payload.piContext;
           if (payload.dataType === 'industry' && payload.indyContext) updatePayload.indyContext = payload.indyContext;
-          if (payload.dataType === 'war' && payload.data?.warContext) updatePayload.warContext = payload.data.warContext;
+          if (payload.dataType === 'war') {
+            const resolvedWarContext = payload.warContext ?? payload.data?.warContext;
+            if (resolvedWarContext) updatePayload.warContext = resolvedWarContext;
+          }
           if (payload.maxClones !== undefined) updatePayload.maxClones = payload.maxClones;
           queueUpdate(payload.characterId, updatePayload);
-        } else if (type === 'ESI_METRICS_UPDATE') {
-          const { characterId, ...metrics } = payload;
+        } else if (message.type === 'ESI_METRICS_UPDATE') {
+          const { characterId, ...metrics } = message.payload;
           queueUpdate(characterId, metrics);
-        } else if (type === 'AUTH_SYNC') {
-          const authenticatedSet = new Set<string>(Array.isArray(payload?.authenticatedIds) ? payload.authenticatedIds : []);
+        } else if (message.type === 'AUTH_SYNC') {
+          const authenticatedSet = new Set<string>(message.payload.authenticatedIds);
           const existingIds = Object.keys(useBoundStore.getState().characters);
           for (const charId of existingIds) {
             if (!authenticatedSet.has(charId)) {
               queueUpdate(charId, { ...DEFAULT_OFFLINE_STATUS, authExpired: true });
             }
           }
-        } else if (type === 'POLL_COMPLETE') {
-          useBoundStore.getState().setLastPolled(timestamp);
-        } else if (type === 'WORKER_LOG') {
-          useLogStore.getState().addLog(payload);
+        } else if (message.type === 'POLL_COMPLETE') {
+          useBoundStore.getState().setLastPolled(message.timestamp);
+        } else if (message.type === 'WORKER_LOG') {
+          useLogStore.getState().addLog(message.payload);
         }
       });
       

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  assertCspHeaders,
   buildPolicy,
   generateCspHeaders,
   hashInlineScripts,
@@ -113,5 +114,58 @@ describe('scripts/csp-hashes.mjs', () => {
     const manyScripts = Array.from({ length: 40 }, (_, i) => `<script>chunk_${i}();</script>`).join('');
     writeFileSync(path.join(tmpDir, 'index.html'), manyScripts, 'utf8');
     expect(() => generateCspHeaders(tmpDir)).toThrow(/limit 2000/);
+  });
+
+  it("enforces form-action 'none', keeps unified style-src, and blocks slash-separated handlers and HTML-entity javascript: URLs", () => {
+    const policy = buildPolicy([sha256('boot();')]);
+    expect(policy).toContain("form-action 'none'");
+    expect(policy).toContain("style-src 'self' 'unsafe-inline'");
+    expect(policy).not.toContain('style-src-elem');
+    expect(policy).not.toContain('style-src-attr');
+
+    const slashHandlerHtml = path.join(tmpDir, 'slash-handler.html');
+    writeFileSync(slashHandlerHtml, '<div><svg/onload=alert(1)></svg></div>', 'utf8');
+    expect(() => hashInlineScripts(slashHandlerHtml, tmpDir)).toThrow(/inline event handler/i);
+
+    const entityJsHtml = path.join(tmpDir, 'entity-js.html');
+    writeFileSync(entityJsHtml, '<a href="&#x6a;ava&#115;cript&colon;alert(1)">Evil</a>', 'utf8');
+    expect(() => hashInlineScripts(entityJsHtml, tmpDir)).toThrow(/javascript: URL/i);
+
+    // Safe URL containing "/onboarding=" inside quoted href must not false-positive
+    const safeLinkHtml = path.join(tmpDir, 'safe-link.html');
+    writeFileSync(safeLinkHtml, '<a href="/onboarding=true">Onboarding</a>', 'utf8');
+    expect(hashInlineScripts(safeLinkHtml, tmpDir)).toEqual([]);
+  });
+
+  it('replaces the fail-closed public/_headers sentinel cleanly, preserves COOP/HSTS, rejects double-runs, and passes assertCspHeaders', () => {
+    const realPublicHeaders = readFileSync(
+      path.join(process.cwd(), 'public', '_headers'),
+      'utf8'
+    );
+    expect(realPublicHeaders).toContain('Cross-Origin-Opener-Policy: same-origin');
+    expect(realPublicHeaders).toContain(
+      'Strict-Transport-Security: max-age=31536000; includeSubDomains'
+    );
+    expect(realPublicHeaders).toContain(
+      "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'"
+    );
+
+    writeFileSync(path.join(tmpDir, '_headers'), realPublicHeaders, 'utf8');
+    writeFileSync(path.join(tmpDir, '404.html'), '<script>notFound();</script>', 'utf8');
+    writeFileSync(path.join(tmpDir, 'index.html'), '<script>home();</script>', 'utf8');
+
+    // Before CSP generation, assertCspHeaders fails loudly on the fail-closed sentinel
+    expect(() => assertCspHeaders(tmpDir)).toThrow();
+
+    generateCspHeaders(tmpDir);
+
+    const generated = readFileSync(path.join(tmpDir, '_headers'), 'utf8');
+    expect(generated).not.toContain("default-src 'none'");
+    expect(generated).toContain('Cross-Origin-Opener-Policy: same-origin');
+    expect(generated).toContain('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    expect(() => assertCspHeaders(tmpDir)).not.toThrow();
+
+    // Still refuses to run twice after replacing the sentinel
+    expect(() => generateCspHeaders(tmpDir)).toThrow(/already contains a CSP rule/i);
   });
 });

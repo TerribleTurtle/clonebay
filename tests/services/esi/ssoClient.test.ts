@@ -143,6 +143,36 @@ describe('ssoClient', () => {
     await expect(exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri))
       .rejects.toThrow();
   });
+
+  it('wraps malformed JSON in token response and JWT payload generically without echoing raw secrets', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response('not-json-containing-secret-xyz987', { status: 200 })
+    );
+
+    const tokenErr = await exchangeCodeForToken(
+      mockCode,
+      mockCodeVerifier,
+      mockClientId,
+      mockRedirectUri
+    ).catch((e: unknown) => e);
+    expect(tokenErr).toBeInstanceOf(Error);
+    expect(tokenErr instanceof Error ? tokenErr.message : '').not.toContain('secret-xyz987');
+
+    const badJwt = `${btoa('{"alg":"RS256"}')}.${btoa('{broken_json_secret_token_leak')}.${btoa('sig')}`;
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ ...mockOauth, access_token: badJwt }), { status: 200 })
+    );
+
+    const jwtErr = await exchangeCodeForToken(
+      mockCode,
+      mockCodeVerifier,
+      mockClientId,
+      mockRedirectUri
+    ).catch((e: unknown) => e);
+    expect(jwtErr).toBeInstanceOf(Error);
+    expect(jwtErr instanceof Error ? jwtErr.message : '').toBe('Failed to decode JWT payload.');
+    expect(jwtErr instanceof Error ? jwtErr.message : '').not.toContain('broken_json_secret_token_leak');
+  });
 });
 
 

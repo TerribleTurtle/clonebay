@@ -1,8 +1,4 @@
-export interface CharacterAuthToken {
-  accessToken: string;
-  refreshToken: string;
-  characterName: string;
-}
+export type { CharacterAuthToken } from '../schemas/auth';
 
 export interface WorkerContext {
   postMessage: (msg: unknown) => void;

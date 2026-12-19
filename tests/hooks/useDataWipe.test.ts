@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useDataWipe } from '../../src/hooks/useDataWipe';
@@ -168,5 +169,109 @@ describe('useDataWipe', () => {
     expect(localStorage.getItem('clonebay-settings')).toBeNull();
 
     window.confirm = originalConfirm;
+  });
+
+  it('wipes stores and browser storage before awaiting clearAuthDictionary and keeps storage empty when IDB fails', async () => {
+    vi.useFakeTimers();
+    const originalConfirm = window.confirm;
+    const originalAlert = window.alert;
+    window.confirm = vi.fn(() => true);
+    window.alert = vi.fn();
+
+    const sequence: string[] = [];
+    const stopSpy = vi.spyOn(WorkerService.getManager(), 'stop').mockImplementation(() => {
+      sequence.push('worker.stop');
+    });
+    const resetSpy = vi.spyOn(StatePersistenceService, 'resetAllStores');
+    vi.mocked(BrowserStorageService.clearAllStorage).mockImplementation(() => {
+      sequence.push('clearAllStorage');
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    vi.mocked(AuthRepository.clearAuthDictionary).mockImplementation(async () => {
+      sequence.push('clearAuthDictionary');
+      // Stores and browser storage must ALREADY be wiped before IDB clear settles
+      expect(useBoundStore.getState().characters).toEqual({});
+      expect(localStorage.length).toBe(0);
+      expect(sessionStorage.length).toBe(0);
+      throw new Error('IDB locked');
+    });
+
+    StatePersistenceService.subscribe();
+    useBoundStore.getState().updateCharacterStatus('char-pii', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Wipe Even On IDB Failure',
+    });
+    useCharacterConfigStore.getState().setVisibility('char-pii', 'trackMail', false);
+    useSettingsStore.getState().setMockMode(true);
+    StatePersistenceService.flush();
+    sessionStorage.setItem('eve_sso_code_verifier', 'pkce-secret');
+
+    const { result } = renderHook(() => useDataWipe());
+    let didWipe: boolean | undefined;
+    await act(async () => {
+      didWipe = await result.current.handleWipeData('Wipe despite IDB failure?');
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+
+    expect(didWipe).toBe(false);
+    expect(sequence).toEqual(['worker.stop', 'clearAllStorage', 'clearAuthDictionary']);
+    expect(resetSpy).toHaveBeenCalledTimes(1);
+    expect(useBoundStore.getState().characters).toEqual({});
+    expect(useCharacterConfigStore.getState().configs).toEqual({});
+    expect(useSettingsStore.getState().isMockMode).toBe(false);
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.getItem('eve-log-store')).toBeNull();
+
+    resetSpy.mockRestore();
+    stopSpy.mockRestore();
+    window.confirm = originalConfirm;
+    window.alert = originalAlert;
+  });
+
+  it('isolates localStorage and sessionStorage clears and guarantees a clear broadcast even when localStorage is empty', async () => {
+    const actual = await vi.importActual<typeof import('../../src/services/BrowserStorageService')>(
+      '../../src/services/BrowserStorageService'
+    );
+
+    localStorage.clear();
+    sessionStorage.setItem('eve_sso_state', 'pending-state');
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+    const clearSpy = vi.spyOn(Storage.prototype, 'clear');
+
+    actual.BrowserStorageService.clearAllStorage();
+
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+    expect(clearSpy).toHaveBeenCalledTimes(2);
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+
+    setItemSpy.mockRestore();
+    clearSpy.mockRestore();
+
+    // Now force localStorage.clear() to throw and verify sessionStorage.clear() still runs
+    localStorage.setItem('clonebay-storage', '{"state":{}}');
+    sessionStorage.setItem('eve_sso_code_verifier', 'must-still-clear');
+    const origProtoClear = Storage.prototype.clear;
+    const clearProtoSpy = vi
+      .spyOn(Storage.prototype, 'clear')
+      .mockImplementation(function (this: Storage) {
+        if (this === window.localStorage) {
+          throw new Error('localStorage blocked');
+        }
+        origProtoClear.call(this);
+      });
+
+    try {
+      expect(() => actual.BrowserStorageService.clearAllStorage()).toThrow('localStorage blocked');
+      expect(sessionStorage.getItem('eve_sso_code_verifier')).toBeNull();
+    } finally {
+      clearProtoSpy.mockRestore();
+      localStorage.clear();
+    }
   });
 });

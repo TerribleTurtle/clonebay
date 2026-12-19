@@ -1,3 +1,6 @@
 # Known false positive: tests/fixtures/mockOauth.json synthetic test credential (Mock Character, expired 2024)
 b6762fdd3f7a0ae57abcf0a8cbd89557d4ad9c3b:tests/fixtures/mockOauth.json:generic-api-key:5
 tests/fixtures/mockOauth.json:generic-api-key:5
+
+# Known false positive: synthetic JWT literal used to test logger redaction (sub=CHARACTER:EVE:123, literal signature_bytes)
+aacbe799822e55cadda5fd10a0f3d7f78578c935:tests/utils/logger.test.ts:jwt:79

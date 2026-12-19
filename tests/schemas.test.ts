@@ -1,10 +1,27 @@
+/* eslint-disable max-lines */
 import { describe, it, expect } from 'vitest';
 import { EsiMarketOrderSchema, EsiSkillQueueSchema } from '../src/schemas/esi';
 import {
   EsiTokenRefreshResponseSchema,
   EsiOAuthErrorResponseSchema,
   EveSsoJwtPayloadSchema,
+  CharacterAuthSchema,
+  AuthDictionarySchema,
 } from '../src/schemas/auth';
+import {
+  CacheEntrySchema,
+  NameCacheRecordSchema,
+  LogEntrySchema,
+  CharacterConfigSchema,
+  CharacterStatusSchema,
+  PersistedEnvelopeSchema,
+  PersistedBoundStateSchema,
+  PersistedConfigStateSchema,
+  PersistedLogStateSchema,
+  PersistedSettingsStateSchema,
+} from '../src/schemas/storage';
+import { DEFAULT_OFFLINE_STATUS } from '../src/store/slices/types';
+import { mockFleet } from '../src/utils/mockFleet';
 import { configSchema } from '../src/lib/schemas/configSchema';
 import mockOauth from './fixtures/mockOauth.json';
 
@@ -153,6 +170,15 @@ describe('ESI Schema Validation', () => {
       const result = configSchema.safeParse(valid);
       expect(result.success).toBe(true);
     });
+
+    it('should reject unknown keys in strict mode', () => {
+      const result = configSchema.safeParse({
+        walletYellowThreshold: 200,
+        walletRedThreshold: 100,
+        unexpectedKey: true,
+      });
+      expect(result.success).toBe(false);
+    });
   });
 
   describe('Auth Schemas (.strict())', () => {
@@ -199,6 +225,167 @@ describe('ESI Schema Validation', () => {
       ).toBe(false);
       expect(
         EveSsoJwtPayloadSchema.safeParse({ ...baseJwt, unknown_claim: 'x' }).success
+      ).toBe(false);
+    });
+
+    it('CharacterAuthSchema and AuthDictionarySchema enforce strict non-empty auth fields', () => {
+      expect(
+        CharacterAuthSchema.safeParse({
+          accessToken: 'acc',
+          refreshToken: 'ref',
+          characterName: 'Pilot',
+        }).success
+      ).toBe(true);
+      expect(
+        CharacterAuthSchema.safeParse({
+          accessToken: 'acc',
+          refreshToken: 'ref',
+          characterName: 'Pilot',
+          extra: 'nope',
+        }).success
+      ).toBe(false);
+      expect(
+        AuthDictionarySchema.safeParse({
+          '2112345678': {
+            accessToken: 'acc',
+            refreshToken: 'ref',
+            characterName: 'Pilot',
+          },
+        }).success
+      ).toBe(true);
+    });
+  });
+
+  describe('Storage & Persistence Schemas (.strict())', () => {
+    it('validates CacheEntrySchema, NameCacheRecordSchema, LogEntrySchema, and CharacterConfigSchema strictly', () => {
+      expect(
+        CacheEntrySchema.safeParse({
+          data: { ok: true },
+          eTag: '"etag"',
+          expires: 1700000000000,
+          lastAccessed: 1700000000000,
+        }).success
+      ).toBe(true);
+      expect(
+        CacheEntrySchema.safeParse({
+          data: null,
+          eTag: null,
+          expires: 1700000000000,
+          extraField: 1,
+        }).success
+      ).toBe(false);
+
+      expect(NameCacheRecordSchema.safeParse({ '30000142': 'Jita' }).success).toBe(true);
+      expect(NameCacheRecordSchema.safeParse({ invalidKey: 'Jita' }).success).toBe(false);
+
+      expect(
+        LogEntrySchema.safeParse({
+          id: 'log-1',
+          timestamp: 1700000000000,
+          level: 'info',
+          message: 'Booted',
+          source: 'main',
+        }).success
+      ).toBe(true);
+      expect(
+        LogEntrySchema.safeParse({
+          id: 'log-1',
+          timestamp: 1700000000000,
+          level: 'info',
+          message: 'Booted',
+          source: 'main',
+          injected: 'bad',
+        }).success
+      ).toBe(false);
+
+      expect(
+        CharacterConfigSchema.safeParse({
+          visibility: {
+            trackSkills: true,
+            trackPi: true,
+            trackIndy: true,
+            trackMail: false,
+            trackWar: true,
+          },
+          overrides: { walletRed: 100_000_000 },
+        }).success
+      ).toBe(true);
+      expect(
+        CharacterConfigSchema.safeParse({
+          visibility: {
+            trackSkills: true,
+            trackPi: true,
+            trackIndy: true,
+            trackMail: false,
+            extraFlag: true,
+          },
+          overrides: {},
+        }).success
+      ).toBe(false);
+    });
+
+    it('validates mockFleet-hydrated CharacterStatus and persisted store envelopes strictly', () => {
+      for (const pilot of mockFleet) {
+        const statusCandidate = {
+          ...DEFAULT_OFFLINE_STATUS,
+          name: pilot.characterName,
+          isk: pilot.isk,
+          totalSp: pilot.totalSp,
+          location: pilot.location,
+          ship: pilot.ship,
+          clones: pilot.clones,
+          fatigue: pilot.fatigue,
+          transactions: { count: pilot.transactions.length },
+          mail: { total_unread_count: pilot.mail.total_unread_count ?? 0, labels: [] },
+          contracts: { count: pilot.contracts.length },
+          marketOrders: { count: pilot.marketOrders.length },
+        };
+        expect(CharacterStatusSchema.safeParse(statusCandidate).success).toBe(true);
+      }
+
+      expect(
+        PersistedEnvelopeSchema.safeParse({
+          state: {},
+          version: 0,
+          isMockMode: false,
+        }).success
+      ).toBe(true);
+      expect(
+        PersistedEnvelopeSchema.safeParse({
+          state: {},
+          version: 0,
+          extra: true,
+        }).success
+      ).toBe(false);
+
+      expect(
+        PersistedBoundStateSchema.safeParse({
+          characters: { '2112345678': { ...DEFAULT_OFFLINE_STATUS, name: 'Pilot' } },
+          lastPolled: null,
+        }).success
+      ).toBe(true);
+      expect(
+        PersistedConfigStateSchema.safeParse({ configs: {} }).success
+      ).toBe(true);
+      expect(
+        PersistedLogStateSchema.safeParse({ logs: [] }).success
+      ).toBe(true);
+      expect(
+        PersistedLogStateSchema.safeParse({ logs: 'not-an-array' }).success
+      ).toBe(false);
+      expect(
+        PersistedSettingsStateSchema.safeParse({
+          walletYellowThreshold: 500_000_000,
+          walletRedThreshold: 100_000_000,
+          isMockMode: false,
+        }).success
+      ).toBe(true);
+      expect(
+        PersistedSettingsStateSchema.safeParse({
+          walletYellowThreshold: 50_000_000,
+          walletRedThreshold: 100_000_000,
+          isMockMode: false,
+        }).success
       ).toBe(false);
     });
   });

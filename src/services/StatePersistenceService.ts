@@ -1,4 +1,15 @@
-import { useBoundStore, serializeCharacterState } from '../store/useBoundStore';
+import { z } from 'zod';
+import {
+  PersistedBoundStateSchema,
+  PersistedConfigStateSchema,
+  PersistedLogStateSchema,
+  PersistedSettingsStateSchema,
+} from '../schemas/storage';
+import {
+  useBoundStore,
+  serializeCharacterState,
+  resetSerializedCharacterCache,
+} from '../store/useBoundStore';
 import { useCharacterConfigStore } from '../store/useCharacterConfigStore';
 import { useLogStore } from '../store/useLogStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -10,7 +21,7 @@ import {
   LOG_STORE_KEY,
   MOCK_MODE_KEY,
   SETTINGS_STORE_KEY,
-  parsePersistedEnvelope,
+  parsePersistedStoreState,
   type PendingStoreWrite,
 } from './persistence/storageEnvelope';
 import { handleCrossTabStorageEvent } from './persistence/storageReconciler';
@@ -106,7 +117,9 @@ export class StatePersistenceService {
 
   static resetAllStores() {
     this.cancelAll();
+    resetSerializedCharacterCache();
     useBoundStore.setState({ characters: {}, lastPolled: null });
+    resetSerializedCharacterCache();
     useCharacterConfigStore.setState({ configs: {} });
     useLogStore.getState().clearLogs();
     useSettingsStore.getState().resetToDefaults();
@@ -125,33 +138,48 @@ export class StatePersistenceService {
   }
 
   static hydrate() {
-    this.hydrateStore(CONFIG_STORE_KEY, useCharacterConfigStore);
-    this.hydrateStore(LOG_STORE_KEY, useLogStore);
-    this.hydrateStore(SETTINGS_STORE_KEY, useSettingsStore);
+    this.hydrateStore(CONFIG_STORE_KEY, PersistedConfigStateSchema, useCharacterConfigStore);
+    this.hydrateStore(LOG_STORE_KEY, PersistedLogStateSchema, useLogStore);
+    this.hydrateStore(SETTINGS_STORE_KEY, PersistedSettingsStateSchema, useSettingsStore);
     const rawMock = safeLocalStorage.getItem(MOCK_MODE_KEY);
     if (rawMock !== null) {
       useSettingsStore.getState().setMockMode(rawMock === 'true');
     }
     const rawBound = safeLocalStorage.getItem(BOUND_STORE_KEY);
     if (!rawBound) return;
-    const boundEnvelope = parsePersistedEnvelope(BOUND_STORE_KEY, rawBound);
-    if (!boundEnvelope) return;
+    const boundParsed = parsePersistedStoreState(
+      BOUND_STORE_KEY,
+      rawBound,
+      PersistedBoundStateSchema
+    );
+    if (!boundParsed) return;
     if (
-      boundEnvelope.isMockMode !== undefined &&
-      boundEnvelope.isMockMode !== useSettingsStore.getState().isMockMode
+      boundParsed.isMockMode !== undefined &&
+      boundParsed.isMockMode !== useSettingsStore.getState().isMockMode
     ) {
+      resetSerializedCharacterCache();
       useBoundStore.setState({ characters: {}, lastPolled: null });
+      resetSerializedCharacterCache();
       return;
     }
-    useBoundStore.setState(boundEnvelope.state);
+    resetSerializedCharacterCache();
+    useBoundStore.setState({
+      characters: boundParsed.state.characters,
+      lastPolled: boundParsed.state.lastPolled ?? null,
+    });
+    resetSerializedCharacterCache();
   }
 
-  private static hydrateStore<T>(key: string, store: { setState: (partial: Partial<T>) => void }) {
+  private static hydrateStore<T extends Partial<S>, S>(
+    key: string,
+    schema: z.ZodType<T>,
+    store: { setState: (partial: Partial<S>) => void }
+  ) {
     const data = safeLocalStorage.getItem(key);
     if (!data) return;
-    const envelope = parsePersistedEnvelope(key, data);
-    if (envelope) {
-      store.setState(envelope.state);
+    const parsed = parsePersistedStoreState(key, data, schema);
+    if (parsed) {
+      store.setState(parsed.state);
     }
   }
 

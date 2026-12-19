@@ -1,4 +1,5 @@
-import { get, set } from 'idb-keyval';
+import { del, get, update } from 'idb-keyval';
+import { NameCacheRecordSchema } from '../schemas/storage';
 import { logger } from '../utils/logger';
 import { IUniverseEsiService } from './esi/IEsiService';
 
@@ -30,51 +31,79 @@ export class NameCacheService {
     }
 
     const uniqueIds = Array.from(new Set(validIds));
-    
-    const cache: Record<number, string> = await get(CACHE_KEY) || {};
-    
+
+    let cache: Record<number, string> = {};
+    try {
+      const storedCache = await get<unknown>(CACHE_KEY);
+      if (storedCache !== undefined) {
+        const parsedCache = NameCacheRecordSchema.safeParse(storedCache);
+        if (parsedCache.success) {
+          cache = parsedCache.data;
+        } else {
+          logger.error('Corrupted name cache in IndexedDB; evicting cache.', parsedCache.error);
+          await del(CACHE_KEY);
+        }
+      }
+    } catch (err) {
+      logger.error('Failed to read name cache from IndexedDB:', err);
+      throw err;
+    }
+
     const missingIds: number[] = [];
     const result: Record<number, string> = {};
 
     for (const id of uniqueIds) {
-      if (cache[id]) {
-        result[id] = cache[id];
+      const cachedName = cache[id];
+      if (cachedName) {
+        result[id] = cachedName;
       } else {
         missingIds.push(id);
       }
     }
 
     if (missingIds.length > 0) {
-      let cacheUpdated = false;
+      const newlyResolved: Record<number, string> = {};
 
       try {
         const response = await this.esiService.resolveNames(missingIds);
 
         if (response && response.data) {
           for (const resolvedName of response.data) {
-            const id = resolvedName.id;
-            const name = resolvedName.name;
-            result[id] = name;
-            cache[id] = name;
-            cacheUpdated = true;
+            result[resolvedName.id] = resolvedName.name;
+            newlyResolved[resolvedName.id] = resolvedName.name;
           }
         } else {
-          logger.error(`ESI /universe/names/ request failed or returned null.`);
+          logger.error('ESI /universe/names/ request failed or returned null.');
         }
       } catch (err) {
-        logger.error(`Error resolving names via ESI:`, err);
+        logger.error('Error resolving names via ESI:', err);
+        throw err;
       }
 
-      if (cacheUpdated) {
-        // Eviction logic: Prevent unbounded dictionary growth
-        const cachedKeys = Object.keys(cache);
-        if (cachedKeys.length > MAX_CACHE_SIZE) {
-          const keysToRemove = cachedKeys.slice(0, cachedKeys.length - MAX_CACHE_SIZE);
-          for (const key of keysToRemove) {
-            delete cache[Number(key)];
-          }
+      if (Object.keys(newlyResolved).length > 0) {
+        try {
+          await update<unknown>(CACHE_KEY, (existing) => {
+            const parsedExisting = NameCacheRecordSchema.safeParse(existing);
+            const baseCache: Record<number, string> = parsedExisting.success
+              ? parsedExisting.data
+              : {};
+            const merged: Record<number, string> = {
+              ...baseCache,
+              ...newlyResolved,
+            };
+            const cachedKeys = Object.keys(merged);
+            if (cachedKeys.length > MAX_CACHE_SIZE) {
+              const keysToRemove = cachedKeys.slice(0, cachedKeys.length - MAX_CACHE_SIZE);
+              for (const key of keysToRemove) {
+                delete merged[Number(key)];
+              }
+            }
+            return merged;
+          });
+        } catch (err) {
+          logger.error('Failed to update name cache in IndexedDB:', err);
+          throw err;
         }
-        await set(CACHE_KEY, cache);
       }
     }
 

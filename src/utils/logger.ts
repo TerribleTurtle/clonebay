@@ -1,16 +1,69 @@
-type LogLevel = 'info' | 'warn' | 'error';
+import type { LogEntry, LogLevel } from '../schemas/storage';
 
-export interface LogEntry {
-  id: string;
-  timestamp: number;
-  level: LogLevel;
-  message: string;
-  source: 'main' | 'worker';
-  data?: unknown;
-}
+export type { LogEntry, LogLevel };
 
 export type LogListener = (log: LogEntry) => void;
 const listeners: LogListener[] = [];
+
+const SENSITIVE_KEYS = new Set([
+  'authorization',
+  'access_token',
+  'accesstoken',
+  'refresh_token',
+  'refreshtoken',
+  'id_token',
+  'idtoken',
+  'code_verifier',
+  'codeverifier',
+  'client_secret',
+  'clientsecret',
+]);
+
+function isProductionEnv(): boolean {
+  // eslint-disable-next-line no-restricted-syntax -- Next.js inlines standard NODE_ENV at build time to gate native console output
+  return typeof process !== 'undefined' && process.env.NODE_ENV === 'production';
+}
+
+function redactString(input: string): string {
+  return input
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
+    .replace(/\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9._-]*)?/g, '[REDACTED_JWT]')
+    .replace(
+      /(?<=[?&]|^)(access_token|refresh_token|id_token|code|code_verifier|client_secret)=([^&\s#"']+)/gi,
+      '$1=[REDACTED]'
+    )
+    .replace(
+      /("(?:access_token|refresh_token|accessToken|refreshToken|id_token|idToken|code_verifier|codeVerifier|client_secret|clientSecret|authorization)"\s*:\s*")([^"]*)(")/gi,
+      '$1[REDACTED]$3'
+    );
+}
+
+function redactClonedValue(value: unknown, seen: WeakSet<object>): unknown {
+  if (typeof value === 'string') {
+    return redactString(value);
+  }
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  if (seen.has(value)) {
+    return value;
+  }
+  seen.add(value);
+
+  if (Array.isArray(value)) {
+    return value.map((item) => redactClonedValue(item, seen));
+  }
+
+  const record: Record<string, unknown> = {};
+  for (const [key, entryVal] of Object.entries(value)) {
+    if (SENSITIVE_KEYS.has(key.toLowerCase())) {
+      record[key] = '[REDACTED]';
+    } else {
+      record[key] = redactClonedValue(entryVal, seen);
+    }
+  }
+  return record;
+}
 
 export function addLogListener(listener: LogListener) {
   listeners.push(listener);
@@ -18,16 +71,24 @@ export function addLogListener(listener: LogListener) {
 
 function createLog(level: LogLevel, message: string, data?: unknown) {
   const isWorker = typeof document === 'undefined';
-  // Sanitize data to avoid DataCloneError in workers
+  const safeMessage = redactString(message);
+  // Sanitize and redact data to avoid DataCloneError and prevent token persistence
   let safeData = data;
   if (data instanceof Error) {
-    safeData = { name: data.name, message: data.message, stack: data.stack };
+    safeData = {
+      name: redactString(data.name),
+      message: redactString(data.message),
+      stack: data.stack !== undefined ? redactString(data.stack) : undefined,
+    };
   } else if (data !== undefined && data !== null) {
     try {
-      safeData = structuredClone(data);
-    } catch (error) { // eslint-disable-line no-restricted-syntax -- logger cannot recurse into logger.error
-      // eslint-disable-next-line no-restricted-syntax -- logger owns native console.error sink
-      console.error('Failed to stringify log data:', error);
+      const cloned = structuredClone(data);
+      safeData = redactClonedValue(cloned, new WeakSet<object>());
+    } catch { // eslint-disable-line no-restricted-syntax -- logger cannot recurse into logger.error
+      if (!isProductionEnv()) {
+        // eslint-disable-next-line no-restricted-syntax -- logger owns native console.error sink
+        console.error('Failed to stringify log data');
+      }
       safeData = '[Uncloneable Object]';
     }
   }
@@ -35,9 +96,9 @@ function createLog(level: LogLevel, message: string, data?: unknown) {
   const logEntry: LogEntry = {
     id: crypto.randomUUID(),
     /* eslint-disable-next-line no-restricted-syntax */
-      timestamp: Date.now(),
+    timestamp: Date.now(),
     level,
-    message,
+    message: safeMessage,
     source: isWorker ? 'worker' : 'main',
     data: safeData,
   };
@@ -48,14 +109,17 @@ function createLog(level: LogLevel, message: string, data?: unknown) {
     listeners.forEach((l) => l(logEntry));
   }
 
-  // Preserve native console logging for development
-  if (level === 'error') {
-    // eslint-disable-next-line no-restricted-syntax -- logger owns native console.error sink
-    console.error(`[${logEntry.source}]`, message, data !== undefined ? data : '');
-  } else if (level === 'warn') {
-    console.warn(`[${logEntry.source}]`, message, data !== undefined ? data : '');
-  } else {
-    console.info(`[${logEntry.source}]`, message, data !== undefined ? data : '');
+  // Preserve native console logging in non-production environments only
+  if (!isProductionEnv()) {
+    const consoleArg = safeData !== undefined ? safeData : '';
+    if (level === 'error') {
+      // eslint-disable-next-line no-restricted-syntax -- logger owns native console.error sink
+      console.error(`[${logEntry.source}]`, safeMessage, consoleArg);
+    } else if (level === 'warn') {
+      console.warn(`[${logEntry.source}]`, safeMessage, consoleArg);
+    } else {
+      console.info(`[${logEntry.source}]`, safeMessage, consoleArg);
+    }
   }
 }
 

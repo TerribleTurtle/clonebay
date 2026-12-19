@@ -30,6 +30,11 @@ import { buildClonesContext } from "../../utils/metrics/buildClonesContext";
 import { buildMailContext } from "../../utils/metrics/buildMailContext";
 import { buildSpContext } from "../../utils/metrics/buildSpContext";
 
+const JITA_SOLAR_SYSTEM_ID = 30000142;
+const MOCK_SYSTEM_NAMES: Readonly<Record<number, string>> = {
+  [JITA_SOLAR_SYSTEM_ID]: "Jita",
+};
+
 export interface EsiMetricsContext {
   charId: string;
   charName: string | undefined;
@@ -81,22 +86,26 @@ export async function processMetrics(context: EsiMetricsContext) {
     const currentClonesCount = clonesResult?.data?.jump_clones?.length || 0;
     const maxClones = calculateMaxClones(charSkillsResult?.data?.skills, currentClonesCount);
 
-    const isk = walletResult?.data;
+    const isk = walletResult?.data ?? undefined;
     const locationId = locationResult?.data?.solar_system_id;
     const stationId = locationResult?.data?.station_id;
     const structureId = locationResult?.data?.structure_id;
-    const location = locationResult?.data;
-    const ship = shipResult?.data;
+    const location = locationResult?.data ?? undefined;
+    const ship = shipResult?.data ?? undefined;
 
     let locationName = undefined;
     let stationName = undefined;
     let shipTypeName = undefined;
 
     if (locationId) {
-      locationName = await fetchSdeSystem(locationId).catch((err) => {
-        logger.error(`Failed to fetch SDE system name for ${locationId}`, err);
-        throw err;
-      });
+      if (isMockMode) {
+        locationName = MOCK_SYSTEM_NAMES[locationId] ?? `System ${locationId}`;
+      } else {
+        locationName = await fetchSdeSystem(locationId).catch((err) => {
+          logger.error(`Failed to fetch SDE system name for ${locationId}`, err);
+          throw err;
+        });
+      }
     }
 
     const nameCache = new NameCacheService(esiService.universe);
@@ -117,12 +126,12 @@ export async function processMetrics(context: EsiMetricsContext) {
       shipTypeName = resolvedShip[ship.ship_type_id];
     }
 
-    const clones = clonesResult?.data;
-    const fatigue = fatigueResult?.data;
+    const clones = clonesResult?.data ?? undefined;
+    const fatigue = fatigueResult?.data ?? undefined;
     const transactions = transactionsResult?.data
       ? { count: transactionsResult.data.length }
       : undefined;
-    const mail = mailLabelsResult?.data;
+    const mail = mailLabelsResult?.data ?? undefined;
     const contracts = contractsResult?.data
       ? { count: contractsResult.data.length }
       : undefined;

@@ -1,3 +1,4 @@
+import { WorkerOutboundMessageSchema } from '../schemas/worker';
 import { logger } from '../utils/logger';
 
 type WorkerMessageHandler = (event: MessageEvent) => void;
@@ -121,11 +122,17 @@ export class WorkerManager {
         : new Worker(new URL('../workers/esiWorker.ts', import.meta.url));
       
       this.worker.onmessage = (event) => {
-        if (event.data.type === 'PONG') {
+        const parsed = WorkerOutboundMessageSchema.safeParse(event.data);
+        if (!parsed.success) {
+          logger.error('WorkerManager: Rejected invalid outbound worker message', parsed.error);
+          return;
+        }
+        const message = parsed.data;
+        if (message.type === 'PONG') {
           this.handlePong();
           return;
         }
-        if (event.data.type === 'POLL_COMPLETE') {
+        if (message.type === 'POLL_COMPLETE') {
           this.retryAttempt = 0;
         }
         

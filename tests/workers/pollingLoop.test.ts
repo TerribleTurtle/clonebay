@@ -244,4 +244,76 @@ describe('pollingLoop', () => {
 
     expect(getMetricsPayloads()).toEqual([EXPECTED_EXPIRED_PAYLOAD]);
   });
+
+  it('rejects malformed inbound worker messages via strict discriminated-union Zod schema', async () => {
+    await handleWorkerMessage(
+      new MessageEvent('message', { data: { type: 'PING', unexpected: true } }),
+      mockWorkerContext
+    );
+    await handleWorkerMessage(
+      new MessageEvent('message', { data: { type: 'START_POLLING', isMockMode: 'invalid' } }),
+      mockWorkerContext
+    );
+    await handleWorkerMessage(
+      new MessageEvent('message', { data: { type: 'BOGUS_COMMAND' } }),
+      mockWorkerContext
+    );
+
+    expect(mockPostMessage).not.toHaveBeenCalledWith({ type: 'PONG' });
+    expect(mockSetTimeout).not.toHaveBeenCalled();
+  });
+
+  it('guards pollLoop with a monotonic generation counter across mid-flight STOP_POLLING -> START_POLLING', async () => {
+    let releaseFirstAuthRead!: (val: Record<string, { accessToken: string; refreshToken: string; characterName: string }>) => void;
+    const firstAuthGate = new Promise<Record<string, { accessToken: string; refreshToken: string; characterName: string }>>((resolve) => {
+      releaseFirstAuthRead = resolve;
+    });
+
+    let authReads = 0;
+    vi.mocked(get).mockImplementation(async (key: unknown) => {
+      if (key !== 'eve_auth_tokens') return undefined;
+      authReads++;
+      if (authReads === 1) {
+        return firstAuthGate;
+      }
+      return singlePilotDict('gen2-token', 'gen2-ref');
+    });
+
+    server.use(http.get('https://esi.evetech.net/*', () => HttpResponse.json([], { status: 200 })));
+
+    // Start generation 1 (blocks on firstAuthGate)
+    await handleWorkerMessage(
+      new MessageEvent('message', { data: { type: 'START_POLLING', isMockMode: false } }),
+      mockWorkerContext
+    );
+
+    // Stop generation 1 mid-flight and immediately start generation 2 in Mock Mode
+    await handleWorkerMessage(
+      new MessageEvent('message', { data: { type: 'STOP_POLLING' } }),
+      mockWorkerContext
+    );
+    await handleWorkerMessage(
+      new MessageEvent('message', { data: { type: 'START_POLLING', isMockMode: true } }),
+      mockWorkerContext
+    );
+    await vi.advanceTimersByTimeAsync(50);
+
+    const timeoutsAfterGen2 = mockSetTimeout.mock.calls.length;
+    expect(timeoutsAfterGen2).toBe(1);
+    mockPostMessage.mockClear();
+
+    // Release stale generation 1: must emit ZERO stale AUTH_SYNC / ESI_METRICS_UPDATE / POLL_COMPLETE and arm ZERO extra timers
+    releaseFirstAuthRead(singlePilotDict('stale-gen1-token', 'stale-gen1-ref'));
+    await vi.advanceTimersByTimeAsync(50);
+
+    const staleEmissions = mockPostMessage.mock.calls.filter(
+      ([msg]) =>
+        typeof msg === 'object' &&
+        msg !== null &&
+        'type' in msg &&
+        (msg.type === 'AUTH_SYNC' || msg.type === 'ESI_METRICS_UPDATE' || msg.type === 'POLL_COMPLETE')
+    );
+    expect(staleEmissions).toHaveLength(0);
+    expect(mockSetTimeout.mock.calls.length).toBe(timeoutsAfterGen2);
+  });
 });

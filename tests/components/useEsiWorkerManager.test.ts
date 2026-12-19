@@ -147,5 +147,43 @@ describe('useEsiWorkerManager', () => {
 
     expect(useBoundStore.getState().characters['char-deleted']).toBeUndefined();
   });
+
+  it('drops malformed worker messages failing strict Zod schema validation without mutating store state', () => {
+    let capturedHandler: ((event: MessageEvent) => void) | undefined;
+    const mockSubscribe = vi.fn((handler: (event: MessageEvent) => void) => {
+      capturedHandler = handler;
+      return vi.fn();
+    });
+    // @ts-expect-error Mocking for test
+    vi.mocked(WorkerManager.getInstance).mockReturnValue({
+      subscribe: mockSubscribe,
+      start: vi.fn(),
+      stop: vi.fn(),
+    });
+
+    renderHook(() => useEsiWorkerManager());
+
+    act(() => {
+      capturedHandler?.(
+        new MessageEvent('message', {
+          data: {
+            type: 'ESI_METRICS_UPDATE',
+            payload: { characterId: 'char-bad', skills: 'PurpleInvalidStatus' },
+          },
+        })
+      );
+      capturedHandler?.(
+        new MessageEvent('message', {
+          data: {
+            type: 'AUTH_SYNC',
+            payload: { authenticatedIds: ['char-1'], injectedField: true },
+          },
+        })
+      );
+      vi.advanceTimersByTime(100);
+    });
+
+    expect(useBoundStore.getState().characters['char-bad']).toBeUndefined();
+  });
 });
 

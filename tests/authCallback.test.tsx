@@ -11,10 +11,11 @@ import { useBoundStore } from '../src/store/useBoundStore';
 import { DEFAULT_OFFLINE_STATUS } from '../src/store/slices/types';
 
 const mockPush = vi.fn();
+const mockReplace = vi.fn();
 let mockSearchParams = new URLSearchParams();
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({ push: mockPush, replace: mockReplace }),
   useSearchParams: () => mockSearchParams
 }));
 
@@ -30,6 +31,7 @@ describe('Auth Callback', () => {
     sessionStorage.clear();
     await clearAuthDictionary();
     mockSearchParams = new URLSearchParams();
+    window.history.replaceState(null, '', '/auth/callback?code=initial&state=initial');
     process.env = { ...originalEnv };
     process.env['NEXT_PUBLIC_EVE_CLIENT_ID'] = 'test-client-id';
   });
@@ -77,8 +79,10 @@ describe('Auth Callback', () => {
     render(<CallbackPage />);
 
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith('/');
+      expect(mockReplace).toHaveBeenCalledWith('/');
     });
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('');
 
     const authDict = await getAuthDictionary();
     expect(authDict['123456789']).toEqual({
@@ -111,8 +115,10 @@ describe('Auth Callback', () => {
     );
 
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith('/');
+      expect(mockReplace).toHaveBeenCalledWith('/');
     });
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('');
 
     expect(exchangeCodeForToken).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Authentication Failed')).not.toBeInTheDocument();
@@ -120,7 +126,8 @@ describe('Auth Callback', () => {
     expect(sessionStorage.getItem('code_verifier')).toBeNull();
   });
 
-  it('surfaces ?error and error_description query params, cleans up PKCE session storage, and navigates home on Return to Terminal', async () => {
+  it('surfaces ?error and error_description query params when PKCE state matches, cleans up PKCE session storage, and navigates home on Return to Terminal', async () => {
+    mockSearchParams.set('state', 'pending-state');
     mockSearchParams.set('error', 'access_denied');
     mockSearchParams.set('error_description', 'The user denied the authorization request');
     sessionStorage.setItem('oauth_state', 'pending-state');
@@ -137,12 +144,32 @@ describe('Auth Callback', () => {
     });
 
     expect(exchangeCodeForToken).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('');
     expect(sessionStorage.getItem('oauth_state')).toBeNull();
     expect(sessionStorage.getItem('code_verifier')).toBeNull();
 
     const recoveryButton = screen.getByRole('button', { name: /Return to Terminal/i });
     fireEvent.click(recoveryButton);
-    expect(mockPush).toHaveBeenCalledWith('/');
+    expect(mockReplace).toHaveBeenCalledWith('/');
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('rejects unauthenticated or CSRF-mismatched ?error query params before rendering or logging error_description', async () => {
+    mockSearchParams.set('state', 'wrong-state');
+    mockSearchParams.set('error', 'access_denied');
+    mockSearchParams.set('error_description', 'Attacker controlled message');
+    sessionStorage.setItem('oauth_state', 'pending-state');
+    sessionStorage.setItem('code_verifier', 'pending-verifier');
+
+    render(<CallbackPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Authentication Failed')).toBeInTheDocument();
+      expect(screen.getByText('Invalid state parameter (CSRF mismatch).')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText(/Attacker controlled message/i)).not.toBeInTheDocument();
+    expect(window.location.search).toBe('');
   });
 
   it('serializes handleCallback IDB write via navigator.locks for the authenticated character', async () => {
@@ -196,12 +223,12 @@ describe('Auth Callback', () => {
 
       // Before the lock is granted, callback must NOT have written over in-flight refresh state
       expect((await getAuthDictionary())['555666777']).toBeUndefined();
-      expect(mockPush).not.toHaveBeenCalled();
+      expect(mockReplace).not.toHaveBeenCalled();
 
       releaseExistingRefreshLock();
 
       await waitFor(() => {
-        expect(mockPush).toHaveBeenCalledWith('/');
+        expect(mockReplace).toHaveBeenCalledWith('/');
       });
 
       expect(events).toEqual([

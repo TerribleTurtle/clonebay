@@ -64,7 +64,7 @@ npm run verify
 
 1. `npm run type-check` (`tsc --noEmit`)
 2. `npm run verify-mocks` (`tsx scripts/verify-mocks.ts`)
-3. `npm run lint` (`eslint`)
+3. `npm run lint` (`eslint src tests scripts`)
 4. `npm run test:core` (`vitest run`; CI runs `npm run test:coverage` to enforce threshold coverage)
 5. `npm run deps:check` (`depcruise src`)
 
@@ -74,7 +74,7 @@ npm run verify
 - PKCE only, zero secrets: EVE SSO access and refresh tokens live exclusively in client-side IndexedDB (`eve_auth_tokens`). `EVE_CLIENT_SECRET` is banned.
 - Strict TypeScript: `any` and unsafe `as` type assertions (except `as const`) are prohibited.
 - Fail loudly: Never swallow exceptions in empty `catch` blocks. Log failures with `logger.error` or re-throw so the UI displays the error state rather than silently stale data.
-- Zod as single source of truth: All ESI schemas enforce `z.object({...}).strict()`, and TypeScript types are derived via `z.infer<typeof Schema>`.
+- Zod as single source of truth: All ESI, environment, configuration, persisted storage/cache, and Web Worker message schemas enforce `z.object({...}).strict()`, and TypeScript types are derived via `z.infer<typeof Schema>`. Persisted `localStorage` envelopes, IndexedDB reads, and Worker `MessageEvent` payloads are validated at runtime.
 - Pure Zustand stores: Stores hold state only. Mixing I/O operations (IndexedDB, `localStorage`) or DOM/browser mutations (`window.location`) inside store actions is forbidden; keep side effects in repositories or services.
 - EVE NeoCom aesthetic: Sharp corners, deep blacks (`bg-zinc-950`), amber/cyan status accents, and technical typography. Generic soft Tailwind tokens are blocked by ESLint.
 

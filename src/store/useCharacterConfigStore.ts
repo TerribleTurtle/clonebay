@@ -1,23 +1,11 @@
 import { create } from 'zustand';
+import type {
+  CharacterConfig,
+  CharacterOverrides,
+  CharacterVisibility,
+} from '../schemas/storage';
 
-
-export interface CharacterVisibility {
-  trackSkills: boolean;
-  trackPi: boolean;
-  trackIndy: boolean;
-  trackMail: boolean;
-  trackWar?: boolean;
-}
-
-export interface CharacterOverrides {
-  walletYellow?: number;
-  walletRed?: number;
-}
-
-export interface CharacterConfig {
-  visibility: CharacterVisibility;
-  overrides: CharacterOverrides;
-}
+export type { CharacterConfig, CharacterOverrides, CharacterVisibility };
 
 interface CharacterConfigState {
   configs: Record<string, CharacterConfig>;

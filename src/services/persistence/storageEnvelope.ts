@@ -1,3 +1,10 @@
+import { z } from 'zod';
+import {
+  PersistedEnvelopeSchema,
+  PersistedSettingsStateSchema,
+  type PersistedEnvelope,
+  type PersistedSettingsState,
+} from '../../schemas/storage';
 import { safeLocalStorage } from '../../utils/storageAdapter';
 import { logger } from '../../utils/logger';
 
@@ -12,26 +19,69 @@ export interface PendingStoreWrite {
   isMockMode?: boolean;
 }
 
-export function isPlainObject(val: unknown): boolean {
+export function isPlainObject(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
-export function parsePersistedEnvelope(key: string, rawValue: string) {
+export function reportPersistedStoreError(
+  key: string,
+  message: string,
+  detail?: unknown
+): void {
+  if (key === LOG_STORE_KEY) {
+    console.warn(message, detail ?? '');
+  } else {
+    logger.error(message, detail);
+  }
+}
+
+export function parsePersistedEnvelope(
+  key: string,
+  rawValue: string
+): PersistedEnvelope | null {
   try {
     // eslint-disable-next-line no-restricted-syntax
-    const parsed = JSON.parse(rawValue);
-    if (isPlainObject(parsed) && isPlainObject(parsed.state)) {
-      const isMockMode = typeof parsed.isMockMode === 'boolean' ? parsed.isMockMode : undefined;
-      return {
-        state: parsed.state,
-        isMockMode,
-      };
+    const parsed: unknown = JSON.parse(rawValue);
+    const result = PersistedEnvelopeSchema.safeParse(parsed);
+    if (result.success) {
+      return result.data;
     }
-    logger.error(`Invalid persisted state payload for ${key}`);
+    reportPersistedStoreError(
+      key,
+      `Invalid persisted state payload for ${key}`,
+      result.error
+    );
   } catch (e) {
-    logger.error(`Failed to parse store ${key}`, e);
+    if (key === LOG_STORE_KEY) {
+      console.warn(`Failed to parse store ${key}`, e);
+    } else {
+      logger.error(`Failed to parse store ${key}`, e);
+    }
   }
   return null;
+}
+
+export function parsePersistedStoreState<T>(
+  key: string,
+  rawValue: string,
+  schema: z.ZodType<T>
+): { state: T; isMockMode?: boolean } | null {
+  const envelope = parsePersistedEnvelope(key, rawValue);
+  if (!envelope) {
+    return null;
+  }
+  const stateResult = schema.safeParse(envelope.state);
+  if (!stateResult.success) {
+    reportPersistedStoreError(
+      key,
+      `Invalid persisted state payload for ${key}`,
+      stateResult.error
+    );
+    return null;
+  }
+  return envelope.isMockMode !== undefined
+    ? { state: stateResult.data, isMockMode: envelope.isMockMode }
+    : { state: stateResult.data };
 }
 
 export function readPersistedMockMode(): boolean | null {
@@ -43,22 +93,20 @@ export function readPersistedMockMode(): boolean | null {
   if (!rawSettings) {
     return null;
   }
-  const envelope = parsePersistedEnvelope(SETTINGS_STORE_KEY, rawSettings);
-  if (envelope && typeof envelope.state.isMockMode === 'boolean') {
-    return envelope.state.isMockMode;
+  const parsed = parsePersistedStoreState(
+    SETTINGS_STORE_KEY,
+    rawSettings,
+    PersistedSettingsStateSchema
+  );
+  if (parsed && typeof parsed.state.isMockMode === 'boolean') {
+    return parsed.state.isMockMode;
   }
   return null;
 }
 
-export function extractSettingsThresholds(state: Record<string, unknown>) {
-  const partial: { walletYellowThreshold?: number; walletRedThreshold?: number } = {};
-  const yellow = state['walletYellowThreshold'];
-  const red = state['walletRedThreshold'];
-  if (typeof yellow === 'number') {
-    partial.walletYellowThreshold = yellow;
-  }
-  if (typeof red === 'number') {
-    partial.walletRedThreshold = red;
-  }
-  return partial;
+export function extractSettingsThresholds(state: PersistedSettingsState) {
+  return {
+    walletYellowThreshold: state.walletYellowThreshold,
+    walletRedThreshold: state.walletRedThreshold,
+  };
 }

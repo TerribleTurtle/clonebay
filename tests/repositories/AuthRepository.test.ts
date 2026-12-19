@@ -8,7 +8,7 @@ import {
   removeCharacter,
   StorageError,
 } from '../../src/auth/AuthRepository';
-import { clear, keys } from 'idb-keyval';
+import { clear, keys, set } from 'idb-keyval';
 import 'fake-indexeddb/auto';
 
 let failIdb = false;
@@ -187,5 +187,23 @@ describe('AuthRepository', () => {
     await expect(
       updateExistingCharacter('char1', (current) => current)
     ).rejects.toThrow(StorageError);
+  });
+
+  it('throws StorageError on corrupted or non-strict auth dictionary payloads in IndexedDB', async () => {
+    await set('eve_auth_tokens', {
+      char1: {
+        accessToken: 'token1',
+        refreshToken: 'refresh1',
+        characterName: 'Alice',
+        injectedField: 'evil',
+      },
+    });
+    await expect(getAuthDictionary()).rejects.toThrow(StorageError);
+    await expect(updateExistingCharacter('char1', (current) => current)).rejects.toThrow(
+      StorageError
+    );
+
+    await set('eve_auth_tokens', 'not-a-dictionary');
+    await expect(getAuthDictionary()).rejects.toThrow(StorageError);
   });
 });

@@ -2,14 +2,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { z } from 'zod';
 import { http, HttpResponse } from 'msw';
-import { fetchEsi, checkDailyDowntime, resetGlobalPauseForTests, getAdjustedNow, resetQueueForTests } from '../src/services/esi/esiClient';
+import { fetchEsi, esiAuthInterceptor, checkDailyDowntime, resetGlobalPauseForTests, getAdjustedNow, resetQueueForTests } from '../src/services/esi/esiClient';
 import { addOrUpdateCharacter, getAuthDictionary } from '../src/auth/AuthRepository';
 import { OAuthExpiredError } from '../src/errors/AuthErrors';
-import { setCachedEsiData } from '../src/services/esi/esiCache';
+import { setCachedEsiData, getCachedEsiData } from '../src/services/esi/esiCache';
+import { EveSsoJwtPayloadSchema } from '../src/schemas/auth';
+import { LiveCharacterEsiService } from '../src/services/esi/live/LiveCharacterEsiService';
+import { EsiFetcher } from '../src/services/esi/live/EsiFetcher';
 import { clear as idbClear } from 'idb-keyval';
 import { server } from './setup';
 import mockSkillQueue from './fixtures/mockSkillQueue.json';
 import mockOauth from './fixtures/mockOauth.json';
+import mockCharacterPublic from './fixtures/character_public.json';
 
 const MOCK_YEAR = 2023;
 const DOWNTIME_HOUR = 11;
@@ -26,6 +30,29 @@ function cloneSkillQueueEntry(overrides: Partial<(typeof mockSkillQueue)[number]
 
 function cloneOauthResponse(overrides: Partial<typeof mockOauth> = {}) {
   return { ...mockOauth, ...overrides };
+}
+
+function buildValidRefreshJwt(characterId: string, tag: string): string {
+  const segment = mockOauth.access_token.split('.')[1];
+  if (!segment) {
+    throw new Error('Invalid mockOauth.access_token JWT fixture');
+  }
+  const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+  const basePayload = EveSsoJwtPayloadSchema.parse(JSON.parse(atob(padded)));
+  const header = btoa(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const payload = btoa(
+    JSON.stringify({
+      ...basePayload,
+      iss: 'login.eveonline.com',
+      sub: `CHARACTER:EVE:${characterId}`,
+      azp: 'test-client-id',
+      aud: ['test-client-id', 'EVE Online'],
+      exp: Math.floor(Date.now() / 1000) + 1200,
+      jti: tag,
+    })
+  );
+  return `${header}.${payload}.${btoa('signature')}`;
 }
 
 describe('ESI Client', () => {
@@ -117,7 +144,7 @@ describe('ESI Client', () => {
         });
       }),
       http.post('https://login.eveonline.com/v2/oauth/token', () => {
-        return HttpResponse.json(cloneOauthResponse({ access_token: 'new-token', refresh_token: 'new-refresh-token' }));
+        return HttpResponse.json(cloneOauthResponse({ access_token: buildValidRefreshJwt('2112345678', 'new-token'), refresh_token: 'new-refresh-token' }));
       })
     );
 
@@ -311,7 +338,7 @@ describe('ESI Client', () => {
       }),
       http.post('https://login.eveonline.com/v2/oauth/token', () => {
         oauthCalls++;
-        return HttpResponse.json(cloneOauthResponse({ access_token: 'unexpected-refresh' }));
+        return HttpResponse.json(cloneOauthResponse({ access_token: buildValidRefreshJwt('2112345678', 'unexpected-refresh') }));
       })
     );
 
@@ -339,6 +366,7 @@ describe('ESI Client', () => {
     });
 
     const expectedQueue = [cloneSkillQueueEntry({ skill_id: 7777 })];
+    const forcedFreshV3 = buildValidRefreshJwt('2112345678', 'forced-fresh-v3');
     let esiAttempts = 0;
     let oauthCalls = 0;
     server.use(
@@ -357,7 +385,7 @@ describe('ESI Client', () => {
         if (esiAttempts === 2 && authHeader === 'Bearer fastpath-token-v2') {
           return new HttpResponse(null, { status: 401 });
         }
-        if (esiAttempts === 3 && authHeader === 'Bearer forced-fresh-v3') {
+        if (esiAttempts === 3 && authHeader === `Bearer ${forcedFreshV3}`) {
           return HttpResponse.json(expectedQueue);
         }
         return new HttpResponse(null, { status: 401 });
@@ -366,7 +394,7 @@ describe('ESI Client', () => {
         oauthCalls++;
         return HttpResponse.json(
           cloneOauthResponse({
-            access_token: 'forced-fresh-v3',
+            access_token: forcedFreshV3,
             refresh_token: 'refresh-v3',
           })
         );
@@ -384,7 +412,7 @@ describe('ESI Client', () => {
     expect(result.data).toEqual(expectedQueue);
     expect(esiAttempts).toBe(3);
     expect(oauthCalls).toBe(1);
-    expect((await getAuthDictionary())['2112345678']?.accessToken).toBe('forced-fresh-v3');
+    expect((await getAuthDictionary())['2112345678']?.accessToken).toBe(forcedFreshV3);
   });
 
   it('surfaces OAuthExpiredError when forced refresh after fast-path 401 fails with invalid_grant', async () => {
@@ -446,7 +474,7 @@ describe('ESI Client', () => {
         oauthCalls++;
         return HttpResponse.json(
           cloneOauthResponse({
-            access_token: 'still-rejected-token',
+            access_token: buildValidRefreshJwt('2112345678', 'still-rejected-token'),
             refresh_token: 'new-refresh',
           })
         );
@@ -511,13 +539,14 @@ describe('ESI Client', () => {
       },
     });
 
+    const freshNetworkV3 = buildValidRefreshJwt('2112345678', 'fresh-network-v3');
     let esiAttempts = 0;
     let oauthCalls = 0;
     server.use(
       http.get('https://esi.evetech.net/latest/characters/2112345678/skillqueue/', ({ request }) => {
         esiAttempts++;
         const auth = request.headers.get('Authorization');
-        if (auth === 'Bearer fresh-network-v3') {
+        if (auth === `Bearer ${freshNetworkV3}`) {
           return HttpResponse.json(expectedQueue);
         }
         return new HttpResponse(null, { status: 401 });
@@ -526,7 +555,7 @@ describe('ESI Client', () => {
         oauthCalls++;
         return HttpResponse.json({
           ...mockOauth,
-          access_token: 'fresh-network-v3',
+          access_token: freshNetworkV3,
           refresh_token: 'refresh-v3',
         });
       })
@@ -573,6 +602,7 @@ describe('ESI Client', () => {
       releaseSecondFastPath401 = resolve;
     });
 
+    const freshV3 = buildValidRefreshJwt('2112345678', 'fresh-v3');
     let fastPathCalls = 0;
     let oauthCalls = 0;
     server.use(
@@ -589,7 +619,7 @@ describe('ESI Client', () => {
         if (auth === 'Bearer fastpath-v2') {
           return new HttpResponse(null, { status: 401 });
         }
-        if (auth === 'Bearer fresh-v3') {
+        if (auth === `Bearer ${freshV3}`) {
           return HttpResponse.json(expectedQueue);
         }
         return new HttpResponse(null, { status: 401 });
@@ -604,7 +634,7 @@ describe('ESI Client', () => {
           await secondFastPathGate;
           return new HttpResponse(null, { status: 401 });
         }
-        if (auth === 'Bearer fresh-v3') {
+        if (auth === `Bearer ${freshV3}`) {
           return HttpResponse.json([]);
         }
         return new HttpResponse(null, { status: 401 });
@@ -613,7 +643,7 @@ describe('ESI Client', () => {
         oauthCalls++;
         return HttpResponse.json({
           ...mockOauth,
-          access_token: `fresh-v${oauthCalls + 2}`,
+          access_token: buildValidRefreshJwt('2112345678', `fresh-v${oauthCalls + 2}`),
           refresh_token: `refresh-v${oauthCalls + 2}`,
         });
       })
@@ -661,6 +691,7 @@ describe('ESI Client', () => {
       characterName: 'Test Char',
     });
 
+    const refreshedToken = buildValidRefreshJwt('2112345678', 'refreshed-token');
     let esiAttempts = 0;
     server.use(
       http.get('https://esi.evetech.net/latest/characters/2112345678/skillqueue/', ({ request }) => {
@@ -669,10 +700,10 @@ describe('ESI Client', () => {
         if (esiAttempts === 1 && auth === 'Bearer expired-token') {
           return new HttpResponse(null, { status: 401 });
         }
-        if (esiAttempts === 2 && auth === 'Bearer refreshed-token') {
+        if (esiAttempts === 2 && auth === `Bearer ${refreshedToken}`) {
           return new HttpResponse(null, { status: 503 });
         }
-        if (esiAttempts === 3 && auth === 'Bearer refreshed-token') {
+        if (esiAttempts === 3 && auth === `Bearer ${refreshedToken}`) {
           return HttpResponse.json(expectedQueue);
         }
         return new HttpResponse(null, { status: 500 });
@@ -680,7 +711,7 @@ describe('ESI Client', () => {
       http.post('https://login.eveonline.com/v2/oauth/token', () => {
         return HttpResponse.json({
           ...mockOauth,
-          access_token: 'refreshed-token',
+          access_token: refreshedToken,
           refresh_token: 'rotated-refresh',
         });
       })
@@ -737,5 +768,135 @@ describe('ESI Client', () => {
     });
     expect(pausedFollowUp.status).toBe('Offline');
     expect(pausedFollowUp.data).toBeNull();
+  });
+
+  it('bypasses esiCacheInterceptor for POST /latest/universe/names/ requests with distinct bodies', async () => {
+    const date = new Date(Date.UTC(MOCK_YEAR, 1, 1, NON_DOWNTIME_HOUR, 0, 0));
+    vi.setSystemTime(date);
+
+    const namesUrl = 'https://esi.evetech.net/latest/universe/names/';
+    let postCount = 0;
+    server.use(
+      http.post(namesUrl, async ({ request }) => {
+        postCount++;
+        const ids = await z.array(z.number()).parseAsync(await request.json());
+        return HttpResponse.json(
+          ids.map((id) => ({ id, name: `Resolved-${id}`, category: 'character' })),
+          {
+            headers: {
+              ETag: `"etag-${postCount}"`,
+              Expires: new Date(date.getTime() + 5 * 60 * 1000).toUTCString(),
+            },
+          }
+        );
+      })
+    );
+
+    const batchOne = await fetchEsi({
+      url: namesUrl,
+      method: 'POST',
+      body: [90000001],
+      accessToken: '',
+      characterId: '',
+      schema: z.array(z.object({ id: z.number(), name: z.string(), category: z.string() })),
+    });
+    const batchTwo = await fetchEsi({
+      url: namesUrl,
+      method: 'POST',
+      body: [90000002],
+      accessToken: '',
+      characterId: '',
+      schema: z.array(z.object({ id: z.number(), name: z.string(), category: z.string() })),
+    });
+
+    expect(postCount).toBe(2);
+    expect(batchOne.cached).toBe(false);
+    expect(batchTwo.cached).toBe(false);
+    expect(batchOne.data).toEqual([{ id: 90000001, name: 'Resolved-90000001', category: 'character' }]);
+    expect(batchTwo.data).toEqual([{ id: 90000002, name: 'Resolved-90000002', category: 'character' }]);
+    expect(await getCachedEsiData(namesUrl, date.getTime())).toBeNull();
+  });
+
+  it('rejects untrusted non-esi.evetech.net URLs before sending credentials', async () => {
+    const date = new Date(Date.UTC(MOCK_YEAR, 1, 1, NON_DOWNTIME_HOUR, 0, 0));
+    vi.setSystemTime(date);
+
+    for (const badUrl of [
+      'http://esi.evetech.net/latest/status/',
+      'https://esi.evetech.net.attacker.example/latest/status/',
+      'https://esi.evetech.net@attacker.example/latest/status/',
+    ]) {
+      await expect(
+        fetchEsi({
+          url: badUrl,
+          accessToken: 'secret-bearer-token',
+          characterId: '2112345678',
+          schema: z.unknown(),
+        })
+      ).rejects.toThrow(/origin|URL/i);
+    }
+  });
+
+  it('strips pre-existing Authorization header when accessToken is empty and skips 401 token refresh on public endpoints', async () => {
+    const date = new Date(Date.UTC(MOCK_YEAR, 1, 1, NON_DOWNTIME_HOUR, 0, 0));
+    vi.setSystemTime(date);
+
+    await addOrUpdateCharacter('2112345678', {
+      accessToken: 'stored-secret-token',
+      refreshToken: 'stored-refresh-token',
+      characterName: 'Test Char',
+    });
+
+    let forwardedHeaders: Record<string, string> | undefined;
+    await esiAuthInterceptor(
+      {
+        url: 'https://esi.evetech.net/latest/characters/2112345678/',
+        headers: { Authorization: 'Bearer leaked-header', authorization: 'Bearer leaked-lower' },
+        context: { accessToken: '', characterId: '' },
+      },
+      async (forwardedReq) => {
+        forwardedHeaders = forwardedReq.headers;
+        return {
+          status: 200,
+          headers: new Headers(),
+          data: {},
+          cached: false,
+          esiStatus: 'Green',
+        };
+      }
+    );
+
+    expect(forwardedHeaders?.['Authorization']).toBeUndefined();
+    expect(forwardedHeaders?.['authorization']).toBeUndefined();
+
+    let oauthCalls = 0;
+    let publicCalls = 0;
+    server.use(
+      http.get('https://esi.evetech.net/latest/characters/2112345678/', ({ request }) => {
+        publicCalls++;
+        expect(request.headers.get('Authorization')).toBeNull();
+        return new HttpResponse(null, { status: 401 });
+      }),
+      http.post('https://login.eveonline.com/v2/oauth/token', () => {
+        oauthCalls++;
+        return HttpResponse.json(cloneOauthResponse());
+      })
+    );
+
+    const liveCharService = new LiveCharacterEsiService(new EsiFetcher());
+    await expect(liveCharService.getPublicCharacterInfo('2112345678')).rejects.toThrow(
+      'ESI request failed with status 401'
+    );
+    expect(publicCalls).toBe(1);
+    expect(oauthCalls).toBe(0);
+
+    server.use(
+      http.get('https://esi.evetech.net/latest/characters/2112345678/', ({ request }) => {
+        expect(request.headers.get('Authorization')).toBeNull();
+        return HttpResponse.json({ ...mockCharacterPublic });
+      })
+    );
+    const okPublic = await liveCharService.getPublicCharacterInfo('2112345678');
+    expect(okPublic?.status).toBe('Green');
   });
 });

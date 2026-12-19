@@ -18,7 +18,7 @@ Clone Bay shows a read-only overview of all your characters on one page: skill q
 
 ### Core Features
 
-- Multi-character EVE SSO using OAuth 2.0 PKCE (verified JWT `iss`, `aud`/`azp`, and `exp` claims; no client secret stored or needed). Coordinates cross-tab rotating refresh tokens via Web Locks and surfaces per-character `OAuth Session Expired` re-authentication banners while keeping last-known cached telemetry visible.
+- Multi-character EVE SSO using OAuth 2.0 PKCE (state-first callback verification with immediate URL query scrubbing, plus shared JWT `iss`, `aud`/`azp`, `exp`, and `sub` claim validation across login and token refresh; no client secret stored or needed). Coordinates cross-tab rotating refresh tokens via Web Locks and surfaces per-character `OAuth Session Expired` re-authentication banners while keeping last-known cached telemetry visible.
 - Traffic light dashboard with Green, Yellow, and Red status per character across queues, jobs, and alerts.
 - Timers and character telemetry:
   - Skill queues: training progress, completion times, and empty queue warnings.
@@ -39,12 +39,12 @@ Clone Bay has no central servers, no user accounts, and no database:
   - `https://images.evetech.net`: Character portraits and ship rendering.
 - Client-side storage stays inside your browser:
   - `eve_auth_tokens` (IndexedDB): Access and refresh tokens stored locally as plain JSON and isolated by the browser's Same-Origin Policy (no application-level encryption).
-  - ESI response cache (IndexedDB): Cached API responses keyed by the full request URL (`https://esi.evetech.net/...`) to respect CCP cache headers.
+  - ESI response cache (IndexedDB): Cached `GET` API responses keyed by the full request URL (`https://esi.evetech.net/...`) to respect CCP cache headers; non-`GET` requests such as `POST /latest/universe/names/` bypass URL caching and merge resolved names atomically into `eve_name_cache`.
   - Name, SDE, and character caches (IndexedDB): Entity names (`eve_name_cache`), Static Data Export definitions (`sde_type_*`, `sde_system_*`), notifications (`eve_notifications_<characterId>`), and wallet journal entries (`eve_wallet_journal_<characterId>`).
-  - Local UI preferences (`localStorage`): User settings (`clonebay-settings`, `eve_mock_mode`), dashboard state (`clonebay-storage`), character config (`eve-character-config-storage`), and diagnostics (`eve-log-store`).
-  - Ephemeral PKCE parameters (`sessionStorage`): `oauth_state` and `code_verifier`, purged as soon as login completes or fails.
-- Content Security Policy: Because tokens are readable by any script running on the page, the CSP is the main defense against injected scripts. It is sent as an HTTP header (no `'unsafe-eval'`, no `'unsafe-inline'` for scripts). `npm run build` runs `scripts/csp-hashes.mjs`, which hashes each inline Next.js bootstrap script and writes per-route CSP rules into `out/_headers`.
-- Wipe button: A wipe control in the UI (`/trust`, `/settings`, and the legacy domain notice) cancels pending debounced persistence writes, resets all in-memory Zustand stores, and clears stored IndexedDB tokens/caches, `localStorage`, and `sessionStorage`.
+  - Local UI preferences (`localStorage`): User settings (`clonebay-settings`, `eve_mock_mode`), dashboard state (`clonebay-storage`), character config (`eve-character-config-storage`), and diagnostics (`eve-log-store`, with automatic redaction of Bearer tokens, JWTs, and OAuth parameters). Persisted `localStorage` envelopes, IndexedDB records, and Web Worker `MessageEvent` payloads are validated against strict Zod schemas at runtime. Mock Mode runs isolated from live IndexedDB caches and live SDE lookups.
+  - Ephemeral PKCE parameters (`sessionStorage`): `oauth_state` and `code_verifier`, verified before evaluating OAuth callback errors and purged along with callback URL query parameters as soon as login completes or fails.
+- Static Security Headers & Content Security Policy: `public/_headers` ships `Cross-Origin-Opener-Policy: same-origin`, `Strict-Transport-Security`, and a fail-closed `default-src 'none'` CSP sentinel. During `npm run build`, `scripts/csp-hashes.mjs` replaces the sentinel with SHA-256 hashes for each inline Next.js bootstrap script per route (no `'unsafe-eval'`, no `'unsafe-inline'` for scripts, and `form-action 'none'`), and `npm run deploy:prod` asserts the generated CSP rules and recursively flattens Windows `__next.*` static-export paths before deployment.
+- Per-pilot removal & terminal wipe: Removing an individual character stops polling, deletes that character's IndexedDB credentials, notifications, wallet journal, character ESI caches, orphaned corporation structure caches, character config, and diagnostic log entries across open tabs. A full wipe control (`/trust`, `/settings`, and the legacy domain notice) stops background polling, cancels pending debounced persistence writes, resets all in-memory Zustand stores and serialization caches, clears `localStorage` and `sessionStorage` in isolated steps (broadcasting a cross-tab clear event so sibling tabs also stop polling and re-clear IndexedDB), and clears stored IndexedDB tokens and caches.
 - Zero telemetry: No Google Analytics, Sentry, tracking scripts, or tracking cookies are included.
 
 For full details, see the [Privacy Policy](PRIVACY.md) and [Security Policy](SECURITY.md).
@@ -128,7 +128,7 @@ Clone Bay enforces strict architectural standards, TypeScript type-checking, and
 | --- | --- |
 | `npm run verify` | Runs the full preflight suite (type-check, verify-mocks, lint, test:core, deps:check) |
 | `npm run type-check` | TypeScript compiler check without emitting output (`tsc --noEmit`) |
-| `npm run lint` | ESLint verification with strict architectural boundary rules |
+| `npm run lint` | ESLint verification across `src`, `tests`, and `scripts` with strict architectural boundary rules |
 | `npm run test:core` | Runs unit and core logic test suite via Vitest (`vitest run`) |
 | `npm run test:coverage` | Runs unit and core tests with V8 coverage thresholds (`vitest run --coverage`, enforced in CI) |
 | `npm run verify-mocks` | Validates all mock test fixtures against strict Zod schemas |

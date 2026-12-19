@@ -74,5 +74,56 @@ describe('logger', () => {
     // Restore document
     (global as Record<string, unknown>)['document'] = originalDocument;
   });
+
+  it('redacts Bearer headers, JWTs, OAuth query params, and sensitive token keys without mutating caller objects', () => {
+    const fakeJwt = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJDSEFSQUNURVI6RVZFOjEyMyJ9.signature_bytes';
+    const callerPayload = {
+      accessToken: 'raw-access-secret-123',
+      refresh_token: 'raw-refresh-secret-456',
+      nested: {
+        Authorization: 'Bearer top-secret-bearer-token',
+        safeField: 'keep-me',
+      },
+    };
+
+    logger.error(
+      `Auth failed for Bearer inline-bearer-999 with token ${fakeJwt} at /auth/callback?code=oauth_code_abc&refresh_token=query_ref_xyz`,
+      callerPayload
+    );
+
+    // Caller object must never be mutated
+    expect(callerPayload.accessToken).toBe('raw-access-secret-123');
+    expect(callerPayload.nested.Authorization).toBe('Bearer top-secret-bearer-token');
+
+    const entry = useLogStore.getState().logs[0]!;
+    expect(entry.message).not.toContain('inline-bearer-999');
+    expect(entry.message).not.toContain(fakeJwt);
+    expect(entry.message).not.toContain('oauth_code_abc');
+    expect(entry.message).not.toContain('query_ref_xyz');
+    expect(entry.message).toContain('Bearer [REDACTED]');
+
+    const serializedData = JSON.stringify(entry.data);
+    expect(serializedData).not.toContain('raw-access-secret-123');
+    expect(serializedData).not.toContain('raw-refresh-secret-456');
+    expect(serializedData).not.toContain('top-secret-bearer-token');
+    expect(serializedData).toContain('keep-me');
+  });
+
+  it('suppresses native console.* output in production while keeping redacted store logs', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      logger.info('Prod info Bearer secret_prod_tok');
+      logger.warn('Prod warn');
+      logger.error('Prod error');
+
+      expect(console.info).not.toHaveBeenCalled();
+      expect(console.warn).not.toHaveBeenCalled();
+      expect(console.error).not.toHaveBeenCalled();
+      expect(useLogStore.getState().logs).toHaveLength(3);
+      expect(useLogStore.getState().logs[2]?.message).not.toContain('secret_prod_tok');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 

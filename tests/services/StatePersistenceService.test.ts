@@ -1,9 +1,11 @@
 /* eslint-disable max-lines */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mockFleet } from '../../src/utils/mockFleet';
+import * as AuthRepository from '../../src/auth/AuthRepository';
 import { StatePersistenceService } from '../../src/services/StatePersistenceService';
 import { WorkerService } from '../../src/services/WorkerService';
 import { WorkerManager } from '../../src/workers/WorkerManager';
+import * as BoundStoreModule from '../../src/store/useBoundStore';
 import { useBoundStore } from '../../src/store/useBoundStore';
 import { useCharacterConfigStore } from '../../src/store/useCharacterConfigStore';
 import { useLogStore } from '../../src/store/useLogStore';
@@ -339,5 +341,205 @@ describe('StatePersistenceService', () => {
     expect(useSettingsStore.getState().isMockMode).toBe(true);
     expect(useBoundStore.getState().characters).toEqual({});
     expect(window.location.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-clears IndexedDB after stopping worker on cross-tab wipe without mutating useLogStore on IDB error', async () => {
+    StatePersistenceService.subscribe();
+    const order: string[] = [];
+    const stopSpy = vi.spyOn(WorkerService.getManager(), 'stop').mockImplementation(() => {
+      order.push('worker.stop');
+    });
+    const clearIdbSpy = vi
+      .spyOn(AuthRepository, 'clearAuthDictionary')
+      .mockImplementationOnce(async () => {
+        order.push('clearAuthDictionary');
+        throw new AuthRepository.StorageError('Cross-tab IDB race');
+      });
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    seedPilot('char-1', 'Sibling Tab Pilot');
+    seedLog('log-1', 'Pre-wipe sibling log');
+
+    dispatchStorage(null);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(order).toEqual(['worker.stop', 'clearAuthDictionary']);
+    expect(useLogStore.getState().logs).toEqual([]);
+    vi.advanceTimersByTime(5000);
+    expect(localStorage.getItem('eve-log-store')).toBeNull();
+
+    warnSpy.mockRestore();
+    clearIdbSpy.mockRestore();
+    stopSpy.mockRestore();
+  });
+
+  it('resets useBoundStore serialization cache on resetAllStores, cross-tab reconciliation, and mode switch', () => {
+    StatePersistenceService.subscribe();
+    seedPilot('char-1', 'Cached PII Pilot');
+    const preWipeSnapshot = useBoundStore.getState();
+    const preWipeSerialized = BoundStoreModule.serializeCharacterState(preWipeSnapshot);
+    expect(BoundStoreModule.serializeCharacterState(preWipeSnapshot)).toBe(preWipeSerialized);
+
+    StatePersistenceService.resetAllStores();
+    const afterReset = BoundStoreModule.serializeCharacterState(preWipeSnapshot);
+    expect(afterReset).not.toBe(preWipeSerialized);
+
+    // Cross-tab character reconciliation must also invalidate memoized serialized characters
+    dispatchStorage(
+      'clonebay-storage',
+      toStoredJson({
+        characters: { 'char-2': { ...DEFAULT_OFFLINE_STATUS, name: 'Tab B Pilot' } },
+        lastPolled: 1700000099000,
+      })
+    );
+    const afterReconcile = BoundStoreModule.serializeCharacterState(preWipeSnapshot);
+    expect(afterReconcile).not.toBe(afterReset);
+
+    // Cross-tab mode switch must also invalidate memoized serialized characters
+    dispatchStorage('eve_mock_mode', 'true');
+    const afterModeSwitch = BoundStoreModule.serializeCharacterState(preWipeSnapshot);
+    expect(afterModeSwitch).not.toBe(afterReconcile);
+  });
+
+  it('rejects corrupted localStorage payloads during hydrate() and cross-tab events while avoiding eve-log-store logger recursion', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    // 1. Corrupted eve-log-store (non-array logs) must warn via console.warn and NOT pollute useLogStore
+    localStorage.setItem('eve-log-store', JSON.stringify({ state: { logs: 'corrupted' }, version: 0 }));
+    // 2. Corrupted clonebay-settings (yellow <= red) must preserve safe 500m / 100m defaults
+    localStorage.setItem(
+      'clonebay-settings',
+      JSON.stringify({
+        state: { walletYellowThreshold: 50, walletRedThreshold: 100, isMockMode: false },
+        version: 0,
+      })
+    );
+    // 3. Corrupted eve-character-config-storage (unknown key) must preserve empty configs
+    localStorage.setItem(
+      'eve-character-config-storage',
+      JSON.stringify({
+        state: {
+          configs: {
+            'char-1': {
+              visibility: { trackSkills: true, trackPi: true, trackIndy: true, trackMail: true },
+              overrides: {},
+              injected: true,
+            },
+          },
+        },
+        version: 0,
+      })
+    );
+    // 4. Corrupted clonebay-storage (invalid status value) must preserve empty characters
+    localStorage.setItem(
+      'clonebay-storage',
+      JSON.stringify({
+        state: {
+          characters: { 'char-1': { ...DEFAULT_OFFLINE_STATUS, skills: 'Purple' } },
+          lastPolled: null,
+        },
+        version: 0,
+      })
+    );
+
+    useLogStore.setState({ logs: [] });
+    // Hydrate eve-log-store alone first to prove zero logger.error recursion into useLogStore
+    localStorage.removeItem('clonebay-settings');
+    localStorage.removeItem('eve-character-config-storage');
+    localStorage.removeItem('clonebay-storage');
+    StatePersistenceService.hydrate();
+    expect(warnSpy).toHaveBeenCalled();
+    expect(useLogStore.getState().logs).toEqual([]);
+
+    // Now hydrate with corrupted settings, config, and bound store payloads
+    localStorage.removeItem('eve-log-store');
+    localStorage.setItem(
+      'clonebay-settings',
+      JSON.stringify({
+        state: { walletYellowThreshold: 50, walletRedThreshold: 100, isMockMode: false },
+        version: 0,
+      })
+    );
+    localStorage.setItem(
+      'eve-character-config-storage',
+      JSON.stringify({
+        state: { configs: { 'char-1': { visibility: {}, overrides: {} } } },
+        version: 0,
+      })
+    );
+    localStorage.setItem(
+      'clonebay-storage',
+      JSON.stringify({
+        state: {
+          characters: { 'char-1': { ...DEFAULT_OFFLINE_STATUS, unknownKey: 123 } },
+          lastPolled: null,
+        },
+        version: 0,
+      })
+    );
+    StatePersistenceService.hydrate();
+
+    expect(useSettingsStore.getState().walletYellowThreshold).toBe(500_000_000);
+    expect(useSettingsStore.getState().walletRedThreshold).toBe(100_000_000);
+    expect(useCharacterConfigStore.getState().configs).toEqual({});
+    expect(useBoundStore.getState().characters).toEqual({});
+
+    // Cross-tab StorageEvent corruption checks (unknown envelope key, invalid thresholds, invalid character)
+    StatePersistenceService.subscribe();
+    seedPilot('char-valid', 'Keep Valid');
+    dispatchStorage(
+      'clonebay-settings',
+      JSON.stringify({
+        state: { walletYellowThreshold: 10, walletRedThreshold: 500, isMockMode: false },
+        version: 0,
+      })
+    );
+    dispatchStorage(
+      'clonebay-storage',
+      JSON.stringify({
+        state: { characters: {}, lastPolled: null },
+        version: 0,
+        unexpectedEnvelopeKey: 'evil',
+      })
+    );
+    dispatchStorage(
+      'eve-character-config-storage',
+      JSON.stringify({
+        state: { configs: { 'char-1': { visibility: { trackSkills: 'yes' }, overrides: {} } } },
+        version: 0,
+      })
+    );
+
+    expect(useSettingsStore.getState().walletYellowThreshold).toBe(500_000_000);
+    expect(useBoundStore.getState().characters['char-valid']?.name).toBe('Keep Valid');
+    expect(useCharacterConfigStore.getState().configs).toEqual({});
+
+    // Legacy downtime null optional fields normalize cleanly to undefined on hydrate without dropping pilot
+    localStorage.setItem(
+      'clonebay-storage',
+      JSON.stringify({
+        state: {
+          characters: {
+            'char-downtime': {
+              ...DEFAULT_OFFLINE_STATUS,
+              name: 'Downtime Survivor',
+              isk: null,
+              location: null,
+              ship: null,
+              clones: null,
+              fatigue: null,
+            },
+          },
+          lastPolled: 1700000000000,
+        },
+        version: 0,
+      })
+    );
+    StatePersistenceService.hydrate();
+    expect(useBoundStore.getState().characters['char-downtime']?.name).toBe('Downtime Survivor');
+    expect(useBoundStore.getState().characters['char-downtime']?.isk).toBeUndefined();
+
+    warnSpy.mockRestore();
   });
 });

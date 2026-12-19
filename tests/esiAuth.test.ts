@@ -5,6 +5,7 @@ import { refreshAccessToken } from '../src/auth/AuthService';
 import { addOrUpdateCharacter, clearAuthDictionary, getAuthDictionary, removeCharacter } from '../src/auth/AuthRepository';
 import { OAuthExpiredError } from '../src/errors/AuthErrors';
 import { logger } from '../src/utils/logger';
+import { EveSsoJwtPayloadSchema } from '../src/schemas/auth';
 import mockOauth from './fixtures/mockOauth.json';
 
 describe('esiAuth', () => {
@@ -59,6 +60,41 @@ describe('esiAuth', () => {
       if (!(value instanceof Error)) {
         throw new Error('Expected Error instance');
       }
+    }
+
+    function createMockJwt(payload: Record<string, unknown>): string {
+      const header = btoa(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+      const body = btoa(JSON.stringify(payload));
+      const sig = btoa('signature');
+      return `${header}.${body}.${sig}`;
+    }
+
+    function decodeFixtureJwtPayload(): Record<string, unknown> {
+      const segment = mockOauth.access_token.split('.')[1];
+      if (!segment) {
+        throw new Error('Invalid mockOauth.access_token JWT fixture');
+      }
+      const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+      const parsed = EveSsoJwtPayloadSchema.parse(JSON.parse(atob(padded)));
+      return { ...parsed };
+    }
+
+    function buildValidRefreshJwt(
+      characterId: string,
+      tag: string,
+      overrides: Record<string, unknown> = {}
+    ): string {
+      return createMockJwt({
+        ...decodeFixtureJwtPayload(),
+        iss: 'login.eveonline.com',
+        sub: `CHARACTER:EVE:${characterId}`,
+        azp: 'test-client-id',
+        aud: ['test-client-id', 'EVE Online'],
+        exp: Math.floor(Date.now() / 1000) + 1200,
+        jti: tag,
+        ...overrides,
+      });
     }
 
     it('throws error when no auth data is found for character', async () => {
@@ -128,12 +164,13 @@ describe('esiAuth', () => {
     });
 
     it('deduplicates concurrent refresh calls into a single token endpoint request', async () => {
+      const newAccessJwt = buildValidRefreshJwt('char-1', 'new-access-token');
       await addOrUpdateCharacter('char-1', { accessToken: 'old-access', refreshToken: 'old-refresh', characterName: 'Char 1' });
       vi.mocked(global.fetch).mockResolvedValueOnce(
         new Response(
           JSON.stringify({
             ...mockOauth,
-            access_token: 'new-access-token',
+            access_token: newAccessJwt,
             refresh_token: 'new-refresh-token',
           }),
           { status: 200 }
@@ -145,18 +182,19 @@ describe('esiAuth', () => {
         refreshAccessToken('char-1', 'old-access'),
       ]);
 
-      expect(tokenA).toBe('new-access-token');
-      expect(tokenB).toBe('new-access-token');
+      expect(tokenA).toBe(newAccessJwt);
+      expect(tokenB).toBe(newAccessJwt);
       expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
     it('returns new access token and updates auth on success', async () => {
+      const newAccessJwt = buildValidRefreshJwt('char-1', 'new-access-token');
       await addOrUpdateCharacter('char-1', { accessToken: 'old-access', refreshToken: 'old-refresh', characterName: 'Char 1' });
       vi.mocked(global.fetch).mockResolvedValueOnce(
         new Response(
           JSON.stringify({
             ...mockOauth,
-            access_token: 'new-access-token',
+            access_token: newAccessJwt,
             refresh_token: 'new-refresh-token',
           }),
           { status: 200 }
@@ -165,11 +203,11 @@ describe('esiAuth', () => {
 
       const token = await refreshAccessToken('char-1');
       
-      expect(token).toBe('new-access-token');
+      expect(token).toBe(newAccessJwt);
       
       const dict = await getAuthDictionary();
       expect(dict['char-1']).toEqual({
-        accessToken: 'new-access-token',
+        accessToken: newAccessJwt,
         refreshToken: 'new-refresh-token',
         characterName: 'Char 1'
       });
@@ -260,6 +298,7 @@ describe('esiAuth', () => {
         characterName: 'Char 1',
       });
 
+      const retriedFreshJwt = buildValidRefreshJwt('char-1', 'retried-fresh-access');
       vi.mocked(global.fetch)
         .mockImplementationOnce(async () => {
           await addOrUpdateCharacter('char-1', {
@@ -273,7 +312,7 @@ describe('esiAuth', () => {
           new Response(
             JSON.stringify({
               ...mockOauth,
-              access_token: 'retried-fresh-access',
+              access_token: retriedFreshJwt,
               refresh_token: 'retried-fresh-refresh',
             }),
             { status: 200 }
@@ -281,7 +320,7 @@ describe('esiAuth', () => {
         );
 
       const retried = await refreshAccessToken('char-1', 'stale-access');
-      expect(retried).toBe('retried-fresh-access');
+      expect(retried).toBe(retriedFreshJwt);
       expect((await getAuthDictionary())['char-1']?.refreshToken).toBe('retried-fresh-refresh');
     });
 
@@ -309,7 +348,7 @@ describe('esiAuth', () => {
         new Response(
           JSON.stringify({
             ...mockOauth,
-            access_token: 'zombie-access',
+            access_token: buildValidRefreshJwt('char-1', 'zombie-access'),
             refresh_token: 'zombie-refresh',
           }),
           { status: 200 }
@@ -411,7 +450,7 @@ describe('esiAuth', () => {
           new Response(
             JSON.stringify({
               ...mockOauth,
-              access_token: 'late-aborted-access',
+              access_token: buildValidRefreshJwt('char-1', 'late-aborted-access'),
               refresh_token: 'late-aborted-refresh',
             }),
             { status: 200 }
@@ -503,7 +542,7 @@ describe('esiAuth', () => {
         return new Response(
           JSON.stringify({
             ...mockOauth,
-            access_token: 'stale-flight-access',
+            access_token: buildValidRefreshJwt('char-1', 'stale-flight-access'),
             refresh_token: 'stale-flight-refresh',
           }),
           { status: 200 }
@@ -549,6 +588,7 @@ describe('esiAuth', () => {
         characterName: 'Char 1',
       });
 
+      const retried401Jwt = buildValidRefreshJwt('char-1', 'retried-401-access');
       vi.mocked(global.fetch)
         .mockImplementationOnce(async () => {
           await addOrUpdateCharacter('char-1', {
@@ -562,7 +602,7 @@ describe('esiAuth', () => {
           new Response(
             JSON.stringify({
               ...mockOauth,
-              access_token: 'retried-401-access',
+              access_token: retried401Jwt,
               refresh_token: 'retried-401-refresh',
             }),
             { status: 200 }
@@ -570,7 +610,7 @@ describe('esiAuth', () => {
         );
 
       const retried = await refreshAccessToken('char-1', 'stale-401-access');
-      expect(retried).toBe('retried-401-access');
+      expect(retried).toBe(retried401Jwt);
 
       // Part 3: Unmodeled key in OAuth JSON error body logs loud logger.warn
       const warnSpy = vi.spyOn(logger, 'warn');
@@ -594,6 +634,64 @@ describe('esiAuth', () => {
         );
       } finally {
         warnSpy.mockRestore();
+      }
+    });
+
+    it('enforces JWT iss, aud/azp, exp Exact Zero Boundary, and sub === CHARACTER:EVE:<characterId> on token refresh', async () => {
+      const fixedNowSec = 1800000000;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(fixedNowSec * 1000));
+
+      try {
+        await addOrUpdateCharacter('char-1', {
+          accessToken: 'old-access',
+          refreshToken: 'old-refresh',
+          characterName: 'Char 1',
+        });
+
+        const respondWithJwt = (token: string) => {
+          vi.mocked(global.fetch).mockResolvedValueOnce(
+            new Response(
+              JSON.stringify({ ...mockOauth, access_token: token, refresh_token: 'next-refresh' }),
+              { status: 200 }
+            )
+          );
+        };
+
+        // 1. Untrusted iss
+        respondWithJwt(buildValidRefreshJwt('char-1', 'bad-iss', { iss: 'https://evil.example.com' }));
+        await expect(refreshAccessToken('char-1', 'old-access')).rejects.toThrow();
+
+        // 2. Mismatched azp
+        respondWithJwt(buildValidRefreshJwt('char-1', 'bad-azp', { azp: 'other-client' }));
+        await expect(refreshAccessToken('char-1', 'old-access')).rejects.toThrow('azp');
+
+        // 3. Mismatched aud
+        const audOnlyBad: Record<string, unknown> = {
+          ...decodeFixtureJwtPayload(),
+          iss: 'login.eveonline.com',
+          sub: 'CHARACTER:EVE:char-1',
+          aud: ['EVE Online'],
+          exp: fixedNowSec + 60,
+        };
+        delete audOnlyBad['azp'];
+        respondWithJwt(createMockJwt(audOnlyBad));
+        await expect(refreshAccessToken('char-1', 'old-access')).rejects.toThrow('aud');
+
+        // 4. Cross-character sub mismatch
+        respondWithJwt(buildValidRefreshJwt('char-2', 'wrong-sub'));
+        await expect(refreshAccessToken('char-1', 'old-access')).rejects.toThrow('sub');
+
+        // 5. Exact Zero Boundary on exp: exp === nowSec rejects, exp === nowSec + 1 succeeds
+        respondWithJwt(buildValidRefreshJwt('char-1', 'zero-exp', { exp: fixedNowSec }));
+        await expect(refreshAccessToken('char-1', 'old-access')).rejects.toThrow('expired');
+
+        const validAtPlusOne = buildValidRefreshJwt('char-1', 'plus-one-exp', { exp: fixedNowSec + 1 });
+        respondWithJwt(validAtPlusOne);
+        const refreshed = await refreshAccessToken('char-1', 'old-access');
+        expect(refreshed).toBe(validAtPlusOne);
+      } finally {
+        vi.useRealTimers();
       }
     });
   });

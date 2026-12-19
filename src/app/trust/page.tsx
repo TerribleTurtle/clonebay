@@ -107,13 +107,16 @@ export default function TrustPage() {
                 2. Content Security Policy (CSP)
               </strong>
               <p className="mt-2 text-xs">
-                Each exported page ships with a hash-based Content Security
-                Policy header that restricts script execution and blocks network
-                requests to any domain outside this site and CCP.
+                Each exported page ships with Strict-Transport-Security,
+                Cross-Origin-Opener-Policy, and a hash-based Content Security
+                Policy header that restricts script execution, blocks form
+                submissions, and prevents network requests outside this site and
+                CCP.
               </p>
               <div className="bg-eve-void p-4 border border-eve-border mt-3 text-[11px] text-zinc-500 font-mono overflow-x-auto whitespace-pre-wrap">
                 default-src &apos;self&apos;; connect-src &apos;self&apos;
-                https://esi.evetech.net https://login.eveonline.com; ...
+                https://esi.evetech.net https://login.eveonline.com;
+                frame-ancestors &apos;none&apos;; form-action &apos;none&apos;; ...
               </div>
             </li>
             <li className="border-l border-eve-border pl-4">
@@ -160,9 +163,10 @@ export default function TrustPage() {
           </h2>
           <p className="mb-6 text-zinc-400 text-sm">
             If you are on a shared machine or done using Clone Bay, use this
-            button to cancel pending persistence writes, reset in-memory stores,
-            and wipe all IndexedDB, localStorage, and sessionStorage data in
-            this browser.
+            button to stop background polling, cancel pending persistence
+            writes, reset in-memory stores, and wipe all IndexedDB,
+            localStorage, and sessionStorage data across open tabs in this
+            browser.
           </p>
           <button
             onClick={() =>

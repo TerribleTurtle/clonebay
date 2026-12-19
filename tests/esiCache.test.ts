@@ -125,6 +125,49 @@ describe('esiCache', () => {
       '1230': { accessToken: 'a', refreshToken: 'r', characterName: 'Keep' },
     });
   });
+
+  it('evicts corrupted cache entries, logs logger.error, and returns null cache miss', async () => {
+    const corruptedUrl = 'https://esi.evetech.net/latest/characters/123/wallet/';
+    await set(corruptedUrl, {
+      data: 1000,
+      eTag: '"bad-entry"',
+      expires: Date.now() + 60_000,
+      unexpectedKey: 'corrupted',
+    });
+
+    const result = await getCachedEsiData(corruptedUrl, Date.now());
+    expect(result).toBeNull();
+    expect(await get(corruptedUrl)).toBeUndefined();
+  });
+
+  it('purges orphaned /corporations/{corpId}/structures/ cache entries only when no remaining pilot shares corpId', async () => {
+    const now = Date.now();
+    const char1Root = 'https://esi.evetech.net/latest/characters/101/';
+    const char2Root = 'https://esi.evetech.net/latest/characters/102/';
+    const char3Root = 'https://esi.evetech.net/latest/characters/103/';
+    const corpAStructures = 'https://esi.evetech.net/latest/corporations/98000001/structures/';
+    const corpBStructures = 'https://esi.evetech.net/latest/corporations/98000002/structures/';
+
+    await setCachedEsiData(char1Root, { ...characterPublic, corporation_id: 98000001 }, 'e1', null, now);
+    await setCachedEsiData(char2Root, { ...characterPublic, corporation_id: 98000001 }, 'e2', null, now);
+    await setCachedEsiData(char3Root, { ...characterPublic, corporation_id: 98000002 }, 'e3', null, now);
+    await setCachedEsiData(corpAStructures, [{ ...mockCorporationStructures[0]!, corporation_id: 98000001 }], 'e4', null, now);
+    await setCachedEsiData(corpBStructures, [{ ...mockCorporationStructures[0]!, corporation_id: 98000002 }], 'e5', null, now);
+
+    // Removing pilot 101 while corp-mate 102 remains keeps corp 98000001 structures
+    await deleteCachedCharacterEsiData('101', { remainingCharacterIds: ['102', '103'] });
+    expect(await getCachedEsiData(corpAStructures, now)).not.toBeNull();
+    expect(await getCachedEsiData(corpBStructures, now)).not.toBeNull();
+
+    // Removing last corp 98000001 pilot (102) while 103 (corp 98000002) remains purges corp 98000001 structures only
+    await deleteCachedCharacterEsiData('102', { remainingCharacterIds: ['103'] });
+    expect(await getCachedEsiData(corpAStructures, now)).toBeNull();
+    expect(await getCachedEsiData(corpBStructures, now)).not.toBeNull();
+
+    // Removing final pilot (103) purges remaining corp structures even if root character entry already expired
+    await deleteCachedCharacterEsiData('103', { remainingCharacterIds: [] });
+    expect(await getCachedEsiData(corpBStructures, now)).toBeNull();
+  });
 });
 
 
