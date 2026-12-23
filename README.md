@@ -163,6 +163,12 @@ Clone Bay is built as a static Single Page Application (`output: 'export'`):
 
 ---
 
+## How this is built
+
+AI writes the code; I handle the design, testing, and maintenance.
+
+---
+
 ## License
 
 Clone Bay is licensed under the [MIT License](LICENSE).
