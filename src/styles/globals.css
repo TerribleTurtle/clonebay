@@ -4,32 +4,31 @@
 @layer base {
   :root {
     --font-inter: "Inter Variable", sans-serif;
-    --font-rajdhani: "Rajdhani", sans-serif;
     --font-jetbrains-mono: "JetBrains Mono Variable", monospace;
 
-    --background: 0 0% 1%;
-    --foreground: 0 0% 100%;
+    --background: 240 10% 4%;
+    --foreground: 240 5% 96%;
 
-    /* EVE Palette */
-    --color-void-black: 2 6 23;
-    --color-cryo: 34 211 238;
+    /* Restrained Dark-Obsidian EVE Telemetry Palette */
+    --color-void-black: 9 9 11;
+    --color-cryo: 103 232 249;
     --color-bio: 52 211 153;
     --color-tactical: 251 191 36;
     --color-critical: 244 63 94;
 
     /* EVE NeoCom Theme */
-    --eve-bg: 0 0% 1%;
-    --eve-panel: 240 10% 4%;
-    --eve-border: 240 4% 16%;
-    --eve-void: 240 10% 2%;
-    --eve-tactical: 240 8% 12%;
-    --eve-cryo: 185 100% 50%;
+    --eve-bg: 240 10% 4%;
+    --eve-panel: 240 7% 7%;
+    --eve-border: 240 5% 17%;
+    --eve-void: 240 10% 4%;
+    --eve-tactical: 240 6% 11%;
+    --eve-cryo: 188 86% 53%;
 
     /* Traffic Light Status */
-    --status-green: 115 100% 45%;
-    --status-yellow: 42 96% 63%;
-    --status-red: 5 100% 44%;
-    --status-cyan: 185 100% 50%;
+    --status-green: 142 71% 45%;
+    --status-yellow: 38 92% 55%;
+    --status-red: 0 84% 60%;
+    --status-cyan: 188 86% 53%;
 
     /* Factions */
     --faction-amarr: 42 96% 63%;
@@ -47,5 +46,15 @@
   body {
     background-color: rgb(var(--color-void-black));
     color: hsl(var(--foreground));
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    background-color: rgb(9 9 11 / 0.78);
+    overflow: hidden;
+    overscroll-behavior: contain;
   }
 }

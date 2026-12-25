@@ -14,7 +14,7 @@ import { EsiRequestCache } from "./fetchers/EsiRequestCache";
 import { deleteCharacterNotifications } from "../repositories/NotificationRepository";
 import { deleteCharacterWalletJournal } from "../repositories/WalletJournalRepository";
 import { deleteCachedCharacterEsiData } from "../services/esi/esiCache";
-import { removeCharacterFromNameCache, type NameCacheService } from "../services/NameCacheService";
+import { NameCacheService, removeCharacterFromNameCache } from "../services/NameCacheService";
 import type { IEsiService } from "../services/esi/IEsiService";
 import type { EsiResponse } from "../services/esi/esiClient";
 import type { EsiCorporationStructure } from "../schemas/esi/corporation";
@@ -185,11 +185,15 @@ export async function fetchCharacterData(
       }
     };
 
+    const effectiveNameCache = isMockMode
+      ? new NameCacheService(esiService.universe, false)
+      : nameCache;
+
     const results = await Promise.allSettled([
-      fetchAndProcessMetrics(charId, tokenInfo?.characterName, isMockMode, interceptorContext, esiService, accessToken, nameCache, cache, grantedScopes),
-      fetchAndProcessSkills(charId, interceptorContext, nameCache, cache, grantedScopes),
-      fetchAndProcessIndustry(charId, interceptorContext, nameCache, cache, grantedScopes),
-      fetchAndProcessPi(charId, interceptorContext, esiService, accessToken, nameCache, cache, grantedScopes),
+      fetchAndProcessMetrics(charId, tokenInfo?.characterName, isMockMode, interceptorContext, esiService, accessToken, effectiveNameCache, cache, grantedScopes),
+      fetchAndProcessSkills(charId, interceptorContext, effectiveNameCache, cache, grantedScopes),
+      fetchAndProcessIndustry(charId, interceptorContext, effectiveNameCache, cache, grantedScopes),
+      fetchAndProcessPi(charId, interceptorContext, esiService, accessToken, effectiveNameCache, cache, grantedScopes),
       isMockMode
         ? fetchMockNotificationsWithoutIdb(charId, interceptorContext, esiService, cache, grantedScopes)
         : fetchAndProcessNotifications(charId, interceptorContext, esiService, cache, grantedScopes),

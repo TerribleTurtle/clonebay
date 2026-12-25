@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useBoundStore } from '../store/useBoundStore';
 import { CharacterStatus, DEFAULT_OFFLINE_STATUS } from '../store/slices/types';
 import { useLogStore } from '../store/useLogStore';
+import { StatePersistenceService } from '../services/StatePersistenceService';
 import { WorkerService } from '../services/WorkerService';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { logger } from '../utils/logger';
@@ -9,11 +10,22 @@ import { logger } from '../utils/logger';
 const BATCH_FLUSH_DELAY_MS = 50;
 
 export const useEsiWorkerManager = () => {
+  const isMockMode = useSettingsStore((state) => state.isMockMode);
+  const prevMockModeRef = useRef(isMockMode);
+
   useEffect(() => {
     let unsubscribe: () => void;
     let flushTimeout: ReturnType<typeof setTimeout> | null = null;
     try {
       const manager = WorkerService.getManager();
+      if (prevMockModeRef.current !== isMockMode) {
+        prevMockModeRef.current = isMockMode;
+        if (isMockMode) {
+          useBoundStore.getState().clearAll();
+        } else {
+          StatePersistenceService.restoreLiveBoundStore();
+        }
+      }
       
       let pendingUpdates: Record<string, Partial<CharacterStatus>> = {};
       const clearPendingUpdates = () => {
@@ -101,8 +113,7 @@ export const useEsiWorkerManager = () => {
         }
       });
       
-      const isMock = useSettingsStore.getState().isMockMode;
-      manager.start(isMock);
+      manager.start(isMockMode);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error(`[useEsiWorkerManager] Critical Failure: ESI Web Worker failed to initialize or start. Background polling is offline. Details: ${errorMessage}`, error);
@@ -116,5 +127,5 @@ export const useEsiWorkerManager = () => {
       if (flushTimeout) clearTimeout(flushTimeout);
       WorkerService.getManager().stop();
     };
-  }, []);
+  }, [isMockMode]);
 };

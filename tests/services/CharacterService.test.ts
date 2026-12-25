@@ -101,41 +101,48 @@ describe('CharacterService', () => {
     vi.useRealTimers();
   });
 
-  it('flushes cleared characters and mock mode setting before reload in toggleMockMode', async () => {
+  it('preserves saved live clonebay-storage when entering Mock Mode and restores it in-place without reloading when exiting', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     localStorage.clear();
-    useSettingsStore.getState().setMockMode(true);
+    useSettingsStore.getState().setMockMode(false);
     StatePersistenceService.subscribe();
 
     useBoundStore.setState({
       characters: {
-        'mock-pilot-1': { name: 'Mock Fleet Pilot', ...DEFAULT_OFFLINE_STATUS },
+        '2112345678': { name: 'Live Main', ...DEFAULT_OFFLINE_STATUS },
       },
-      lastPolled: null,
+      lastPolled: 1700000001000,
     });
     StatePersistenceService.flush();
 
-    let storageAtReload: string | null = null;
-    let mockFlagAtReload: string | null = null;
-    vi.mocked(window.location.reload).mockImplementation(() => {
-      storageAtReload = localStorage.getItem('clonebay-storage');
-      mockFlagAtReload = localStorage.getItem('eve_mock_mode');
-    });
+    const savedLiveStorage = localStorage.getItem('clonebay-storage');
+    expect(savedLiveStorage).not.toBeNull();
 
-    await CharacterService.toggleMockMode(true);
-
-    expect(mockFlagAtReload).toBe('false');
-    expect(storageAtReload).not.toBeNull();
-    expect(JSON.parse(storageAtReload!).state.characters).toEqual({});
-
-    // Simulate reload hydration
-    useBoundStore.setState({
-      characters: { 'zombie': { name: 'Should Be Overwritten', ...DEFAULT_OFFLINE_STATUS } },
-      lastPolled: null,
-    });
-    StatePersistenceService.hydrate();
+    // Enter Mock Mode (in-place, no reload)
+    await CharacterService.toggleMockMode(false);
+    expect(localStorage.getItem('eve_mock_mode')).toBe('true');
+    expect(useSettingsStore.getState().isMockMode).toBe(true);
     expect(useBoundStore.getState().characters).toEqual({});
+    expect(localStorage.getItem('clonebay-storage')).toBe(savedLiveStorage);
+    expect(window.location.reload).not.toHaveBeenCalled();
+
+    // Simulate Mock Mode populating in-memory demo pilot
+    useBoundStore.setState({
+      characters: {
+        '90000001': { name: 'Omega Green', ...DEFAULT_OFFLINE_STATUS },
+      },
+      lastPolled: 1700000002000,
+    });
+    StatePersistenceService.flush();
+    expect(localStorage.getItem('clonebay-storage')).toBe(savedLiveStorage);
+
+    // Exit Mock Mode (in-place, no reload) -> restores live fleet from localStorage
+    await CharacterService.toggleMockMode(true);
+    expect(localStorage.getItem('eve_mock_mode')).toBe('false');
     expect(useSettingsStore.getState().isMockMode).toBe(false);
+    expect(useBoundStore.getState().characters['2112345678']?.name).toBe('Live Main');
+    expect(useBoundStore.getState().characters['90000001']).toBeUndefined();
+    expect(window.location.reload).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
 
@@ -207,18 +214,20 @@ describe('CharacterService', () => {
     stopSpy.mockRestore();
   });
 
-  it('stops worker before mutating state and reloading in toggleMockMode', async () => {
+  it('stops worker before mutating mock mode state in toggleMockMode without reloading', async () => {
     const callOrder: string[] = [];
     const stopSpy = vi.spyOn(WorkerService.getManager(), 'stop').mockImplementation(() => {
       callOrder.push('worker.stop');
     });
-    vi.mocked(window.location.reload).mockImplementation(() => {
-      callOrder.push('reload');
+    const setMockSpy = vi.spyOn(useSettingsStore.getState(), 'setMockMode').mockImplementation((val) => {
+      callOrder.push(`setMockMode:${val}`);
     });
 
     await CharacterService.toggleMockMode(false);
 
-    expect(callOrder).toEqual(['worker.stop', 'reload']);
+    expect(callOrder).toEqual(['worker.stop', 'setMockMode:true']);
+    expect(window.location.reload).not.toHaveBeenCalled();
+    setMockSpy.mockRestore();
     stopSpy.mockRestore();
   });
 
@@ -337,7 +346,7 @@ describe('CharacterService', () => {
     expect(useLogStore.getState().logs.map((l) => l.id)).toEqual(['l2']);
   });
 
-  it('cleans mock fleet IndexedDB keys before window.location.reload on toggleMockMode without touching live pilot keys', async () => {
+  it('cleans mock fleet IndexedDB keys on toggleMockMode without touching live pilot keys or reloading', async () => {
     await clear();
     const mockId = mockFleet[0]!.characterId;
     const mockSkillsUrl = `https://esi.evetech.net/latest/characters/${mockId}/skills/`;
@@ -352,20 +361,13 @@ describe('CharacterService', () => {
     );
     await set('eve_notifications_2112345678', [{ ...mockNotifications[0]! }]);
 
-    let idbSnapshotAtReload: Promise<[unknown, unknown, unknown]> | null = null;
-    vi.mocked(window.location.reload).mockImplementation(() => {
-      idbSnapshotAtReload = Promise.all([
-        get(`eve_notifications_${mockId}`),
-        get(`eve_wallet_journal_${mockId}`),
-        get(mockSkillsUrl),
-      ]);
-    });
-
     await CharacterService.toggleMockMode(true);
 
-    expect(idbSnapshotAtReload).not.toBeNull();
-    expect(await idbSnapshotAtReload!).toEqual([undefined, undefined, undefined]);
+    expect(await get(`eve_notifications_${mockId}`)).toBeUndefined();
+    expect(await get(`eve_wallet_journal_${mockId}`)).toBeUndefined();
+    expect(await get(mockSkillsUrl)).toBeUndefined();
     expect(await get('eve_notifications_2112345678')).toBeDefined();
+    expect(window.location.reload).not.toHaveBeenCalled();
   });
 
   it('skips AuthRepository.removeCharacter and IndexedDB purges when removing a pilot in Mock Mode', async () => {

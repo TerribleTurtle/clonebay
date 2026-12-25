@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { formatDuration, formatFatigueTimer } from '../../src/utils/formatters';
+import {
+  formatActivityName,
+  formatCompactIsk,
+  formatDuration,
+  formatFatigueTimer,
+  formatLiveCountdown,
+  formatRelativeTime,
+} from '../../src/utils/formatters';
 
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
@@ -84,5 +91,51 @@ describe('formatFatigueTimer', () => {
 
     const expireExactly1d = new Date(BASE_NOW + MS_PER_DAY).toISOString();
     expect(formatFatigueTimer(expireExactly1d, BASE_NOW)).toBe('1d');
+  });
+});
+
+describe('formatLiveCountdown', () => {
+  const BASE_NOW = 1700000000000;
+
+  it('returns "--:--:--" for missing or non-finite timestamps', () => {
+    expect(formatLiveCountdown(null, BASE_NOW)).toBe('--:--:--');
+    expect(formatLiveCountdown(undefined, BASE_NOW)).toBe('--:--:--');
+    expect(formatLiveCountdown(Number.NaN, BASE_NOW)).toBe('--:--:--');
+  });
+
+  it('returns "00:00:00" at the exact zero boundary and for past timestamps', () => {
+    expect(formatLiveCountdown(BASE_NOW, BASE_NOW)).toBe('00:00:00');
+    expect(formatLiveCountdown(BASE_NOW - 1000, BASE_NOW)).toBe('00:00:00');
+  });
+
+  it('formats HH:MM:SS below 24h and compact duration at or above 24h', () => {
+    expect(formatLiveCountdown(BASE_NOW + MS_PER_HOUR + 5 * MS_PER_SECOND, BASE_NOW)).toBe('01:00:05');
+    expect(formatLiveCountdown(BASE_NOW + MS_PER_DAY + 3 * MS_PER_HOUR, BASE_NOW)).toBe('1d 3h');
+  });
+});
+
+describe('formatCompactIsk, formatRelativeTime, and formatActivityName', () => {
+  const BASE_NOW = 1700000000000;
+
+  it('formats ISK magnitudes cleanly', () => {
+    expect(formatCompactIsk(1_250_000_000_000)).toBe('1.25T');
+    expect(formatCompactIsk(9_830_000_000)).toBe('9.83B');
+    expect(formatCompactIsk(450_500_000)).toBe('450.5M');
+    expect(formatCompactIsk(12_400)).toBe('12K');
+    expect(formatCompactIsk(500)).toBe('500');
+  });
+
+  it('formats relative poll timestamps cleanly', () => {
+    expect(formatRelativeTime(null, BASE_NOW)).toBe('Pending');
+    expect(formatRelativeTime(BASE_NOW, BASE_NOW)).toBe('Just now');
+    expect(formatRelativeTime(BASE_NOW - 12 * MS_PER_SECOND, BASE_NOW)).toBe('12s ago');
+    expect(formatRelativeTime(BASE_NOW - 3 * MS_PER_MINUTE, BASE_NOW)).toBe('3m ago');
+    expect(formatRelativeTime(BASE_NOW - 2 * MS_PER_HOUR, BASE_NOW)).toBe('2h ago');
+  });
+
+  it('maps EVE industry activity IDs with safe fallback', () => {
+    expect(formatActivityName(1)).toBe('Manufacturing');
+    expect(formatActivityName(9)).toBe('Reactions');
+    expect(formatActivityName(99)).toBe('Activity 99');
   });
 });

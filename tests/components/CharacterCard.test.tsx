@@ -229,5 +229,23 @@ describe('CharacterCard', () => {
       process.off('unhandledRejection', unhandledListener);
     }
   });
+
+  it('displays inline urgent alerts and triggers onInspect when Details is clicked', () => {
+    const onInspect = vi.fn();
+    useBoundStore.getState().updateCharacterStatus('char-1', {
+      pi: 'Red',
+      piContext: { alerts: ['Jita - Planet I: Extractor expired'] },
+      industry: 'Yellow',
+      indyContext: { alerts: ['Job finishing in 2h'] },
+      grantedScopes: ['esi-skills.read_skillqueue.v1'],
+    });
+
+    render(<CharacterCard characterId="char-1" onInspect={onInspect} />);
+    expect(screen.getByText('Jita - Planet I: Extractor expired')).toBeInTheDocument();
+    expect(screen.getByText(/2 optional scope packs locked/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(onInspect).toHaveBeenCalledWith('char-1');
+  });
 });
 

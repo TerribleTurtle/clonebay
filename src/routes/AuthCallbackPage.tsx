@@ -45,7 +45,7 @@ function CallbackLogic() {
   if (error) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center text-status-red">
-        <h1 className="mb-4 text-2xl font-display font-bold uppercase tracking-widest border-b border-status-red pb-2">
+        <h1 className="mb-4 text-2xl font-sans font-bold uppercase tracking-wider border-b border-status-red pb-2">
           Authentication Failed
         </h1>
         <p className="max-w-md text-center font-mono text-sm mb-6">{error}</p>

@@ -21,7 +21,7 @@ export function SystemErrorUI({ error, reset }: SystemErrorUIProps) {
         <div className="flex flex-col gap-4 pl-4 md:pl-2">
           <div className="flex items-center gap-3 border-b border-status-red/30 pb-4">
             <div className="w-3 h-3 bg-status-red border border-status-red/50 rounded-none animate-pulse" />
-            <h2 className="text-2xl font-bold text-status-red uppercase tracking-widest font-display m-0">
+            <h2 className="text-2xl font-bold text-status-red uppercase tracking-wider font-sans m-0">
               Critical Subsystem Failure
             </h2>
           </div>
@@ -45,7 +45,7 @@ export function SystemErrorUI({ error, reset }: SystemErrorUIProps) {
             <Button
               onClick={() => reset()}
               variant="destructive"
-              className="w-full sm:w-auto px-8 py-3 font-display uppercase tracking-[0.2em] font-bold text-sm shadow-glow-red"
+              className="w-full sm:w-auto px-8 py-3 font-sans uppercase tracking-[0.2em] font-bold text-sm"
             >
               Reboot Subsystem
             </Button>

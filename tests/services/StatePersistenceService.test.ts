@@ -658,4 +658,30 @@ describe('StatePersistenceService', () => {
 
     setItemSpy.mockRestore();
   });
+
+  it('suppresses clonebay-storage writes while isMockMode is true and restores live fleet via restoreLiveBoundStore', () => {
+    StatePersistenceService.subscribe();
+    seedPilot('2112345678', 'Saved Live Pilot');
+    StatePersistenceService.flush();
+
+    const savedLiveBeforeMock = localStorage.getItem('clonebay-storage');
+    expect(savedLiveBeforeMock).not.toBeNull();
+    expect(JSON.parse(savedLiveBeforeMock!).state.characters['2112345678']?.name).toBe('Saved Live Pilot');
+
+    // Enter Mock Mode and populate demo pilots in memory
+    useSettingsStore.getState().setMockMode(true);
+    useBoundStore.getState().clearAll();
+    seedPilot('90000001', 'Omega Green');
+    vi.advanceTimersByTime(2000);
+    StatePersistenceService.flush();
+
+    // Saved live clonebay-storage must remain completely untouched
+    expect(localStorage.getItem('clonebay-storage')).toBe(savedLiveBeforeMock);
+
+    // Exit Mock Mode and restore live fleet in-place
+    useSettingsStore.getState().setMockMode(false);
+    StatePersistenceService.restoreLiveBoundStore();
+    expect(Object.keys(useBoundStore.getState().characters)).toEqual(['2112345678']);
+    expect(useBoundStore.getState().characters['2112345678']?.name).toBe('Saved Live Pilot');
+  });
 });

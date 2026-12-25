@@ -15,7 +15,7 @@ export default function NotFoundPage() {
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center font-mono text-zinc-300 p-6">
-      <h1 className="mb-3 text-2xl font-display font-bold uppercase tracking-widest text-status-yellow border-b border-eve-border pb-2">
+      <h1 className="mb-3 text-2xl font-sans font-bold uppercase tracking-wider text-status-yellow border-b border-eve-border pb-2">
         404 // Signal Lost
       </h1>
       <p className="mb-6 text-xs text-zinc-400 uppercase tracking-wider text-center">

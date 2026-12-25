@@ -26,7 +26,7 @@ export default function SettingsPage() {
   return (
     <div className="w-full flex-1 font-mono text-zinc-300 bg-eve-void p-4 md:p-8">
       <div className="flex flex-col mb-8 border-b border-eve-border pb-4">
-        <h1 className="text-2xl font-display font-bold tracking-widest uppercase text-eve-cryo">
+        <h1 className="text-2xl font-sans font-bold tracking-wider uppercase text-eve-cryo">
           System Configuration
         </h1>
         <p className="text-zinc-500 mt-2 text-sm uppercase tracking-wider">
@@ -39,7 +39,7 @@ export default function SettingsPage() {
         <section className="space-y-4" aria-labelledby="threshold-heading">
           <h2
             id="threshold-heading"
-            className="text-2xl font-display font-bold tracking-widest uppercase text-status-yellow border-b border-zinc-800 pb-2"
+            className="text-2xl font-sans font-bold tracking-wider uppercase text-status-yellow border-b border-zinc-800 pb-2"
           >
             Global Thresholds
           </h2>
@@ -155,7 +155,7 @@ export default function SettingsPage() {
         >
           <h2
             id="data-management-heading"
-            className="text-2xl font-display font-bold tracking-widest uppercase text-status-red border-b border-zinc-800 pb-2 flex items-center gap-3"
+            className="text-2xl font-sans font-bold tracking-wider uppercase text-status-red border-b border-zinc-800 pb-2 flex items-center gap-3"
           >
             <span className="w-3 h-3 bg-status-red border border-status-red/50 animate-pulse" />
             Data Management

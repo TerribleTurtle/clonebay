@@ -102,4 +102,21 @@ describe('MockEsiService', () => {
     expect(service.universe.getCorporationStructures.length).toBe(3);
     await expect(fn(98000001, 'char-1', 'mock-token')).resolves.toBeNull();
   });
+
+  it('returns an empty Green response instead of null for unknown IDs in universe.resolveNames to silence log spam', async () => {
+    const service = new MockEsiService();
+    const unknownResult = await service.universe.resolveNames([3436, 999999]);
+    expect(unknownResult).toEqual({ data: [], status: 'Green', cached: false });
+
+    const knownResult = await service.universe.resolveNames([30000142, 60003760, 986665792, 30000142]);
+    expect(knownResult).toEqual({
+      data: [
+        { category: 'solar_system', id: 30000142, name: 'Jita' },
+        { category: 'station', id: 60003760, name: 'Jita IV - Moon 4' },
+        { category: 'corporation', id: 986665792, name: 'Goonswarm Federation' },
+      ],
+      status: 'Green',
+      cached: false,
+    });
+  });
 });
