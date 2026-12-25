@@ -133,10 +133,10 @@ describe('App SPA client routing, trailing slashes, metadata & zodCspConfig boot
     }
 
     for (const callbackPath of ['/auth/callback', '/auth/callback/']) {
-      window.history.replaceState(null, '', `${callbackPath}?code=abc&state=xyz`);
+      window.history.replaceState(null, '', `${callbackPath}?code=pct%2520code&state=xyz`);
       const { unmount } = render(<App />);
       await waitFor(() => {
-        expect(handleCallbackSpy).toHaveBeenCalledWith('abc', 'xyz', null, null);
+        expect(handleCallbackSpy).toHaveBeenCalledWith('pct%20code', 'xyz', null, null);
         expect(screen.getByText('Authentication Failed')).toBeInTheDocument();
       });
       handleCallbackSpy.mockClear();

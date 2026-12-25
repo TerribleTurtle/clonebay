@@ -18,7 +18,6 @@ const DEFAULT_DIST_DIR = path.join(process.cwd(), 'dist');
 
 // Cloudflare Pages _headers limits (https://developers.cloudflare.com/pages/configuration/headers/)
 const MAX_LINE_CHARS = 2000;
-const MAX_RULES = 100;
 const ERROR_SNIPPET_CHARS = 80;
 const HEX_RADIX = 16;
 const DECIMAL_RADIX = 10;
@@ -171,8 +170,10 @@ export function assertValidHeadersFile(headersPath) {
   }
 
   const totalRules = activeLines.filter((line) => /^[^\s]/.test(line)).length;
-  if (totalRules > MAX_RULES) {
-    throw new Error(`dist/_headers has ${totalRules} rules (Cloudflare Pages limit ${MAX_RULES})`);
+  if (totalRules !== 1) {
+    throw new Error(
+      `dist/_headers must contain only a single \`/*\` rule block (found ${totalRules} rule blocks)`
+    );
   }
 
   const starIdx = activeLines.findIndex((line) => line.trim() === '/*');

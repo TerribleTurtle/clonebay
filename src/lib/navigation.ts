@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { Link, Route, Switch, useLocation, useSearch } from 'wouter';
-import { navigate } from 'wouter/use-browser-location';
+import { Link, Route, Switch, useLocation } from 'wouter';
+import { navigate, useSearch as useRawBrowserSearch } from 'wouter/use-browser-location';
 
 export { Link, Route, Switch };
 
@@ -24,6 +24,6 @@ export function usePathname(): string {
 }
 
 export function useQueryParams(): URLSearchParams {
-  const search = useSearch();
-  return useMemo(() => new URLSearchParams(search), [search]);
+  const rawSearch = useRawBrowserSearch();
+  return useMemo(() => new URLSearchParams(rawSearch), [rawSearch]);
 }

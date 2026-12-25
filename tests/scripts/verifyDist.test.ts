@@ -168,6 +168,14 @@ describe('scripts/verify-dist.mjs', () => {
     // Over 2000-character Cloudflare Pages line limit
     writeFileSync(headersPath, `${VALID_HEADERS}# ${'x'.repeat(2005)}\n`, 'utf8');
     expect(() => assertValidHeadersFile(headersPath)).toThrow(/limit 2000/);
+
+    // Secondary route rule block attempting to detach or override /* CSP
+    writeFileSync(
+      headersPath,
+      `${VALID_HEADERS}/auth/callback\n  ! Content-Security-Policy\n`,
+      'utf8'
+    );
+    expect(() => assertValidHeadersFile(headersPath)).toThrow(/single `\/\*` rule/i);
   });
 
   it('fails loudly when required public static assets (robots.txt, sitemap.xml, icon.svg) are missing from dist', () => {

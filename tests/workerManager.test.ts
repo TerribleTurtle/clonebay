@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { WorkerService } from '../src/services/WorkerService';
 import { WorkerManager } from '../src/workers/WorkerManager';
 import { logger } from '../src/utils/logger';
 
@@ -194,6 +195,32 @@ describe('WorkerManager', () => {
 
     try {
       const manager = WorkerManager.getInstance();
+      manager.start();
+
+      expect(ctorCalls).toHaveLength(1);
+      const [scriptUrl, options] = ctorCalls[0]!;
+      expect(String(scriptUrl)).toContain('esiWorker.ts');
+      expect(options).toEqual({ type: 'module' });
+    } finally {
+      global.Worker = originalWorker;
+    }
+  });
+
+  it('spawns the live WorkerService.getManager() worker with { type: "module" }', () => {
+    const originalWorker = global.Worker;
+    const ctorCalls: Array<[string | URL, WorkerOptions | undefined]> = [];
+
+    class SpyWorker extends MockWorker {
+      constructor(scriptURL: string | URL, options?: WorkerOptions) {
+        super();
+        ctorCalls.push([scriptURL, options]);
+      }
+    }
+
+    global.Worker = SpyWorker as unknown as typeof global.Worker;
+
+    try {
+      const manager = WorkerService.getManager();
       manager.start();
 
       expect(ctorCalls).toHaveLength(1);
