@@ -84,13 +84,46 @@ export const CountSummarySchema = z
   })
   .strict();
 
+export const optionalFromNullable = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((val) => (val === null ? undefined : val), schema.optional());
+
 export const SkillsContextSchema = z
   .object({
     activeSkill: z.string(),
     timeRemaining: z.number(),
     queue: z.array(z.string()),
+    activeSkillFinishAt: optionalFromNullable(z.number().finite()),
+    queueFinishAt: optionalFromNullable(z.number().finite()),
   })
   .strict();
+
+export const PiTimerEntrySchema = z
+  .object({
+    planetId: z.number().int().positive(),
+    planetName: z.string().min(1),
+    systemName: z.string().min(1),
+    planetType: z.string().optional(),
+    expiresAt: z.number().finite().nullable(),
+    status: StatusLightSchema,
+  })
+  .strict();
+
+export type PiTimerEntry = z.infer<typeof PiTimerEntrySchema>;
+
+export const IndyTimerEntrySchema = z
+  .object({
+    jobId: z.number().int().positive(),
+    activityId: z.number().int().positive(),
+    blueprintName: z.string().min(1),
+    locationName: z.string().optional(),
+    runs: z.number().int().min(1),
+    endAt: z.number().finite(),
+    jobStatus: z.string().min(1),
+    status: StatusLightSchema,
+  })
+  .strict();
+
+export type IndyTimerEntry = z.infer<typeof IndyTimerEntrySchema>;
 
 export const SpContextSchema = z
   .object({
@@ -119,12 +152,14 @@ export const MailContextSchema = z
   })
   .strict();
 
-export const optionalFromNullable = <T extends z.ZodType>(schema: T) =>
-  z.preprocess((val) => (val === null ? undefined : val), schema.optional());
-
 export const CharacterMetricsFieldsShape = {
   name: optionalFromNullable(z.string()),
   authExpired: optionalFromNullable(z.boolean()),
+  grantedScopes: optionalFromNullable(z.array(z.string())),
+  activeSkillFinishAt: optionalFromNullable(z.number().finite()),
+  queueFinishAt: optionalFromNullable(z.number().finite()),
+  piTimers: optionalFromNullable(z.array(PiTimerEntrySchema)),
+  indyTimers: optionalFromNullable(z.array(IndyTimerEntrySchema)),
   isk: optionalFromNullable(z.number()),
   totalSp: optionalFromNullable(z.number()),
   unallocatedSp: optionalFromNullable(z.number()),

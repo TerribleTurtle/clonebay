@@ -4,6 +4,7 @@ import { NameCacheService } from '../../src/services/NameCacheService';
 import { clear, keys } from 'idb-keyval';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { processMetrics, type EsiMetricsContext } from '../../src/workers/processors/metricsProcessor';
+import { ESI_SCOPE } from '../../src/config/scopePacks';
 import { EsiShipSchema } from '../../src/schemas/esi';
 import characterShipRaw from '../fixtures/character_ship.json';
 
@@ -99,6 +100,18 @@ describe('metricsProcessor', () => {
     };
 
     await expect(processMetrics(context)).rejects.toThrow('Upstream error');
+    expect(mockPostMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'ESI_METRICS_UPDATE',
+        payload: expect.objectContaining({
+          characterId: 'char-1',
+          isk: undefined,
+          walletStatus: 'Red',
+        }),
+      })
+    );
+    const errPayload = mockPostMessage.mock.calls[0]?.[0]?.payload;
+    expect('isk' in errPayload).toBe(true);
   });
 
   it('should resolve shipTypeName when ship.ship_type_id is defined', async () => {
@@ -219,5 +232,55 @@ describe('metricsProcessor', () => {
 
     expect(resolveSpy).toHaveBeenCalled();
     expect(await keys()).toEqual([]);
+  });
+
+  it('skips buildMailContext and buildSpContext HTTP calls and marks ungranted metrics Offline', async () => {
+    vi.useRealTimers();
+    const getMailSpy = vi.fn();
+    const getAttributesSpy = vi.fn();
+
+    const context: EsiMetricsContext = {
+      charId: 'char-scoped',
+      charName: 'Scoped Pilot',
+      charSkillsResult: undefined,
+      walletResult: { status: 'Green', cached: false, data: 600_000_000 },
+      locationResult: undefined,
+      shipResult: undefined,
+      skillsResult: undefined,
+      clonesResult: undefined,
+      fatigueResult: undefined,
+      transactionsResult: undefined,
+      mailLabelsResult: undefined,
+      contractsResult: undefined,
+      marketOrdersResult: undefined,
+      isMockMode: false,
+      postMessage: mockPostMessage,
+      esiService: {
+        character: { getMail: getMailSpy, getAttributes: getAttributesSpy },
+        universe: { resolveNames: vi.fn() },
+      } as unknown as IEsiService,
+      accessToken: 'token',
+      grantedScopes: new Set([ESI_SCOPE.READ_WALLET]),
+    };
+
+    await processMetrics(context);
+
+    expect(getMailSpy).not.toHaveBeenCalled();
+    expect(getAttributesSpy).not.toHaveBeenCalled();
+    expect(mockPostMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'ESI_METRICS_UPDATE',
+        payload: expect.objectContaining({
+          characterId: 'char-scoped',
+          walletStatus: 'Green',
+          locationStatus: 'Offline',
+          mailStatus: 'Offline',
+          cloneStatus: 'Offline',
+          mailContext: undefined,
+          spContext: undefined,
+          clonesContext: undefined,
+        }),
+      })
+    );
   });
 });

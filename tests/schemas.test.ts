@@ -242,6 +242,22 @@ describe('ESI Schema Validation', () => {
           accessToken: 'acc',
           refreshToken: 'ref',
           characterName: 'Pilot',
+          scopes: ['esi-skills.read_skills.v1'],
+        }).success
+      ).toBe(true);
+      expect(
+        CharacterAuthSchema.safeParse({
+          accessToken: 'acc',
+          refreshToken: 'ref',
+          characterName: 'Pilot',
+          scopes: [''],
+        }).success
+      ).toBe(false);
+      expect(
+        CharacterAuthSchema.safeParse({
+          accessToken: 'acc',
+          refreshToken: 'ref',
+          characterName: 'Pilot',
           extra: 'nope',
         }).success
       ).toBe(false);
@@ -403,12 +419,63 @@ describe('ESI Schema Validation', () => {
         name: null,
         isk: 1_000_000,
         locationName: null,
+        grantedScopes: null,
       });
       expect(fullStatusParsed.success).toBe(true);
       if (fullStatusParsed.success) {
         expect(fullStatusParsed.data.name).toBeUndefined();
         expect(fullStatusParsed.data.locationName).toBeUndefined();
+        expect(fullStatusParsed.data.grantedScopes).toBeUndefined();
         expect(fullStatusParsed.data.isk).toBe(1_000_000);
+      }
+
+      const withScopesParsed = CharacterStatusSchema.safeParse({
+        ...DEFAULT_OFFLINE_STATUS,
+        grantedScopes: ['esi-skills.read_skills.v1'],
+        activeSkillFinishAt: 1700001000000,
+        queueFinishAt: 1700500000000,
+        piTimers: [
+          {
+            planetId: 40000001,
+            planetName: 'Jita I',
+            systemName: 'Jita',
+            expiresAt: null,
+            status: 'Red',
+          },
+        ],
+        indyTimers: [
+          {
+            jobId: 501,
+            activityId: 9,
+            blueprintName: 'Reaction Formula',
+            runs: 4,
+            endAt: 1700009000000,
+            jobStatus: 'active',
+            status: 'Yellow',
+          },
+        ],
+      });
+      expect(withScopesParsed.success).toBe(true);
+      if (withScopesParsed.success) {
+        expect(withScopesParsed.data.grantedScopes).toEqual(['esi-skills.read_skills.v1']);
+        expect(withScopesParsed.data.activeSkillFinishAt).toBe(1700001000000);
+        expect(withScopesParsed.data.piTimers).toHaveLength(1);
+        expect(withScopesParsed.data.indyTimers).toHaveLength(1);
+      }
+
+      const nullTimersParsed = CharacterStatusSchema.safeParse({
+        ...DEFAULT_OFFLINE_STATUS,
+        activeSkillFinishAt: null,
+        queueFinishAt: null,
+        piTimers: null,
+        indyTimers: null,
+      });
+      expect(nullTimersParsed.success).toBe(true);
+      if (nullTimersParsed.success) {
+        expect(nullTimersParsed.data.activeSkillFinishAt).toBeUndefined();
+        expect(nullTimersParsed.data.queueFinishAt).toBeUndefined();
+        expect(nullTimersParsed.data.piTimers).toBeUndefined();
+        expect(nullTimersParsed.data.indyTimers).toBeUndefined();
       }
 
       const metricsOmittedLights = EsiMetricsUpdatePayloadSchema.safeParse({

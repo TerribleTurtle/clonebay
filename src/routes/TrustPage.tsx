@@ -7,7 +7,7 @@ export const metadata: RouteMetadata = {
   description:
     "How to verify Clone Bay's browser-only architecture, PKCE EVE SSO flow, Content Security Policy, CCP legal notice, and local data wipe.",
   alternates: {
-    canonical: '/trust/',
+    canonical: '/trust',
   },
 };
 

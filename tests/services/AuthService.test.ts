@@ -4,7 +4,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AuthService } from '../../src/services/AuthService';
 import { StatePersistenceService } from '../../src/services/StatePersistenceService';
 import { exchangeCodeForToken } from '../../src/services/esi/ssoClient';
-import { clearAuthDictionary, getAuthDictionary } from '../../src/auth/AuthRepository';
+import { addOrUpdateCharacter, clearAuthDictionary, getAuthDictionary } from '../../src/auth/AuthRepository';
+import {
+  CORE_CHORES_SCOPES,
+  CORP_DIRECTOR_SCOPES,
+  INTEL_COMMS_SCOPES,
+} from '../../src/config/scopePacks';
 import { CsrfError, SessionDataError, SsoError } from '../../src/errors/AuthErrors';
 import { useBoundStore } from '../../src/store/useBoundStore';
 import { DEFAULT_OFFLINE_STATUS } from '../../src/store/slices/types';
@@ -183,6 +188,84 @@ describe('AuthService', () => {
       Object.defineProperty(navigator, 'locks', {
         configurable: true,
         value: originalLocks,
+      });
+    }
+  });
+
+  it('persists returned JWT scopes on callback and updates grantedScopes on existing bound store character', async () => {
+    sessionStorage.setItem('oauth_state', 'expected-state');
+    sessionStorage.setItem('code_verifier', 'expected-verifier');
+    useBoundStore.getState().updateCharacterStatus('2112345678', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Pilot One',
+      authExpired: true,
+    });
+
+    vi.mocked(exchangeCodeForToken).mockResolvedValueOnce({
+      accessToken: 'fresh-access',
+      refreshToken: 'fresh-refresh',
+      expiresIn: 1199,
+      characterId: '2112345678',
+      characterName: 'Pilot One',
+      scopes: [...CORE_CHORES_SCOPES, ...INTEL_COMMS_SCOPES],
+    });
+
+    await AuthService.handleCallback('secret-code', 'expected-state', null, null);
+
+    expect((await getAuthDictionary())['2112345678']).toEqual({
+      accessToken: 'fresh-access',
+      refreshToken: 'fresh-refresh',
+      characterName: 'Pilot One',
+      scopes: [...CORE_CHORES_SCOPES, ...INTEL_COMMS_SCOPES],
+    });
+    expect(useBoundStore.getState().characters['2112345678']?.grantedScopes).toEqual([
+      ...CORE_CHORES_SCOPES,
+      ...INTEL_COMMS_SCOPES,
+    ]);
+  });
+
+  it('unions existing character scopes with newly requested scope packs during Add Scopes re-auth', async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: {
+        ...originalLocation,
+        href: '',
+        origin: 'https://clonebay.terribleturtles.dev',
+        search: '?characterId=2112345678&packs=corp',
+      },
+    });
+
+    try {
+      // Seed v1 record without explicit scopes array, carrying expired JWT with Intel & Comms scopes
+      const expiredJwt = `${btoa(JSON.stringify({ alg: 'RS256' }))}.${btoa(
+        JSON.stringify({
+          sub: 'CHARACTER:EVE:2112345678',
+          exp: 1000,
+          scp: [...CORE_CHORES_SCOPES, ...INTEL_COMMS_SCOPES],
+        })
+      )}.${btoa('sig')}`;
+      await addOrUpdateCharacter('2112345678', {
+        accessToken: expiredJwt,
+        refreshToken: 'ref-1',
+        characterName: 'Pilot One',
+      });
+
+      await AuthService.startLogin();
+
+      const authUrl = new URL(window.location.href);
+      const requestedScopes = (authUrl.searchParams.get('scope') ?? '').split(' ');
+      expect(requestedScopes).toEqual([
+        ...CORE_CHORES_SCOPES,
+        ...INTEL_COMMS_SCOPES,
+        ...CORP_DIRECTOR_SCOPES,
+      ]);
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        writable: true,
+        value: originalLocation,
       });
     }
   });

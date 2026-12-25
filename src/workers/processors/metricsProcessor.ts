@@ -1,4 +1,5 @@
 import { fetchSdeSystem } from "../../services/esi/sdeClient";
+import { ESI_SCOPE, hasGrantedScope } from "../../config/scopePacks";
 import { logger } from "../../utils/logger";
 import { mockFleet } from "../../utils/mockFleet";
 import type {
@@ -20,6 +21,8 @@ import {
   calculateMailStatus,
   calculateCloneStatus,
   calculateLocationStatus,
+  DEFAULT_WALLET_MIN_THRESHOLD,
+  DEFAULT_WALLET_YELLOW_THRESHOLD,
 } from "../../utils/thresholds";
 import { NameCacheService } from "../../services/NameCacheService";
 import type { IEsiService } from "../../services/esi/IEsiService";
@@ -54,6 +57,7 @@ export interface EsiMetricsContext {
   esiService: IEsiService;
   accessToken: string;
   nameCache?: NameCacheService;
+  grantedScopes?: ReadonlySet<string>;
 }
 
 export async function processMetrics(context: EsiMetricsContext) {
@@ -75,6 +79,7 @@ export async function processMetrics(context: EsiMetricsContext) {
     postMessage,
     esiService,
     accessToken,
+    grantedScopes,
   } = context;
   try {
     const mockChar = isMockMode
@@ -140,14 +145,22 @@ export async function processMetrics(context: EsiMetricsContext) {
       ? { count: marketOrdersResult.data.length }
       : undefined;
 
-    const walletStatus = calculateWalletStatus(isk);
-    const locationStatus = calculateLocationStatus(stationId, structureId);
-    const mailStatus = calculateMailStatus(mail?.total_unread_count);
-    const cloneStatus = calculateCloneStatus(clones?.last_clone_jump_date, now);
+    const canReadWallet = hasGrantedScope(grantedScopes, ESI_SCOPE.READ_WALLET);
+    const canReadLocation = hasGrantedScope(grantedScopes, ESI_SCOPE.READ_LOCATION);
+    const canReadMail = hasGrantedScope(grantedScopes, ESI_SCOPE.READ_MAIL);
+    const canReadClones = hasGrantedScope(grantedScopes, ESI_SCOPE.READ_CLONES);
+    const canReadSkills = hasGrantedScope(grantedScopes, ESI_SCOPE.READ_SKILLS);
 
-    const clonesContext = await buildClonesContext(clones || { jump_clones: [] }, nameCache);
-    const mailContext = await buildMailContext(charId, esiService, accessToken, nameCache);
-    const spContext = await buildSpContext(charId, totalSp, unallocatedSp, esiService, accessToken);
+    const walletStatus = canReadWallet
+      ? calculateWalletStatus(isk, DEFAULT_WALLET_MIN_THRESHOLD, DEFAULT_WALLET_YELLOW_THRESHOLD)
+      : 'Offline';
+    const locationStatus = canReadLocation ? calculateLocationStatus(stationId, structureId) : 'Offline';
+    const mailStatus = canReadMail ? calculateMailStatus(mail?.total_unread_count) : 'Offline';
+    const cloneStatus = canReadClones ? calculateCloneStatus(clones?.last_clone_jump_date, now) : 'Offline';
+
+    const clonesContext = canReadClones ? await buildClonesContext(clones || { jump_clones: [] }, nameCache) : undefined;
+    const mailContext = canReadMail ? await buildMailContext(charId, esiService, accessToken, nameCache) : undefined;
+    const spContext = canReadSkills ? await buildSpContext(charId, totalSp, unallocatedSp, esiService, accessToken) : undefined;
 
     postMessage({
       type: "ESI_METRICS_UPDATE",
@@ -187,6 +200,7 @@ export async function processMetrics(context: EsiMetricsContext) {
       type: "ESI_METRICS_UPDATE",
       payload: {
         characterId: charId,
+        isk: undefined,
         walletStatus: "Red",
         locationStatus: "Red",
         mailStatus: "Red",

@@ -21,6 +21,6 @@ Background polling (`esiWorker.ts` and `pollingLoop.ts`) refreshes character dat
 
 ## Links
 - Live Dashboard: https://clonebay.terribleturtles.dev/
-- Trust & Legal: https://clonebay.terribleturtles.dev/trust/
-- Privacy Policy: https://clonebay.terribleturtles.dev/privacy/
+- Trust & Legal: https://clonebay.terribleturtles.dev/trust
+- Privacy Policy: https://clonebay.terribleturtles.dev/privacy
 - Source Repository: https://github.com/TerribleTurtle/clonebay

@@ -134,6 +134,45 @@ describe('skillsProcessor', () => {
       payload: { characterId: 'char-1', dataType: 'skills', status: 'Red' }
     });
   });
+
+  it('emits absolute epoch-ms activeSkillFinishAt and queueFinishAt inside skillsContext', async () => {
+    const now = new Date('2026-06-03T10:00:00Z').getTime();
+    vi.setSystemTime(now);
+
+    const baseQueue = EsiSkillQueueSchema.parse(mockSkillQueueRaw[0]);
+    const activeFinish = now + 2 * 60 * 60 * 1000;
+    const queueFinish = now + 5 * 24 * 60 * 60 * 1000;
+    const mockQueue: EsiSkillQueue[] = [
+      {
+        ...baseQueue,
+        queue_position: 0,
+        start_date: new Date(now - 100000).toISOString(),
+        finish_date: new Date(activeFinish).toISOString(),
+      },
+      {
+        ...baseQueue,
+        queue_position: 1,
+        start_date: new Date(activeFinish).toISOString(),
+        finish_date: new Date(queueFinish).toISOString(),
+      },
+    ];
+    const validQueue = z.array(EsiSkillQueueSchema).parse(mockQueue);
+
+    await processSkills('char-1', { status: 'Green', cached: false, data: validQueue }, mockNameCache, mockPostMessage);
+
+    expect(mockPostMessage).toHaveBeenCalledWith({
+      type: 'ESI_DATA_UPDATE',
+      payload: {
+        characterId: 'char-1',
+        dataType: 'skills',
+        status: 'Green',
+        skillsContext: expect.objectContaining({
+          activeSkillFinishAt: activeFinish,
+          queueFinishAt: queueFinish,
+        }),
+      },
+    });
+  });
 });
 
 

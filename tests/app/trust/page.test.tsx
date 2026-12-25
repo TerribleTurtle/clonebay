@@ -27,7 +27,7 @@ describe('TrustPage', () => {
     expect(screen.getByText('clonebay.terribleturtles.dev')).toBeInTheDocument();
     expect(container.textContent).not.toContain('`');
     expect(trustMetadata.title).toBe('Trust & Legal | Clone Bay (Unofficial)');
-    expect(trustMetadata.alternates?.canonical).toBe('/trust/');
+    expect(trustMetadata.alternates?.canonical).toBe('/trust');
   });
 });
 

@@ -1,4 +1,6 @@
 import { getAuthDictionary } from "../auth/AuthRepository";
+import { extractJwtScopes } from "../auth/esiAuth";
+import { ALL_ESI_SCOPES, ESI_SCOPE, hasGrantedScope } from "../config/scopePacks";
 import { logger } from "../utils/logger";
 import { processNotifications } from "./processors/notificationProcessor";
 import { processStructures } from "./processors/structureProcessor";
@@ -40,12 +42,33 @@ function extractCorpIdsFromStructures(rawStructures: unknown): number[] {
   return Array.from(corpIds);
 }
 
+function resolveCharacterGrantedScopes(
+  tokenInfo: CharacterAuthToken | undefined,
+  isMockMode: boolean
+): string[] | null {
+  if (isMockMode) {
+    return [...ALL_ESI_SCOPES];
+  }
+  if (!tokenInfo) {
+    return null;
+  }
+  if (tokenInfo.scopes !== undefined) {
+    return [...tokenInfo.scopes];
+  }
+  return extractJwtScopes(tokenInfo.accessToken);
+}
+
 async function fetchMockNotificationsWithoutIdb(
   charId: string,
   workerContext: WorkerContext,
   esiService: IEsiService,
-  cache: EsiRequestCache
+  cache: EsiRequestCache,
+  grantedScopes?: ReadonlySet<string>
 ): Promise<void> {
+  if (!hasGrantedScope(grantedScopes, ESI_SCOPE.READ_NOTIFICATIONS)) {
+    workerContext.postMessage({ type: 'ESI_DATA_UPDATE', payload: { characterId: charId, dataType: 'war', status: 'Offline' } });
+    return;
+  }
   try {
     const notificationsResponse = await cache.getNotifications();
     if (notificationsResponse?.data) {
@@ -74,10 +97,15 @@ export async function fetchCharacterData(
       return { authExpired: false };
     }
     const accessToken = tokenInfo?.accessToken || "mock_token";
+    const resolvedScopes = resolveCharacterGrantedScopes(tokenInfo, isMockMode);
+    const grantedScopes = resolvedScopes !== null ? new Set(resolvedScopes) : undefined;
 
-    const cache = new EsiRequestCache(esiService, charId, accessToken);
+    const cache = new EsiRequestCache(esiService, charId, accessToken, grantedScopes);
 
-    const batchedPayload: Record<string, unknown> = { characterId: charId };
+    const batchedPayload: Record<string, unknown> = {
+      characterId: charId,
+      ...(resolvedScopes !== null ? { grantedScopes: resolvedScopes } : {}),
+    };
 
     const interceptorContext: WorkerContext = {
       ...workerContext,
@@ -85,7 +113,20 @@ export async function fetchCharacterData(
         if (typeof msg === 'object' && msg !== null) {
           const candidate: WorkerMsg = msg;
           if (candidate.type === 'ESI_DATA_UPDATE' && candidate.payload) {
-            const { dataType, status, data, skillsContext, piContext, indyContext, warContext, maxClones } = candidate.payload;
+            const {
+              dataType,
+              status,
+              data,
+              skillsContext,
+              activeSkillFinishAt,
+              queueFinishAt,
+              piContext,
+              piTimers,
+              indyContext,
+              indyTimers,
+              warContext,
+              maxClones,
+            } = candidate.payload;
             const stateKey =
               dataType === 'war'
                 ? 'warStatus'
@@ -96,9 +137,35 @@ export async function fetchCharacterData(
             if (dataType === 'structures' && status !== 'Offline' && Array.isArray(data)) {
               batchedPayload['structures'] = data;
             }
-            if (skillsContext) batchedPayload['skillsContext'] = skillsContext;
-            if (piContext) batchedPayload['piContext'] = piContext;
-            if (indyContext) batchedPayload['indyContext'] = indyContext;
+            if (dataType === 'skills') {
+              const ctxActiveFinish =
+                typeof skillsContext === 'object' &&
+                skillsContext !== null &&
+                'activeSkillFinishAt' in skillsContext &&
+                typeof skillsContext.activeSkillFinishAt === 'number'
+                  ? skillsContext.activeSkillFinishAt
+                  : undefined;
+              const ctxQueueFinish =
+                typeof skillsContext === 'object' &&
+                skillsContext !== null &&
+                'queueFinishAt' in skillsContext &&
+                typeof skillsContext.queueFinishAt === 'number'
+                  ? skillsContext.queueFinishAt
+                  : undefined;
+              if (skillsContext) batchedPayload['skillsContext'] = skillsContext;
+              batchedPayload['activeSkillFinishAt'] =
+                typeof activeSkillFinishAt === 'number' ? activeSkillFinishAt : ctxActiveFinish;
+              batchedPayload['queueFinishAt'] =
+                typeof queueFinishAt === 'number' ? queueFinishAt : ctxQueueFinish;
+            }
+            if (dataType === 'pi') {
+              if (piContext) batchedPayload['piContext'] = piContext;
+              batchedPayload['piTimers'] = Array.isArray(piTimers) ? piTimers : undefined;
+            }
+            if (dataType === 'industry') {
+              if (indyContext) batchedPayload['indyContext'] = indyContext;
+              batchedPayload['indyTimers'] = Array.isArray(indyTimers) ? indyTimers : undefined;
+            }
             const nestedWarContext =
               typeof data === 'object' && data !== null && 'warContext' in data
                 ? data.warContext
@@ -119,15 +186,15 @@ export async function fetchCharacterData(
     };
 
     const results = await Promise.allSettled([
-      fetchAndProcessMetrics(charId, tokenInfo?.characterName, isMockMode, interceptorContext, esiService, accessToken, nameCache, cache),
-      fetchAndProcessSkills(charId, interceptorContext, nameCache, cache),
-      fetchAndProcessIndustry(charId, interceptorContext, nameCache, cache),
-      fetchAndProcessPi(charId, interceptorContext, esiService, accessToken, nameCache, cache),
+      fetchAndProcessMetrics(charId, tokenInfo?.characterName, isMockMode, interceptorContext, esiService, accessToken, nameCache, cache, grantedScopes),
+      fetchAndProcessSkills(charId, interceptorContext, nameCache, cache, grantedScopes),
+      fetchAndProcessIndustry(charId, interceptorContext, nameCache, cache, grantedScopes),
+      fetchAndProcessPi(charId, interceptorContext, esiService, accessToken, nameCache, cache, grantedScopes),
       isMockMode
-        ? fetchMockNotificationsWithoutIdb(charId, interceptorContext, esiService, cache)
-        : fetchAndProcessNotifications(charId, interceptorContext, esiService, cache),
-      isMockMode ? Promise.resolve() : fetchAndProcessWalletJournal(charId, cache),
-      processStructures(charId, esiService, accessToken, structuresCache, (msg) => interceptorContext.postMessage(msg))
+        ? fetchMockNotificationsWithoutIdb(charId, interceptorContext, esiService, cache, grantedScopes)
+        : fetchAndProcessNotifications(charId, interceptorContext, esiService, cache, grantedScopes),
+      isMockMode ? Promise.resolve() : fetchAndProcessWalletJournal(charId, cache, grantedScopes),
+      processStructures(charId, esiService, accessToken, structuresCache, (msg) => interceptorContext.postMessage(msg), grantedScopes)
     ]);
 
     if (!isMockMode && confirmCharacterActive && !(await confirmCharacterActive())) {

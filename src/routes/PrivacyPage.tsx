@@ -6,7 +6,7 @@ export const metadata: RouteMetadata = {
   description:
     'Privacy protocol and zero-telemetry architecture for Clone Bay: local browser storage, direct CCP requests, and data wipe controls.',
   alternates: {
-    canonical: '/privacy/',
+    canonical: '/privacy',
   },
 };
 

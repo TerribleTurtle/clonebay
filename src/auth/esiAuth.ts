@@ -1,5 +1,6 @@
 import { logger } from '../utils/logger';
 import { ENV } from '../config/env';
+import { ALL_ESI_SCOPES, DEFAULT_ESI_SCOPES, mergeScopes } from '../config/scopePacks';
 import { OAuthExpiredError } from '../errors/AuthErrors';
 import {
   EsiOAuthErrorResponseSchema,
@@ -29,13 +30,20 @@ const CONFIRMED_OAUTH_EXPIRED_ERRORS = new Set([
 export interface ValidatedEveSsoJwt {
   characterId: string;
   characterName: string;
+  scopes: string[];
 }
 
-export async function decodeAndValidateEveSsoJwt(
-  accessToken: string,
-  clientId: string,
-  expectedCharacterId?: string
-): Promise<ValidatedEveSsoJwt> {
+export function normalizeJwtScopes(scp: string | readonly string[] | undefined): string[] {
+  if (typeof scp === 'string') {
+    return mergeScopes(scp.trim().split(/\s+/).filter(Boolean));
+  }
+  if (Array.isArray(scp)) {
+    return mergeScopes(scp);
+  }
+  return [];
+}
+
+function decodeJwtPayloadObject(accessToken: string): unknown {
   const tokenParts = accessToken.split('.');
   if (tokenParts.length !== EXPECTED_JWT_PARTS) {
     throw new Error('Invalid JWT format received from EVE SSO.');
@@ -46,7 +54,6 @@ export async function decodeAndValidateEveSsoJwt(
     payloadBase64 += '=';
   }
 
-  let payloadUnparsed: unknown;
   try {
     const payloadJson = decodeURIComponent(
       atob(payloadBase64)
@@ -55,11 +62,49 @@ export async function decodeAndValidateEveSsoJwt(
         .join('')
     );
     // eslint-disable-next-line no-restricted-syntax
-    payloadUnparsed = JSON.parse(payloadJson);
+    return JSON.parse(payloadJson);
   } catch {
     throw new Error('Failed to decode JWT payload.');
   }
+}
 
+/**
+ * Non-expiring JWT `scp` extractor for v1 tokens whose 20-minute `exp` may already have elapsed.
+ * Returns `null` when the token is not a decodable JWT payload object.
+ */
+export function extractJwtScopes(accessToken: string): string[] | null {
+  const tokenParts = accessToken.split('.');
+  if (tokenParts.length !== EXPECTED_JWT_PARTS) {
+    return null;
+  }
+  try {
+    const payload = decodeJwtPayloadObject(accessToken);
+    if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+      return null;
+    }
+    const rawScp: unknown = 'scp' in payload ? payload.scp : undefined;
+    if (rawScp === undefined) {
+      return [];
+    }
+    if (typeof rawScp === 'string') {
+      return normalizeJwtScopes(rawScp);
+    }
+    if (Array.isArray(rawScp) && rawScp.every((entry): entry is string => typeof entry === 'string')) {
+      return normalizeJwtScopes(rawScp);
+    }
+    return null;
+  } catch (err) {
+    logger.devWarn('Unable to extract JWT scopes from access token', err);
+    return null;
+  }
+}
+
+export async function decodeAndValidateEveSsoJwt(
+  accessToken: string,
+  clientId: string,
+  expectedCharacterId?: string
+): Promise<ValidatedEveSsoJwt> {
+  const payloadUnparsed = decodeJwtPayloadObject(accessToken);
   const payload = await EveSsoJwtPayloadSchema.parseAsync(payloadUnparsed);
 
   if (payload.azp !== undefined && payload.azp !== clientId) {
@@ -97,7 +142,11 @@ export async function decodeAndValidateEveSsoJwt(
     throw new Error("Missing 'sub' or 'name' claims in token payload.");
   }
 
-  return { characterId, characterName };
+  return {
+    characterId,
+    characterName,
+    scopes: normalizeJwtScopes(payload.scp),
+  };
 }
 
 async function parseOAuthErrorBody(response: Response): Promise<EsiOAuthErrorResponse | null> {
@@ -134,7 +183,7 @@ export async function fetchNewToken(
   characterId: string,
   currentRefreshToken: string,
   signal?: AbortSignal
-): Promise<{ accessToken: string; refreshToken?: string }> {
+): Promise<{ accessToken: string; refreshToken?: string; scopes: string[] }> {
   if (signal?.aborted) {
     throw new Error('Refresh token request timed out');
   }
@@ -165,11 +214,12 @@ export async function fetchNewToken(
       throw new Error('Invalid JSON response from EVE SSO token endpoint.');
     }
     const refreshData: EsiTokenRefreshResponse = await EsiTokenRefreshResponseSchema.parseAsync(rawData);
-    await decodeAndValidateEveSsoJwt(refreshData.access_token, clientId, characterId);
+    const { scopes } = await decodeAndValidateEveSsoJwt(refreshData.access_token, clientId, characterId);
     
     return {
       accessToken: refreshData.access_token,
-      ...(refreshData.refresh_token !== undefined ? { refreshToken: refreshData.refresh_token } : {})
+      ...(refreshData.refresh_token !== undefined ? { refreshToken: refreshData.refresh_token } : {}),
+      scopes,
     };
   } else {
     const message = `ESI OAuth Refresh failed with status ${refreshResponse.status}`;
@@ -184,26 +234,17 @@ export async function fetchNewToken(
 }
 
 
-export const ESI_SCOPES = [
-  "esi-skills.read_skillqueue.v1",
-  "esi-skills.read_skills.v1",
-  "esi-industry.read_character_jobs.v1",
-  "esi-planets.manage_planets.v1",
-  "esi-wallet.read_character_wallet.v1",
-  "esi-location.read_location.v1",
-  "esi-clones.read_clones.v1",
-  "esi-characters.read_fatigue.v1",
-  "esi-location.read_ship_type.v1",
-  "esi-mail.read_mail.v1",
-  "esi-contracts.read_character_contracts.v1",
-  "esi-markets.read_character_orders.v1",
-  "esi-characters.read_notifications.v1",
-  "esi-characters.read_corporation_roles.v1",
-  "esi-corporations.read_structures.v1"
-];
+export const ESI_SCOPES: readonly string[] = [...DEFAULT_ESI_SCOPES];
+export { ALL_ESI_SCOPES };
 
-export function buildEsiAuthUrl(redirectUri: string, clientId: string, state: string, codeChallenge: string): string {
-  const scopes = ESI_SCOPES.join(" ");
+export function buildEsiAuthUrl(
+  redirectUri: string,
+  clientId: string,
+  state: string,
+  codeChallenge: string,
+  requestedScopes: readonly string[] = ESI_SCOPES
+): string {
+  const scopes = mergeScopes(requestedScopes).join(" ");
 
   const params = new URLSearchParams({
     response_type: "code",

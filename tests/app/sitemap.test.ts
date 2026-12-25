@@ -10,8 +10,8 @@ describe('public/sitemap.xml & public/robots.txt', () => {
 
     expect(urls).toEqual([
       `${SITE_URL}/`,
-      `${SITE_URL}/trust/`,
-      `${SITE_URL}/privacy/`,
+      `${SITE_URL}/trust`,
+      `${SITE_URL}/privacy`,
     ]);
     expect(urls).not.toContain(`${SITE_URL}/auth/login`);
     expect(urls).not.toContain(`${SITE_URL}/auth/login/`);

@@ -195,6 +195,67 @@ describe('piProcessor', () => {
       processPi('char-1', { status: 'Green', cached: true, data: twoPlanets }, mockEsiService, 'token', mockNameCache, mockPostMessage)
     ).rejects.toBe(expiredErr);
   });
+
+  it('emits sorted epoch-ms piTimers including stopped extractors with null expiresAt', async () => {
+    const now = new Date('2026-06-03T10:00:00Z').getTime();
+    vi.setSystemTime(now);
+
+    const basePlanet = EsiPlanetSchema.parse(mockPlanetsRaw[0]);
+    const twoPlanets = [
+      { ...basePlanet, planet_id: 40000001, solar_system_id: 30000142, planet_type: 'barren' as const },
+      { ...basePlanet, planet_id: 40000002, solar_system_id: 30000142, planet_type: 'temperate' as const },
+    ];
+    const baseLayout = EsiPlanetLayoutSchema.parse(piLayoutRaw);
+    const soonExpiry = now + 6 * 60 * 60 * 1000;
+    const stoppedPin = { ...baseLayout.pins![0] };
+    delete stoppedPin.expiry_time;
+
+    mockNameCache.resolveIdsToNames.mockResolvedValue({
+      30000142: 'Jita',
+      40000001: 'Jita I',
+      40000002: 'Jita II',
+    });
+    mockEsiService.industry.getPlanetLayout
+      .mockResolvedValueOnce({
+        status: 'Green',
+        cached: false,
+        data: { ...baseLayout, pins: [{ ...baseLayout.pins![0], expiry_time: new Date(soonExpiry).toISOString() }] },
+      })
+      .mockResolvedValueOnce({
+        status: 'Green',
+        cached: false,
+        data: { ...baseLayout, pins: [stoppedPin] },
+      });
+
+    await processPi('char-1', { status: 'Green', cached: false, data: twoPlanets }, mockEsiService, 'token', mockNameCache, mockPostMessage);
+
+    expect(mockPostMessage).toHaveBeenCalledWith({
+      type: 'ESI_DATA_UPDATE',
+      payload: expect.objectContaining({
+        characterId: 'char-1',
+        dataType: 'pi',
+        status: 'Red',
+        piTimers: [
+          {
+            planetId: 40000002,
+            planetName: 'Jita II',
+            systemName: 'Jita',
+            planetType: 'temperate',
+            expiresAt: null,
+            status: 'Red',
+          },
+          {
+            planetId: 40000001,
+            planetName: 'Jita I',
+            systemName: 'Jita',
+            planetType: 'barren',
+            expiresAt: soonExpiry,
+            status: 'Yellow',
+          },
+        ],
+      }),
+    });
+  });
 });
 
 

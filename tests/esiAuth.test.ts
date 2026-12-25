@@ -1,6 +1,14 @@
 /* eslint-disable max-lines */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { buildEsiAuthUrl, ESI_SCOPES } from '../src/auth/esiAuth';
+import { buildEsiAuthUrl, ESI_SCOPES, ALL_ESI_SCOPES, extractJwtScopes } from '../src/auth/esiAuth';
+import {
+  CORE_CHORES_SCOPES,
+  CORP_DIRECTOR_SCOPES,
+  ESI_SCOPE,
+  INTEL_COMMS_SCOPES,
+  PI_SCOPE_READ_ONLY_NOTE,
+  SCOPE_PACKS,
+} from '../src/config/scopePacks';
 import { refreshAccessToken } from '../src/auth/tokenRefresh';
 import { addOrUpdateCharacter, clearAuthDictionary, getAuthDictionary, removeCharacter } from '../src/auth/AuthRepository';
 import { OAuthExpiredError } from '../src/errors/AuthErrors';
@@ -38,6 +46,73 @@ describe('esiAuth', () => {
       expect(expectedScopes).toContain('esi-skills.read_skillqueue.v1');
       expect(expectedScopes).toContain('esi-wallet.read_character_wallet.v1');
       expect(expectedScopes).toContain('esi-industry.read_character_jobs.v1');
+      expect(ESI_SCOPES).toEqual(CORE_CHORES_SCOPES);
+      expect(ALL_ESI_SCOPES).toEqual([
+        ...CORE_CHORES_SCOPES,
+        ...INTEL_COMMS_SCOPES,
+        ...CORP_DIRECTOR_SCOPES,
+      ]);
+      expect(new Set(ALL_ESI_SCOPES).size).toBe(15);
+    });
+
+    it('documents Core Chores, Intel & Comms, and Corp Director packs with PI read-only note and supports custom scope subsets', () => {
+      const corePack = SCOPE_PACKS.find((p) => p.id === 'core');
+      const intelPack = SCOPE_PACKS.find((p) => p.id === 'intel');
+      const corpPack = SCOPE_PACKS.find((p) => p.id === 'corp');
+
+      expect(corePack?.defaultEnabled).toBe(true);
+      expect(intelPack?.defaultEnabled).toBe(false);
+      expect(corpPack?.defaultEnabled).toBe(false);
+      expect(corePack?.scopeNotes?.[ESI_SCOPE.MANAGE_PLANETS]).toBe(PI_SCOPE_READ_ONLY_NOTE);
+
+      const customUrl = new URL(
+        buildEsiAuthUrl(
+          'https://clonebay.terribleturtles.dev/auth/callback',
+          'client-1',
+          'state-1',
+          'challenge-1',
+          [...CORE_CHORES_SCOPES, ESI_SCOPE.READ_MAIL, ESI_SCOPE.READ_MAIL]
+        )
+      );
+      expect(customUrl.searchParams.get('scope')).toBe(
+        [...CORE_CHORES_SCOPES, ESI_SCOPE.READ_MAIL].join(' ')
+      );
+    });
+  });
+
+  describe('extractJwtScopes', () => {
+    function makeToken(payload: unknown): string {
+      const header = btoa(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+      const body = btoa(JSON.stringify(payload));
+      return `${header}.${body}.${btoa('sig')}`;
+    }
+
+    it('extracts array and single-string scp claims even when exp is expired', () => {
+      const expiredArrayJwt = makeToken({
+        sub: 'CHARACTER:EVE:123',
+        exp: 1000,
+        scp: [ESI_SCOPE.READ_SKILLS, ESI_SCOPE.READ_WALLET, ESI_SCOPE.READ_SKILLS],
+      });
+      expect(extractJwtScopes(expiredArrayJwt)).toEqual([
+        ESI_SCOPE.READ_SKILLS,
+        ESI_SCOPE.READ_WALLET,
+      ]);
+
+      const expiredSingleJwt = makeToken({
+        sub: 'CHARACTER:EVE:123',
+        exp: 1000,
+        scp: ESI_SCOPE.READ_SKILLQUEUE,
+      });
+      expect(extractJwtScopes(expiredSingleJwt)).toEqual([ESI_SCOPE.READ_SKILLQUEUE]);
+
+      const noScpJwt = makeToken({ sub: 'CHARACTER:EVE:123', exp: 1000 });
+      expect(extractJwtScopes(noScpJwt)).toEqual([]);
+    });
+
+    it('returns null for opaque non-JWT tokens or malformed scp claims', () => {
+      expect(extractJwtScopes('opaque-non-jwt-token')).toBeNull();
+      expect(extractJwtScopes('bad.!!!not-base64!!!.sig')).toBeNull();
+      expect(extractJwtScopes(makeToken({ scp: { invalid: true } }))).toBeNull();
     });
   });
 
@@ -209,7 +284,8 @@ describe('esiAuth', () => {
       expect(dict['char-1']).toEqual({
         accessToken: newAccessJwt,
         refreshToken: 'new-refresh-token',
-        characterName: 'Char 1'
+        characterName: 'Char 1',
+        scopes: ['esi-skills.read_skills.v1', 'esi-skills.read_skillqueue.v1'],
       });
     });
 

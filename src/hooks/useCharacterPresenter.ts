@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
 import { CharacterStatus, StatusLight } from '../store/slices/types';
+import { useCharacterConfigStore } from '../store/useCharacterConfigStore';
+import { useSettingsStore } from '../store/useSettingsStore';
 import { formatFatigueTimer } from '../utils/formatters';
+import { calculateWalletStatus } from '../utils/thresholds/wallet';
 
 export type PresenterStatus = 'green' | 'yellow' | 'red' | 'offline';
 
@@ -16,6 +19,12 @@ export function mapStatus(s: StatusLight): PresenterStatus {
 
 // eslint-disable-next-line react-hooks/purity
 export function useCharacterPresenter(status: CharacterStatus | undefined, characterId: string, nowMs: number = Date.now()) {
+  const globalWalletRed = useSettingsStore((state) => state.walletRedThreshold);
+  const globalWalletYellow = useSettingsStore((state) => state.walletYellowThreshold);
+  const walletOverrides = useCharacterConfigStore(
+    (state) => state.configs[characterId]?.overrides
+  );
+
   const clonesContext = status?.clonesContext;
   const clonesContextGroups = useMemo(() => {
     if (!clonesContext) return undefined;
@@ -53,7 +62,15 @@ export function useCharacterPresenter(status: CharacterStatus | undefined, chara
   const activeOrders = status.marketOrders ? (Array.isArray(status.marketOrders) ? status.marketOrders.length : status.marketOrders.count) : 0;
   const unreadMail = status.mail?.total_unread_count !== undefined ? status.mail.total_unread_count : 0;
 
-
+  const effectiveWalletRed = walletOverrides?.walletRed ?? globalWalletRed;
+  const effectiveWalletYellow = walletOverrides?.walletYellow ?? globalWalletYellow;
+  const walletStatusLight: StatusLight = status.authExpired
+    ? 'Offline'
+    : status.isk === undefined
+      ? status.walletStatus === 'Red'
+        ? 'Red'
+        : 'Offline'
+      : calculateWalletStatus(status.isk, effectiveWalletRed, effectiveWalletYellow);
 
   const metrics = {
     clonesCount,
@@ -73,7 +90,8 @@ export function useCharacterPresenter(status: CharacterStatus | undefined, chara
     pi: mapStatus(status.pi),
     indy: mapStatus(status.industry),
     mail: mapStatus(status.mailStatus),
-    war: mapStatus(status.warStatus)
+    war: mapStatus(status.warStatus),
+    wallet: mapStatus(walletStatusLight),
   };
 
   const alerts = {
@@ -84,9 +102,23 @@ export function useCharacterPresenter(status: CharacterStatus | undefined, chara
     war: status.warContext?.alerts
   };
 
+  const timers = {
+    activeSkillFinishAt:
+      status.skills === 'Offline'
+        ? undefined
+        : (status.activeSkillFinishAt ?? status.skillsContext?.activeSkillFinishAt),
+    queueFinishAt:
+      status.skills === 'Offline'
+        ? undefined
+        : (status.queueFinishAt ?? status.skillsContext?.queueFinishAt),
+    piTimers: status.piTimers,
+    indyTimers: status.indyTimers,
+  };
+
   return {
     displayName,
     authExpired: Boolean(status.authExpired),
+    grantedScopes: status.grantedScopes,
     locationText,
     isk,
     totalSp,
@@ -94,6 +126,7 @@ export function useCharacterPresenter(status: CharacterStatus | undefined, chara
     metrics,
     statuses,
     alerts,
+    timers,
     stationName: status.stationName,
     structureId: status.structureId,
   };
