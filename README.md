@@ -1,53 +1,91 @@
 <!-- markdownlint-disable MD013 -->
 # Clone Bay
 
-A web dashboard I built with React, Vite, and Tailwind CSS so I can check on several EVE Online characters without alt-tabbing between clients.
+A zero-install, browser-only "chore radar" for EVE Online multiboxers (3-15+ alts). Check skill queues, planetary extraction timers, industry jobs, and wallet alerts across all your characters in one tab without alt-tabbing between clients or handing tokens to a third-party server.
+
+Live App: [clonebay.terribleturtles.dev](https://clonebay.terribleturtles.dev) (click **Try Demo Fleet** to explore the full UI with zero login)
 
 > [!NOTE]
 > **Unofficial Fan Project Callout**: Clone Bay is an unofficial, community-created open-source fan project. It is not affiliated with, endorsed by, or sponsored by CCP Games. All EVE Online assets and intellectual property belong to CCP hf. See the [Legal Notice](#legal--ccp-games-notice) below.
 
 ---
 
-## The Problem
+## Visual Preview (Live Demo Fleet)
 
-Running multiple EVE Online accounts usually means cycling through client logins just to check skill queues, PI extractors, and industry jobs. Most existing tools are either desktop utilities or alliance web stacks that need their own server and database.
+### Command Bar & Cards View
 
-## The Solution
+Alert-first sorting, fleet-wide Red/Yellow/Green counts, combined ISK, inline urgent warnings, and live tab badge (`(N!) Clone Bay`).
 
-Clone Bay shows a read-only overview of all your characters on one page: skill queues, industry jobs, PI extractors and other timers. It reads this from ESI, so you don't need to be logged in to the game.
+![Clone Bay Demo Fleet Cards view showing Command Bar and four pilot cards](docs/screenshots/demo-cards.png)
 
-### Core Features
+### Compact Table View
 
-- Multi-character EVE SSO using OAuth 2.0 PKCE (state-first callback verification with immediate URL query scrubbing, plus shared JWT `iss`, `aud`/`azp`, `exp`, and `sub` claim validation across login and token refresh; no client secret stored or needed). Coordinates cross-tab rotating refresh tokens via Web Locks and surfaces per-character `OAuth Session Expired` re-authentication banners while keeping last-known cached telemetry visible.
-- Traffic light dashboard with Green, Yellow, and Red status per character across queues, jobs, and alerts.
-- Timers and character telemetry:
-  - Skill queues: training progress, completion times, and empty queue warnings.
-  - Planetary Interaction (PI): extractor cycle tracking and program expiration alerts.
-  - Industry jobs: manufacturing, research, and invention job states and completion countdowns.
-  - Character overview: jump fatigue, clone locations, current ship and location, wallet balance, notifications, and structure status.
-- Static Single Page Application (SPA) that runs in your browser with no backend.
+Dense, scannable layout designed for 3-15+ alts with next-timer countdowns and one-click detail inspection.
+
+![Clone Bay Demo Fleet Compact Table view showing pilot rows, telemetry lights, and next timers](docs/screenshots/demo-table.png)
+
+### Pilot Detail Drawer
+
+Native `<dialog>` drawer with live 1-second countdowns for skills, PI, and industry jobs, plus per-pilot progressive OAuth scope packs.
+
+![Clone Bay Pilot Detail Drawer showing skill queue, PI, industry timers, and OAuth scope packs](docs/screenshots/demo-drawer.png)
 
 ---
 
-## Privacy Model & Architecture
+## Why Clone Bay (and What It Is Not)
 
-Clone Bay has no central servers, no user accounts, and no database:
+Running multiple EVE accounts usually means cycling through clients just to see which PI extractor went dormant, whose skill queue ran dry, or which industry slot finished. Most existing tools are either desktop utilities or alliance web stacks that require their own server and database.
 
-- All authentication and game data queries go directly from your browser to CCP Games' official endpoints:
-  - `https://login.eveonline.com`: EVE SSO authentication and token refresh.
+Clone Bay is built to answer one question in five seconds from any browser tab: which alt needs attention right now?
+
+### Core Features
+
+- Action-first fleet triage: Fleet summary bar (Red/Yellow/Green pilot counts, combined ISK, last-updated timestamp with manual Refresh Now), Alert-First / Pilot Name / Highest ISK sorting, Cards and Compact Table views, inline urgent alerts, and a `(N!) Clone Bay` browser tab alert badge.
+- Pilot Detail Drawer: Live 1-second countdowns for active skills, queue completion, PI extractors, and industry jobs, plus jump clones, fatigue, active ship, orders/mail, and per-pilot scope-pack controls.
+- Instant isolated Demo Fleet: Click Try Demo Fleet on the landing screen to preview Cards, Table, and Detail Drawer flows immediately without logging in or modifying any saved live browser data.
+- Progressive OAuth scopes (per pilot): Start small and add scopes per character only if you want them:
+  - Core Chores (Default, 7 scopes): Skill queue, skills, industry jobs, planetary interaction (`esi-planets.manage_planets.v1` - CCP does not offer a `read_planets` scope name; ESI PI endpoints are strictly read-only), wallet balance, jump clones, and jump fatigue.
+  - Intel & Comms (Opt-in, 5 scopes): Current location, active ship, unread mail, contracts, and market orders.
+  - Corp Director (Opt-in, 3 scopes): Corporation roles, structure fuel/vulnerability timers, and war notifications.
+  - Background polling checks each pilot's granted JWT `scp` claim before issuing authenticated ESI calls so locked optional panels never trigger 403 error-limit cascades. Re-authenticating an expired pilot opens a scope-pack picker so you can keep current packs or downgrade to Core Chores only.
+- Off-thread ESI polling & multi-tab PKCE: OAuth 2.0 PKCE (state-first callback verification, URL query scrubbing, shared JWT claim validation, Web Locks cross-tab refresh token coordination) plus a dedicated ES module Web Worker that respects ETag/`Expires` caches, `X-ESI-Error-Limit-Remain`, 429/5xx backoff, and EVE's daily downtime (11:00-11:15 UTC).
+
+### Explicit Non-Goals
+
+Clone Bay stays intentionally focused and does not try to replace:
+
+- Multi-year skill-plan optimizers (use EVEMon).
+- Full asset, inventory, or net-worth accounting suites (use jEveAssets).
+- Server-backed offline Discord or mobile push alerts (those require storing your tokens on a remote server, which Clone Bay refuses to do).
+
+---
+
+## OpSec & Privacy Model ("Verify, Don't Trust")
+
+Clone Bay has no backend server, user accounts, central token database, or analytics:
+
+- Direct-to-CCP traffic only: Every auth flow and game data request goes straight from your browser to CCP Games' official endpoints:
+  - `https://login.eveonline.com`: EVE SSO PKCE authentication and token refresh.
   - `https://esi.evetech.net`: EVE Swagger Interface (ESI) game data.
   - `https://images.evetech.net`: Character portraits.
-- Client-side storage stays inside your browser:
-  - `eve_auth_tokens` (IndexedDB): Access and refresh tokens stored locally as plain JSON and isolated by the browser's Same-Origin Policy (no application-level encryption).
-  - ESI response cache (IndexedDB): Cached `GET` API responses keyed by the full request URL (`https://esi.evetech.net/...`) to respect CCP cache headers; non-`GET` requests such as `POST /latest/universe/names/` bypass URL caching and merge resolved names atomically into `eve_name_cache`.
-  - Name, SDE, and character caches (IndexedDB): Entity names (`eve_name_cache`), Static Data Export solar system names (`sde_system_*`, fetched via the shared ESI client alongside `/universe/systems/*` response cache entries), notifications (`eve_notifications_<characterId>`), and wallet journal entries (`eve_wallet_journal_<characterId>`).
-  - Local UI preferences & cached state (`localStorage`): User settings (`clonebay-settings`, `eve_mock_mode`), dashboard character state (`clonebay-storage`, holding character names, status lights, ISK/SP/ship/location/clones/fatigue summaries, `mailContext`, `structures`, and `lastPolled`), character config (`eve-character-config-storage`), and diagnostics (`eve-log-store`, with automatic redaction of Bearer tokens, JWTs, OAuth parameters, and sensitive keys). Persisted `localStorage` envelopes, IndexedDB records, and Web Worker `MessageEvent` payloads are validated against strict Zod schemas at runtime. Mock Mode runs isolated from live IndexedDB caches, live portrait requests, and live SDE lookups.
-  - Ephemeral PKCE parameters (`sessionStorage`): `oauth_state` and `code_verifier`, verified before evaluating OAuth callback errors and purged along with callback URL query parameters as soon as login completes or fails.
-- Static Security Headers & Content Security Policy: `public/_headers` ships `Cross-Origin-Opener-Policy: same-origin`, `Strict-Transport-Security`, and a static `script-src 'self'` Content Security Policy (no `'unsafe-eval'`, no `'unsafe-inline'` for scripts, `base-uri 'none'`, `form-action 'none'`, and `upgrade-insecure-requests`, with self-hosted `@fontsource` fonts). `node scripts/verify-dist.mjs` verifies the built `dist/` bundle in CI and `npm run deploy:prod` to confirm zero inline scripts, valid `_headers`, and no `dist/404.html` (preserving Cloudflare Pages SPA routing).
-- Per-pilot removal & terminal wipe: Removing an individual character stops polling, deletes that character's IndexedDB credentials, notifications, wallet journal, character ESI caches, orphaned corporation structure caches (plus `eve_name_cache`, `/wars/*`, `/universe/systems/*`, and `sde_system_*` caches when removing the last pilot), character config, and diagnostic log entries across open tabs. A full wipe control (`/trust`, `/settings`, and the legacy domain notice) stops background polling, cancels pending debounced persistence writes, resets all in-memory Zustand stores and serialization caches, clears `localStorage` and `sessionStorage` in isolated steps (broadcasting a cross-tab clear event so sibling tabs also stop polling and re-clear IndexedDB), and clears stored IndexedDB tokens and caches.
-- Zero telemetry: No Google Analytics, Sentry, tracking scripts, or tracking cookies are included.
+- Browser-enforced static CSP: `public/_headers` ships `Cross-Origin-Opener-Policy: same-origin`, `Strict-Transport-Security`, and a static `script-src 'self'` Content Security Policy (no `'unsafe-eval'`, no `'unsafe-inline'` for scripts, `connect-src 'self' https://esi.evetech.net https://login.eveonline.com`, `worker-src 'self'`, `base-uri 'none'`, `form-action 'none'`, and self-hosted `@fontsource` fonts). `node scripts/verify-dist.mjs` checks every build in CI to confirm zero inline scripts, valid `_headers`, and no `dist/404.html`.
+- Client-side storage stays in your browser:
+  - `eve_auth_tokens` (IndexedDB): Access and refresh tokens plus granted scope lists stored locally as plain JSON and isolated by the browser's Same-Origin Policy (no application-level encryption).
+  - ESI, name, SDE, and notification caches (IndexedDB): Cached `GET` ESI responses keyed by full URL, `eve_name_cache`, `sde_system_*`, and `eve_notifications_<characterId>` (legacy `eve_wallet_journal_<characterId>` entries are no longer fetched and are purged on pilot removal or wipe).
+  - Local preferences & cached dashboard state (`localStorage`): `clonebay-settings`, `clonebay-storage`, `eve-character-config-storage`, `eve-log-store` (with automatic token/JWT redaction), and `eve_mock_mode`. Persisted envelopes, IndexedDB records, and Web Worker messages are validated with strict Zod schemas at runtime. Demo Fleet / Mock Mode suppresses live `clonebay-storage` writes and isolates name/ESI lookups.
+  - Ephemeral PKCE parameters (`sessionStorage`): `oauth_state` and `code_verifier`, purged alongside callback URL query parameters as soon as login completes or fails.
+- Per-pilot removal & full local kill-switch: Removing a pilot purges that character's tokens, caches, orphaned structure caches, config, and logs across open tabs. Full local wipes on `/trust` and `/settings` stop polling, cancel pending persistence writes, reset all in-memory stores, and clear `IndexedDB`, `localStorage`, and `sessionStorage` across open tabs. You can also revoke tokens on CCP's side anytime via [developers.eveonline.com/authorized-apps](https://developers.eveonline.com/authorized-apps).
+- Zero telemetry: No Google Analytics, Sentry, tracking scripts, or tracking cookies.
 
-For full details, see the [Privacy Policy](PRIVACY.md) and [Security Policy](SECURITY.md).
+You can verify all of this in 30 seconds on [/trust](https://clonebay.terribleturtles.dev/trust) or in your browser's DevTools Network and Application tabs. For full details, see [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md).
+
+---
+
+## How This Is Built (AI Transparency)
+
+AI coding tools write most of the code; I own the product design, EVE domain choices, security boundaries, testing, and ongoing maintenance.
+
+Rather than asking anyone to take that on faith, the architecture is designed to keep the trust surface small and verifiable: no backend server to store or leak tokens, a browser-enforced `script-src 'self'` CSP locking network egress to CCP only, minimal opt-in OAuth scopes, MIT-licensed source code in this repository, and 480+ automated tests plus dist/CSP verification running in CI.
 
 ---
 
@@ -72,26 +110,29 @@ To use EVE SSO locally, register an application on CCP's developer portal:
 
 1. Visit [developers.eveonline.com](https://developers.eveonline.com/applications) and log in.
 2. Click Create Application.
-3. Set a name (e.g. `Clone Bay Local Dev`).
+3. Set a name (for example, `Clone Bay Local Dev`).
 4. Set Connection Type to `Authentication & API Access`.
 5. Set Callback URL to `http://localhost:3006/auth/callback`.
 6. Enable PKCE (no `client_secret` is generated or needed).
-7. Select the 15 OAuth scopes below:
-   - `esi-skills.read_skillqueue.v1`
-   - `esi-skills.read_skills.v1`
-   - `esi-industry.read_character_jobs.v1`
-   - `esi-planets.manage_planets.v1`
-   - `esi-wallet.read_character_wallet.v1`
-   - `esi-location.read_location.v1`
-   - `esi-clones.read_clones.v1`
-   - `esi-characters.read_fatigue.v1`
-   - `esi-location.read_ship_type.v1`
-   - `esi-mail.read_mail.v1`
-   - `esi-contracts.read_character_contracts.v1`
-   - `esi-markets.read_character_orders.v1`
-   - `esi-characters.read_notifications.v1`
-   - `esi-characters.read_corporation_roles.v1`
-   - `esi-corporations.read_structures.v1`
+7. Select the 15 scopes supported across the three scope packs (Clone Bay requests only the packs you enable per character):
+   - Core Chores (Default, 7 scopes):
+     - `esi-skills.read_skillqueue.v1`
+     - `esi-skills.read_skills.v1`
+     - `esi-industry.read_character_jobs.v1`
+     - `esi-planets.manage_planets.v1` *(CCP does not offer a `read_planets` scope name; ESI PI endpoints are strictly read-only)*
+     - `esi-wallet.read_character_wallet.v1`
+     - `esi-clones.read_clones.v1`
+     - `esi-characters.read_fatigue.v1`
+   - Intel & Comms (Opt-in, 5 scopes):
+     - `esi-location.read_location.v1`
+     - `esi-location.read_ship_type.v1`
+     - `esi-mail.read_mail.v1`
+     - `esi-contracts.read_character_contracts.v1`
+     - `esi-markets.read_character_orders.v1`
+   - Corp Director (Opt-in, 3 scopes):
+     - `esi-characters.read_corporation_roles.v1`
+     - `esi-corporations.read_structures.v1`
+     - `esi-characters.read_notifications.v1`
 8. Save the application and copy your Client ID.
 
 ### 3. Configure Environment Variables
@@ -160,12 +201,6 @@ Clone Bay is built as a static Vite Single Page Application:
    ```
 
    The live app is hosted at [https://clonebay.terribleturtles.dev](https://clonebay.terribleturtles.dev). During the domain transition, the legacy `clonebay.app` host shows a migration notice so returning users can wipe old browser data and move over cleanly.
-
----
-
-## How this is built
-
-AI writes the code; I handle the design, testing, and maintenance.
 
 ---
 

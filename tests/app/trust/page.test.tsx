@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import TrustPage, { metadata as trustMetadata } from '../../../src/routes/TrustPage';
+import { PI_SCOPE_READ_ONLY_NOTE } from '../../../src/config/scopePacks';
 import { useDataWipe } from '../../../src/hooks/useDataWipe';
 
 vi.mock('../../../src/hooks/useDataWipe', () => ({
@@ -29,5 +30,21 @@ describe('TrustPage', () => {
     expect(trustMetadata.title).toBe('Trust & Legal | Clone Bay (Unofficial)');
     expect(trustMetadata.alternates?.canonical).toBe('/trust');
   });
-});
 
+  it('renders progressive scope packs, static script-src CSP, and candid AI disclosure', () => {
+    const mockHandleWipeData = vi.fn();
+    (useDataWipe as ReturnType<typeof vi.fn>).mockReturnValue({ handleWipeData: mockHandleWipeData });
+
+    render(<TrustPage />);
+    expect(screen.getByText('Core Chores')).toBeInTheDocument();
+    expect(screen.getByText('Intel & Comms')).toBeInTheDocument();
+    expect(screen.getByText('Corp Director')).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(PI_SCOPE_READ_ONLY_NOTE, 'i'))).toBeInTheDocument();
+    expect(screen.getByText(/default-src 'self'; script-src 'self';/i)).toBeInTheDocument();
+    expect(screen.getByText(/AI Transparency/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Revoke on CCP Portal/i })).toHaveAttribute(
+      'href',
+      'https://developers.eveonline.com/authorized-apps'
+    );
+  });
+});
