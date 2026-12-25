@@ -123,7 +123,7 @@ async function pollData(
   isCurrentGeneration: () => boolean
 ): Promise<void> {
   const isMockMode = activeMockMode;
-  const nameCache = new NameCacheService(esiService.universe);
+  const nameCache = new NameCacheService(esiService.universe, !isMockMode);
   const structuresCache = new Map<
     number,
     Promise<EsiResponse<EsiCorporationStructure[]> | null>

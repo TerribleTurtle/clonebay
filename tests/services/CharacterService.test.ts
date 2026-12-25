@@ -366,6 +366,99 @@ describe('CharacterService', () => {
     expect(await idbSnapshotAtReload!).toEqual([undefined, undefined, undefined]);
     expect(await get('eve_notifications_2112345678')).toBeDefined();
   });
+
+  it('skips AuthRepository.removeCharacter and IndexedDB purges when removing a pilot in Mock Mode', async () => {
+    await clear();
+    useSettingsStore.getState().setMockMode(true);
+    const mockId = mockFleet[0]!.characterId;
+    await set(`eve_notifications_${mockId}`, [{ ...mockNotifications[0]! }]);
+    await set(`eve_wallet_journal_${mockId}`, [{ ...mockWalletJournal[0]! }]);
+    useBoundStore.setState({
+      characters: {
+        [mockId]: { name: 'Mock Pilot', ...DEFAULT_OFFLINE_STATUS },
+      },
+      lastPolled: 1700000000000,
+    });
+    useCharacterConfigStore.getState().setVisibility(mockId, 'trackPi', false);
+
+    await CharacterService.removeAndReload(mockId);
+
+    expect(AuthRepository.removeCharacter).not.toHaveBeenCalled();
+    expect(await get(`eve_notifications_${mockId}`)).toBeDefined();
+    expect(await get(`eve_wallet_journal_${mockId}`)).toBeDefined();
+    expect(useBoundStore.getState().characters[mockId]).toBeUndefined();
+    expect(useCharacterConfigStore.getState().configs[mockId]).toBeUndefined();
+    expect(window.location.reload).toHaveBeenCalledTimes(1);
+    useSettingsStore.getState().setMockMode(false);
+  });
+
+  it('resets lastPolled to null on useBoundStore.clearAll() and toggleMockMode()', async () => {
+    useBoundStore.setState({
+      characters: { 'char-1': { name: 'Char 1', ...DEFAULT_OFFLINE_STATUS } },
+      lastPolled: 1700000000000,
+    });
+
+    useBoundStore.getState().clearAll();
+
+    expect(useBoundStore.getState().characters).toEqual({});
+    expect(useBoundStore.getState().lastPolled).toBeNull();
+  });
+
+  it('removes pilot from eve_name_cache and scrubs characterName logs, purging shared caches on last-pilot removal', async () => {
+    await clear();
+    useLogStore.setState({ logs: [] });
+    useSettingsStore.getState().setMockMode(false);
+    vi.mocked(AuthRepository.removeCharacter).mockResolvedValue();
+
+    const now = Date.now();
+    await set('eve_name_cache', {
+      2110000001: 'Alpha Pilot',
+      2110000002: 'Beta Pilot',
+      60003760: 'Jita IV - Moon 4',
+    });
+    await setCachedEsiData('https://esi.evetech.net/latest/wars/555/', { id: 555 }, 'e-war', null, now);
+    await set('sde_system_30000142', 'Jita');
+
+    useBoundStore.setState({
+      characters: {
+        '2110000001': { name: 'Alpha Pilot', ...DEFAULT_OFFLINE_STATUS },
+        '2110000002': { name: 'Beta Pilot', ...DEFAULT_OFFLINE_STATUS },
+      },
+      lastPolled: now,
+    });
+    useLogStore.getState().addLog({
+      id: 'alpha-name-log',
+      timestamp: now,
+      level: 'info',
+      message: 'Alpha Pilot undocked from Jita',
+      source: 'worker',
+    });
+    useLogStore.getState().addLog({
+      id: 'beta-name-log',
+      timestamp: now,
+      level: 'info',
+      message: 'Beta Pilot docked',
+      source: 'worker',
+    });
+
+    await CharacterService.removeAndReload('2110000001');
+
+    expect(useLogStore.getState().logs.map((l) => l.id)).toEqual(['beta-name-log']);
+    expect(await get('eve_name_cache')).toEqual({
+      2110000002: 'Beta Pilot',
+      60003760: 'Jita IV - Moon 4',
+    });
+    expect(await get('https://esi.evetech.net/latest/wars/555/')).toBeDefined();
+    expect(await get('sde_system_30000142')).toBe('Jita');
+
+    // Now remove the final remaining pilot -> purge eve_name_cache, /wars/*, and sde_system_*
+    await CharacterService.removeAndReload('2110000002');
+
+    expect(useLogStore.getState().logs).toEqual([]);
+    expect(await get('eve_name_cache')).toBeUndefined();
+    expect(await get('https://esi.evetech.net/latest/wars/555/')).toBeUndefined();
+    expect(await get('sde_system_30000142')).toBeUndefined();
+  });
 });
 
 

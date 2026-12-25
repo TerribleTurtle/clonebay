@@ -13,6 +13,8 @@ export function useDataWipe() {
       return false;
     }
 
+    StatePersistenceService.bumpWipeEpoch();
+
     try {
       let preClearError: unknown = null;
       try {

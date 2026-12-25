@@ -164,8 +164,14 @@ export async function deleteCachedCharacterEsiData(
     if (options !== undefined) {
       if (options.remainingCharacterIds.length === 0) {
         const corpStructuresPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/corporations\/\d+\/structures\/$/;
+        const warsPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/wars\//;
         for (const key of allEsiKeys) {
-          if (corpStructuresPattern.test(key)) {
+          if (corpStructuresPattern.test(key) || warsPattern.test(key)) {
+            keysToDelete.add(key);
+          }
+        }
+        for (const key of allKeys) {
+          if (typeof key === 'string' && key.startsWith('sde_system_')) {
             keysToDelete.add(key);
           }
         }

@@ -1,29 +1,30 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { SITE_URL } from "../config/constants";
 import { useDataWipe } from "../hooks/useDataWipe";
 import { isLegacyHost, getWindowHostname } from "../utils/legacyHost";
+
+const subscribeNoop = () => () => {};
+const getIsLegacyHostSnapshot = () => isLegacyHost(getWindowHostname());
+const getServerIsLegacyHostSnapshot = () => false;
 
 interface LegacyDomainNoticeProps {
   children?: React.ReactNode;
 }
 
 export function LegacyDomainNotice({ children }: LegacyDomainNoticeProps) {
-  const [isLegacy, setIsLegacy] = useState(false);
+  const isLegacy = useSyncExternalStore(
+    subscribeNoop,
+    getIsLegacyHostSnapshot,
+    getServerIsLegacyHostSnapshot
+  );
   const [isWiped, setIsWiped] = useState(false);
   const [isWiping, setIsWiping] = useState(false);
 
   const pathname = usePathname() || "";
   const { handleWipeData } = useDataWipe();
-
-  useEffect(() => {
-    if (isLegacyHost(getWindowHostname())) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setIsLegacy(true);
-    }
-  }, []);
 
   // When wrapping children in root layout, only render notice if on legacy host
   if (children !== undefined && !isLegacy) {

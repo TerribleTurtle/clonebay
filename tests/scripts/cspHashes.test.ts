@@ -116,9 +116,14 @@ describe('scripts/csp-hashes.mjs', () => {
     expect(() => generateCspHeaders(tmpDir)).toThrow(/limit 2000/);
   });
 
-  it("enforces form-action 'none', keeps unified style-src, and blocks slash-separated handlers and HTML-entity javascript: URLs", () => {
+  it("enforces form-action 'none', base-uri 'none', upgrade-insecure-requests, drops blob: from img-src, keeps unified style-src, and blocks slash-separated handlers and HTML-entity javascript: URLs", () => {
     const policy = buildPolicy([sha256('boot();')]);
     expect(policy).toContain("form-action 'none'");
+    expect(policy).toContain("base-uri 'none'");
+    expect(policy).not.toContain("base-uri 'self'");
+    expect(policy).toContain('upgrade-insecure-requests');
+    expect(policy).toContain("img-src 'self' https://images.evetech.net data:");
+    expect(policy).not.toContain('blob:');
     expect(policy).toContain("style-src 'self' 'unsafe-inline'");
     expect(policy).not.toContain('style-src-elem');
     expect(policy).not.toContain('style-src-attr');

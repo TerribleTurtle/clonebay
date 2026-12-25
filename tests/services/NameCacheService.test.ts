@@ -146,5 +146,25 @@ describe('NameCacheService', () => {
     );
     expect(idbKeyval.del).toHaveBeenCalledWith('eve_name_cache');
   });
+
+  it('bypasses IndexedDB completely and caches in memory when persistToIdb is false', async () => {
+    const mockModeCache = new NameCacheService(mockEsiService.universe, false);
+    vi.mocked(mockEsiService.universe.resolveNames).mockResolvedValueOnce({
+      status: 'Green',
+      cached: false,
+      data: [{ id: 60003760, name: 'Jita IV - Moon 4', category: 'station' }],
+    });
+
+    const first = await mockModeCache.resolveIdsToNames([60003760]);
+    const second = await mockModeCache.resolveIdsToNames([60003760]);
+
+    expect(first).toEqual({ 60003760: 'Jita IV - Moon 4' });
+    expect(second).toEqual({ 60003760: 'Jita IV - Moon 4' });
+    expect(mockEsiService.universe.resolveNames).toHaveBeenCalledTimes(1);
+    expect(idbKeyval.get).not.toHaveBeenCalled();
+    expect(idbKeyval.set).not.toHaveBeenCalled();
+    expect(idbKeyval.update).not.toHaveBeenCalled();
+    expect(idbKeyval.del).not.toHaveBeenCalled();
+  });
 });
 

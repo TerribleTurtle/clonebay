@@ -23,7 +23,7 @@ export const createCoreSlice: StateCreator<CoreSlice, [], [], CoreSlice> = (set)
       return { characters: newCharacters };
     });
   },
-  clearAll: () => set({ characters: {} }),
+  clearAll: () => set({ characters: {}, lastPolled: null }),
   setAllOffline: () => 
     set((state) => {
       const offlineChars: Record<string, CharacterStatus> = {};

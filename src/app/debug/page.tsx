@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { StatePersistenceService } from '../../services/StatePersistenceService';
 import { useLogStore } from '../../store/useLogStore';
 
 export default function DebugPage() {
@@ -13,6 +14,11 @@ export default function DebugPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
   }, []);
+
+  const handlePurgeLogs = () => {
+    clearLogs();
+    StatePersistenceService.flush();
+  };
 
   if (!mounted) {
     return null; // Avoid hydration mismatch on client store
@@ -34,7 +40,7 @@ export default function DebugPage() {
         </div>
         <button
           type="button"
-          onClick={clearLogs}
+          onClick={handlePurgeLogs}
           className="border border-status-red bg-status-red/10 text-status-red px-4 py-1 hover:bg-status-red/20 transition-colors uppercase text-xs tracking-wider"
         >
           Purge Logs

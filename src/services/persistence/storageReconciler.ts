@@ -4,6 +4,7 @@ import { deleteCharacterWalletJournal } from '../../repositories/WalletJournalRe
 import {
   PersistedBoundStateSchema,
   PersistedConfigStateSchema,
+  PersistedLogStateSchema,
   PersistedSettingsStateSchema,
   type CharacterStatus,
 } from '../../schemas/storage';
@@ -12,11 +13,14 @@ import { useCharacterConfigStore } from '../../store/useCharacterConfigStore';
 import { useLogStore } from '../../store/useLogStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { safeLocalStorage } from '../../utils/storageAdapter';
+import { logger } from '../../utils/logger';
 import { deleteCachedCharacterEsiData } from '../esi/esiCache';
+import { removeCharacterFromNameCache } from '../NameCacheService';
 import { WorkerService } from '../WorkerService';
 import {
   BOUND_STORE_KEY,
   CONFIG_STORE_KEY,
+  LOG_STORE_KEY,
   MOCK_MODE_KEY,
   SETTINGS_STORE_KEY,
   extractSettingsThresholds,
@@ -40,7 +44,8 @@ function extractCorpIds(status: CharacterStatus | undefined): number[] {
 
 function reconcileCharacters(
   nextCharacters: ReturnType<typeof useBoundStore.getState>['characters'],
-  lastPolled: number | null
+  lastPolled: number | null,
+  hooks: ReconcilerHooks
 ) {
   const prevCharacters = useBoundStore.getState().characters;
   const removedIds = Object.keys(prevCharacters).filter((id) => !(id in nextCharacters));
@@ -49,27 +54,35 @@ function reconcileCharacters(
   const removedCorpIdsByChar = new Map<string, number[]>(
     removedIds.map((id) => [id, extractCorpIds(prevCharacters[id])])
   );
+  const removedNamesByChar = new Map<string, string | undefined>(
+    removedIds.map((id) => [id, prevCharacters[id]?.name])
+  );
 
   resetSerializedCharacterCache();
   useBoundStore.setState({ characters: nextCharacters, lastPolled });
   resetSerializedCharacterCache();
 
   if (removedIds.length > 0) {
+    hooks.cancelKey(LOG_STORE_KEY);
     WorkerService.getManager().restartIfRunning();
+    const isMockMode = useSettingsStore.getState().isMockMode;
     for (const removedId of removedIds) {
-      useLogStore.getState().scrubCharacterLogs(removedId);
-      const removedCorpIds = removedCorpIdsByChar.get(removedId) ?? [];
-      Promise.all([
-        deleteCharacterNotifications(removedId),
-        deleteCharacterWalletJournal(removedId),
-        deleteCachedCharacterEsiData(removedId, {
-          remainingCharacterIds,
-          removedCorpIds,
-          retainedCorpIds,
-        }),
-      ]).catch((err: unknown) => {
-        console.warn(`Failed to re-clean deleted character ${removedId} on cross-tab reconciliation`, err);
-      });
+      useLogStore.getState().scrubCharacterLogs(removedId, removedNamesByChar.get(removedId));
+      if (!isMockMode) {
+        const removedCorpIds = removedCorpIdsByChar.get(removedId) ?? [];
+        Promise.all([
+          deleteCharacterNotifications(removedId),
+          deleteCharacterWalletJournal(removedId),
+          deleteCachedCharacterEsiData(removedId, {
+            remainingCharacterIds,
+            removedCorpIds,
+            retainedCorpIds,
+          }),
+          removeCharacterFromNameCache(removedId, remainingCharacterIds.length === 0),
+        ]).catch((err: unknown) => {
+          logger.error(`Failed to re-clean deleted character ${removedId} on cross-tab reconciliation`, err);
+        });
+      }
     }
   }
 }
@@ -101,7 +114,8 @@ function reconcileBoundStore(rawValue: string | null, hooks: ReconcilerHooks) {
   }
   if (rawValue === null) {
     hooks.cancelKey(BOUND_STORE_KEY);
-    hooks.withReconcilingGuard(() => reconcileCharacters({}, null));
+    hooks.cancelKey(LOG_STORE_KEY);
+    hooks.withReconcilingGuard(() => reconcileCharacters({}, null, hooks));
     return;
   }
   const parsed = parsePersistedStoreState(
@@ -119,7 +133,24 @@ function reconcileBoundStore(rawValue: string | null, hooks: ReconcilerHooks) {
       : useBoundStore.getState().lastPolled;
   hooks.cancelKey(BOUND_STORE_KEY);
   hooks.withReconcilingGuard(() =>
-    reconcileCharacters(parsed.state.characters, lastPolled)
+    reconcileCharacters(parsed.state.characters, lastPolled, hooks)
+  );
+}
+
+function reconcileLogStore(rawValue: string | null, hooks: ReconcilerHooks) {
+  hooks.cancelKey(LOG_STORE_KEY);
+  if (rawValue === null) {
+    hooks.withReconcilingGuard(() => useLogStore.setState({ logs: [] }));
+    return;
+  }
+  const parsed = parsePersistedStoreState(
+    LOG_STORE_KEY,
+    rawValue,
+    PersistedLogStateSchema
+  );
+  if (!parsed) return;
+  hooks.withReconcilingGuard(() =>
+    useLogStore.setState({ logs: parsed.state.logs })
   );
 }
 
@@ -186,12 +217,21 @@ export function handleCrossTabStorageEvent(event: StorageEvent, hooks: Reconcile
     hooks.withReconcilingGuard(() => {
       try {
         WorkerService.getManager().stop();
+      } catch (err: unknown) {
+        logger.devWarn('Failed to stop worker on cross-tab wipe', err);
       } finally {
         hooks.resetAllStores();
       }
     });
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.clear();
+      } catch (err: unknown) {
+        logger.devWarn('Failed to clear sessionStorage on cross-tab wipe', err);
+      }
+    }
     clearAuthDictionary().catch((err: unknown) => {
-      console.warn('Failed to clear auth dictionary on cross-tab wipe', err);
+      logger.devWarn('Failed to clear auth dictionary on cross-tab wipe', err);
     });
     return;
   }
@@ -209,5 +249,7 @@ export function handleCrossTabStorageEvent(event: StorageEvent, hooks: Reconcile
     reconcileBoundStore(event.newValue, hooks);
   } else if (event.key === CONFIG_STORE_KEY) {
     reconcileConfigStore(event.newValue, hooks);
+  } else if (event.key === LOG_STORE_KEY) {
+    reconcileLogStore(event.newValue, hooks);
   }
 }

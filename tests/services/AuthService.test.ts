@@ -2,6 +2,7 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AuthService } from '../../src/services/AuthService';
+import { StatePersistenceService } from '../../src/services/StatePersistenceService';
 import { exchangeCodeForToken } from '../../src/services/esi/ssoClient';
 import { clearAuthDictionary, getAuthDictionary } from '../../src/auth/AuthRepository';
 import { CsrfError, SessionDataError, SsoError } from '../../src/errors/AuthErrors';
@@ -118,5 +119,73 @@ describe('AuthService', () => {
     expect(useBoundStore.getState().characters['2112345678']?.authExpired).toBe(false);
     expect(sessionStorage.getItem('oauth_state')).toBeNull();
     expect(sessionStorage.getItem('code_verifier')).toBeNull();
+  });
+
+  it('aborts token persistence if a data wipe occurs while exchangeCodeForToken is in flight', async () => {
+    sessionStorage.setItem('oauth_state', 'expected-state');
+    sessionStorage.setItem('code_verifier', 'expected-verifier');
+
+    vi.mocked(exchangeCodeForToken).mockImplementationOnce(async () => {
+      StatePersistenceService.resetAllStores();
+      return {
+        accessToken: 'wiped-access',
+        refreshToken: 'wiped-refresh',
+        expiresIn: 1199,
+        characterId: '2112345678',
+        characterName: 'Wiped Pilot',
+      };
+    });
+
+    await expect(
+      AuthService.handleCallback('secret-code', 'expected-state', null, null)
+    ).rejects.toThrow(SessionDataError);
+
+    expect((await getAuthDictionary())['2112345678']).toBeUndefined();
+    expect(sessionStorage.getItem('oauth_state')).toBeNull();
+    expect(sessionStorage.getItem('code_verifier')).toBeNull();
+  });
+
+  it('aborts token persistence if a data wipe occurs while waiting for the per-character refresh lock', async () => {
+    sessionStorage.setItem('oauth_state', 'expected-state');
+    sessionStorage.setItem('code_verifier', 'expected-verifier');
+
+    vi.mocked(exchangeCodeForToken).mockResolvedValueOnce({
+      accessToken: 'locked-wiped-access',
+      refreshToken: 'locked-wiped-refresh',
+      expiresIn: 1199,
+      characterId: '2112345678',
+      characterName: 'Locked Wiped Pilot',
+    });
+
+    const originalLocks = navigator.locks;
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: async (
+          _name: string,
+          optionsOrCallback: LockOptions | (() => Promise<unknown>),
+          maybeCallback?: () => Promise<unknown>
+        ) => {
+          StatePersistenceService.bumpWipeEpoch();
+          const cb =
+            typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback;
+          if (!cb) throw new Error('Missing lock callback');
+          return cb();
+        },
+      },
+    });
+
+    try {
+      await expect(
+        AuthService.handleCallback('secret-code', 'expected-state', null, null)
+      ).rejects.toThrow(SessionDataError);
+
+      expect((await getAuthDictionary())['2112345678']).toBeUndefined();
+    } finally {
+      Object.defineProperty(navigator, 'locks', {
+        configurable: true,
+        value: originalLocks,
+      });
+    }
   });
 });

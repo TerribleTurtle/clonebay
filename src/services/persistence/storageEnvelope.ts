@@ -29,7 +29,7 @@ export function reportPersistedStoreError(
   detail?: unknown
 ): void {
   if (key === LOG_STORE_KEY) {
-    console.warn(message, detail ?? '');
+    logger.devWarn(message, detail);
   } else {
     logger.error(message, detail);
   }
@@ -53,7 +53,7 @@ export function parsePersistedEnvelope(
     );
   } catch (e) {
     if (key === LOG_STORE_KEY) {
-      console.warn(`Failed to parse store ${key}`, e);
+      logger.devWarn(`Failed to parse store ${key}`, e);
     } else {
       logger.error(`Failed to parse store ${key}`, e);
     }

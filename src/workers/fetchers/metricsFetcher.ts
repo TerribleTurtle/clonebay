@@ -2,6 +2,7 @@ import { logger } from "../../utils/logger";
 import { processMetrics } from "../processors/metricsProcessor";
 import { OAuthExpiredError } from "../../errors/AuthErrors";
 import type { IEsiService } from "../../services/esi/IEsiService";
+import type { NameCacheService } from "../../services/NameCacheService";
 import type { WorkerContext } from "../types";
 import type { EsiRequestCache } from "./EsiRequestCache";
 
@@ -17,7 +18,7 @@ function throwIfCharacterAuthExpired(charId: string, results: PromiseSettledResu
   }
 }
 
-export async function fetchAndProcessMetrics(charId: string, charName: string | undefined, isMockMode: boolean, workerContext: WorkerContext, esiService: IEsiService, accessToken: string, cache: EsiRequestCache) {
+export async function fetchAndProcessMetrics(charId: string, charName: string | undefined, isMockMode: boolean, workerContext: WorkerContext, esiService: IEsiService, accessToken: string, nameCache: NameCacheService, cache: EsiRequestCache) {
   try {
     const getVal = <T>(result: PromiseSettledResult<T>) => result.status === 'fulfilled' ? result.value : null;
 
@@ -46,7 +47,7 @@ export async function fetchAndProcessMetrics(charId: string, charName: string | 
       mailLabelsResult: getVal(mailLabelsSettled), 
       contractsResult: getVal(contractsSettled), 
       marketOrdersResult: getVal(marketOrdersSettled),
-      isMockMode, postMessage: (msg) => workerContext.postMessage(msg), esiService, accessToken,
+      isMockMode, postMessage: (msg) => workerContext.postMessage(msg), esiService, accessToken, nameCache,
     });
   } catch (err) {
     logger.error(`ESI Worker: Error processing metrics for ${charId}`, err);

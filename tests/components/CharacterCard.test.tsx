@@ -12,6 +12,7 @@ vi.mock('../../src/utils/logger', () => ({
 
 
 import { useBoundStore } from '../../src/store/useBoundStore';
+import { useSettingsStore } from '../../src/store/useSettingsStore';
 
 describe('CharacterCard', () => {
   let mockRemoveAndReload: import('vitest').Mock;
@@ -46,6 +47,7 @@ describe('CharacterCard', () => {
 
   afterEach(() => {
     useBoundStore.setState({ characters: {}, lastPolled: null });
+    useSettingsStore.getState().resetToDefaults();
     localStorage.clear();
   });
 
@@ -153,6 +155,46 @@ describe('CharacterCard', () => {
   it('does not render OAuth Session Expired alert when authExpired is false', () => {
     render(<CharacterCard characterId="char-1" />);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('renders external portrait img only for numeric IDs in Live Mode and local fallback in Mock Mode or non-numeric IDs', () => {
+    useBoundStore.getState().updateCharacterStatus('2112345678', {
+      name: 'Numeric Pilot',
+      skills: 'Green',
+      industry: 'Green',
+      pi: 'Green',
+      walletStatus: 'Green',
+      locationStatus: 'Green',
+      mailStatus: 'Green',
+      cloneStatus: 'Green',
+    });
+
+    // Non-numeric ID ('char-1') in Live Mode -> local fallback, no external img
+    const { container: nonNumericContainer, unmount: unmountNonNumeric } = render(
+      <CharacterCard characterId="char-1" />
+    );
+    expect(nonNumericContainer.querySelector('img')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Test Pilot portrait' })).toBeInTheDocument();
+    unmountNonNumeric();
+
+    // Numeric ID in Live Mode -> external CCP portrait img
+    useSettingsStore.getState().setMockMode(false);
+    const { container: liveContainer, unmount: unmountLive } = render(
+      <CharacterCard characterId="2112345678" />
+    );
+    const img = liveContainer.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img).toHaveAttribute(
+      'src',
+      'https://images.evetech.net/characters/2112345678/portrait?size=128'
+    );
+    unmountLive();
+
+    // Numeric ID in Mock Mode -> local fallback, no external img request
+    useSettingsStore.getState().setMockMode(true);
+    const { container: mockContainer } = render(<CharacterCard characterId="2112345678" />);
+    expect(mockContainer.querySelector('img')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Numeric Pilot portrait' })).toBeInTheDocument();
   });
 });
 

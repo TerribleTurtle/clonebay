@@ -15,8 +15,16 @@ const SENSITIVE_KEYS = new Set([
   'idtoken',
   'code_verifier',
   'codeverifier',
+  'code_challenge',
+  'codechallenge',
+  'oauth_state',
+  'oauthstate',
   'client_secret',
   'clientsecret',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+  'password',
 ]);
 
 function isProductionEnv(): boolean {
@@ -29,11 +37,11 @@ function redactString(input: string): string {
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
     .replace(/\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9._-]*)?/g, '[REDACTED_JWT]')
     .replace(
-      /(?<=[?&]|^)(access_token|refresh_token|id_token|code|code_verifier|client_secret)=([^&\s#"']+)/gi,
+      /(?<=[?&]|^)(access_token|refresh_token|id_token|code|code_verifier|code_challenge|oauth_state|client_secret)=([^&\s#"']+)/gi,
       '$1=[REDACTED]'
     )
     .replace(
-      /("(?:access_token|refresh_token|accessToken|refreshToken|id_token|idToken|code_verifier|codeVerifier|client_secret|clientSecret|authorization)"\s*:\s*")([^"]*)(")/gi,
+      /("(?:access_token|refresh_token|accessToken|refreshToken|id_token|idToken|code_verifier|codeVerifier|code_challenge|codeChallenge|oauth_state|oauthState|client_secret|clientSecret|authorization|cookie|set-cookie|x-api-key|password)"\s*:\s*")([^"]*)(")/gi,
       '$1[REDACTED]$3'
     );
 }
@@ -69,29 +77,34 @@ export function addLogListener(listener: LogListener) {
   listeners.push(listener);
 }
 
-function createLog(level: LogLevel, message: string, data?: unknown) {
-  const isWorker = typeof document === 'undefined';
-  const safeMessage = redactString(message);
-  // Sanitize and redact data to avoid DataCloneError and prevent token persistence
-  let safeData = data;
+function sanitizeLogData(data: unknown): unknown {
   if (data instanceof Error) {
-    safeData = {
+    return {
       name: redactString(data.name),
       message: redactString(data.message),
       stack: data.stack !== undefined ? redactString(data.stack) : undefined,
     };
-  } else if (data !== undefined && data !== null) {
+  }
+  if (data !== undefined && data !== null) {
     try {
       const cloned = structuredClone(data);
-      safeData = redactClonedValue(cloned, new WeakSet<object>());
+      return redactClonedValue(cloned, new WeakSet<object>());
     } catch { // eslint-disable-line no-restricted-syntax -- logger cannot recurse into logger.error
       if (!isProductionEnv()) {
         // eslint-disable-next-line no-restricted-syntax -- logger owns native console.error sink
         console.error('Failed to stringify log data');
       }
-      safeData = '[Uncloneable Object]';
+      return '[Uncloneable Object]';
     }
   }
+  return data;
+}
+
+function createLog(level: LogLevel, message: string, data?: unknown) {
+  const isWorker = typeof document === 'undefined';
+  const safeMessage = redactString(message);
+  // Sanitize and redact data to avoid DataCloneError and prevent token persistence
+  const safeData = sanitizeLogData(data);
 
   const logEntry: LogEntry = {
     id: crypto.randomUUID(),
@@ -127,4 +140,14 @@ export const logger = {
   info: (message: string, data?: unknown) => createLog('info', message, data),
   warn: (message: string, data?: unknown) => createLog('warn', message, data),
   error: (message: string, data?: unknown) => createLog('error', message, data),
+  devWarn: (message: string, data?: unknown) => {
+    if (isProductionEnv()) {
+      return;
+    }
+    const source = typeof document === 'undefined' ? 'worker' : 'main';
+    const safeMessage = redactString(message);
+    const safeData = sanitizeLogData(data);
+    const consoleArg = safeData !== undefined ? safeData : '';
+    console.warn(`[${source}]`, safeMessage, consoleArg);
+  },
 };
