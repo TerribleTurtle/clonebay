@@ -1,3 +1,4 @@
+import { ESI_SCOPE, hasGrantedScope } from '../../config/scopePacks';
 import { logger } from '../../utils/logger';
 import type { IEsiService } from '../../services/esi/IEsiService';
 import { calculateStructureStatus } from '../../utils/thresholds/structures';
@@ -73,8 +74,16 @@ export async function processStructures(
   esiService: IEsiService,
   accessToken: string,
   structuresCache: Map<number, Promise<EsiResponse<EsiCorporationStructure[]> | null>>,
-  postMessage: (msg: unknown) => void
+  postMessage: (msg: unknown) => void,
+  grantedScopes?: ReadonlySet<string>
 ) {
+  if (
+    !hasGrantedScope(grantedScopes, ESI_SCOPE.READ_CORP_ROLES) ||
+    !hasGrantedScope(grantedScopes, ESI_SCOPE.READ_CORP_STRUCTURES)
+  ) {
+    postMessage({ type: 'ESI_DATA_UPDATE', payload: { characterId: charId, dataType: 'structures', status: 'Offline', data: [] } });
+    return;
+  }
   try {
     const rolesRes = await esiService.character.getCharacterRoles(charId, accessToken);
     if (!rolesRes || !rolesRes.data) {

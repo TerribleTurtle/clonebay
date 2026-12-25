@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
-import PrivacyPage from '../../../src/routes/PrivacyPage';
+import PrivacyPage, { metadata as privacyMetadata } from '../../../src/routes/PrivacyPage';
 
 describe('PrivacyPage', () => {
   it('links to /trust, /settings, and CCP authorized-apps revocation portal without legacy community URL', () => {
@@ -59,5 +59,6 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/useCharacterConfigStore/)).toBeInTheDocument();
     expect(screen.getByText(/useLogStore/)).toBeInTheDocument();
     expect(screen.getByText(/useSettingsStore/)).toBeInTheDocument();
+    expect(privacyMetadata.alternates?.canonical).toBe('/privacy');
   });
 });

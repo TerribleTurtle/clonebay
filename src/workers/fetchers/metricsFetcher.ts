@@ -18,7 +18,17 @@ function throwIfCharacterAuthExpired(charId: string, results: PromiseSettledResu
   }
 }
 
-export async function fetchAndProcessMetrics(charId: string, charName: string | undefined, isMockMode: boolean, workerContext: WorkerContext, esiService: IEsiService, accessToken: string, nameCache: NameCacheService, cache: EsiRequestCache) {
+export async function fetchAndProcessMetrics(
+  charId: string,
+  charName: string | undefined,
+  isMockMode: boolean,
+  workerContext: WorkerContext,
+  esiService: IEsiService,
+  accessToken: string,
+  nameCache: NameCacheService,
+  cache: EsiRequestCache,
+  grantedScopes?: ReadonlySet<string>
+) {
   try {
     const getVal = <T>(result: PromiseSettledResult<T>) => result.status === 'fulfilled' ? result.value : null;
 
@@ -48,10 +58,11 @@ export async function fetchAndProcessMetrics(charId: string, charName: string | 
       contractsResult: getVal(contractsSettled), 
       marketOrdersResult: getVal(marketOrdersSettled),
       isMockMode, postMessage: (msg) => workerContext.postMessage(msg), esiService, accessToken, nameCache,
+      ...(grantedScopes !== undefined ? { grantedScopes } : {}),
     });
   } catch (err) {
     logger.error(`ESI Worker: Error processing metrics for ${charId}`, err);
-    workerContext.postMessage({ type: "ESI_METRICS_UPDATE", payload: { characterId: charId, walletStatus: "Red", locationStatus: "Red", mailStatus: "Red", cloneStatus: "Red" } });
+    workerContext.postMessage({ type: "ESI_METRICS_UPDATE", payload: { characterId: charId, isk: undefined, walletStatus: "Red", locationStatus: "Red", mailStatus: "Red", cloneStatus: "Red" } });
     throw err;
   }
 }

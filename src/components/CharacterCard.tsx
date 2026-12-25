@@ -178,6 +178,7 @@ export function CharacterCard({ characterId, onRemove }: CharacterCardProps) {
         <CharacterSettingsDialog 
           characterId={characterId}
           characterName={displayName}
+          grantedScopes={status?.grantedScopes}
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}
         />

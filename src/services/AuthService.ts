@@ -1,14 +1,56 @@
-import { addOrUpdateCharacter } from "@/auth/AuthRepository";
+import { addOrUpdateCharacter, getAuthDictionary } from "@/auth/AuthRepository";
 import { withCharacterRefreshLock } from "@/auth/tokenRefresh";
 import { getPkceState, getCodeVerifier, clearPkceData } from "@/utils/PkceStorage";
 import { exchangeCodeForToken } from "@/services/esi/ssoClient";
 import { CsrfError, SessionDataError, SsoError } from "@/errors/AuthErrors";
 import { ENV } from "@/config/env";
+import {
+  DEFAULT_ESI_SCOPES,
+  mergeScopes,
+  parseScopePackIds,
+  resolveScopesForPacks,
+  type ScopePackId,
+} from "@/config/scopePacks";
 import { generateRandomString, generateCodeChallenge } from "@/auth/pkce";
-import { buildEsiAuthUrl } from "@/auth/esiAuth";
+import { buildEsiAuthUrl, extractJwtScopes } from "@/auth/esiAuth";
 import { setPkceState, setCodeVerifier } from "@/utils/PkceStorage";
 import { useBoundStore } from "@/store/useBoundStore";
 import { StatePersistenceService } from "@/services/StatePersistenceService";
+import { logger } from "@/utils/logger";
+
+export interface StartLoginOptions {
+  packs?: readonly ScopePackId[];
+  characterId?: string;
+  additionalScopes?: readonly string[];
+}
+
+function readStartLoginOptionsFromLocation(): StartLoginOptions {
+  if (typeof window === "undefined" || typeof window.location?.search !== "string") {
+    return {};
+  }
+  const params = new URLSearchParams(window.location.search);
+  const packs = parseScopePackIds(params.get("packs"));
+  const characterId = params.get("characterId")?.trim() || undefined;
+  return {
+    ...(packs.length > 0 ? { packs } : {}),
+    ...(characterId ? { characterId } : {}),
+  };
+}
+
+async function resolveExistingCharacterScopes(characterId: string): Promise<string[]> {
+  try {
+    const authDict = await getAuthDictionary();
+    const existing = authDict[characterId];
+    if (!existing) return [];
+    if (existing.scopes !== undefined) {
+      return existing.scopes;
+    }
+    return extractJwtScopes(existing.accessToken) ?? [];
+  } catch (err) {
+    logger.error(`Failed to read existing scopes for character ${characterId}`, err);
+    return [];
+  }
+}
 function scrubCallbackUrl(): void {
   if (typeof window !== "undefined" && typeof window.history?.replaceState === "function") {
     window.history.replaceState(null, "", window.location.pathname);
@@ -60,7 +102,7 @@ export class AuthService {
       const redirectUri = ENV.NEXT_PUBLIC_EVE_CALLBACK_URL || `${window.location.origin}/auth/callback`;
       const wipeEpochAtStart = StatePersistenceService.getWipeEpoch();
 
-      const { accessToken, refreshToken, characterId, characterName } = await exchangeCodeForToken(
+      const { accessToken, refreshToken, characterId, characterName, scopes } = await exchangeCodeForToken(
         code,
         codeVerifier,
         clientId,
@@ -81,10 +123,14 @@ export class AuthService {
           accessToken,
           refreshToken,
           characterName,
+          ...(scopes !== undefined ? { scopes } : {}),
         });
 
         if (useBoundStore.getState().characters[characterId]) {
-          useBoundStore.getState().updateCharacterStatus(characterId, { authExpired: false });
+          useBoundStore.getState().updateCharacterStatus(characterId, {
+            authExpired: false,
+            ...(scopes !== undefined ? { grantedScopes: scopes } : {}),
+          });
         }
       });
     } finally {
@@ -92,9 +138,24 @@ export class AuthService {
       clearPkceData();
     }
   }
-  static async startLogin(): Promise<void> {
+  static async startLogin(options?: StartLoginOptions): Promise<void> {
     const clientId = ENV.NEXT_PUBLIC_EVE_CLIENT_ID;
     const redirectUri = ENV.NEXT_PUBLIC_EVE_CALLBACK_URL || `${window.location.origin}/auth/callback`;
+    const resolvedOptions = options ?? readStartLoginOptionsFromLocation();
+
+    const existingScopes = resolvedOptions.characterId
+      ? await resolveExistingCharacterScopes(resolvedOptions.characterId)
+      : [];
+    const requestedPackScopes =
+      resolvedOptions.packs && resolvedOptions.packs.length > 0
+        ? resolveScopesForPacks(resolvedOptions.packs)
+        : [];
+    const requestedScopes = mergeScopes(
+      DEFAULT_ESI_SCOPES,
+      existingScopes,
+      requestedPackScopes,
+      resolvedOptions.additionalScopes
+    );
 
     const STATE_LENGTH = 16;
     const CODE_VERIFIER_LENGTH = 32;
@@ -105,7 +166,7 @@ export class AuthService {
     setPkceState(state);
     setCodeVerifier(codeVerifier);
 
-    const authUrl = buildEsiAuthUrl(redirectUri, clientId, state, codeChallenge);
+    const authUrl = buildEsiAuthUrl(redirectUri, clientId, state, codeChallenge, requestedScopes);
     window.location.href = authUrl;
   }
 }

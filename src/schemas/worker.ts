@@ -3,8 +3,10 @@ import { EsiCorporationStructureSchema } from './esi/corporation';
 import {
   AlertsContextSchema,
   CharacterMetricsFieldsShape,
+  IndyTimerEntrySchema,
   LogEntrySchema,
   optionalFromNullable,
+  PiTimerEntrySchema,
   SkillsContextSchema,
   StatusLightSchema,
 } from './storage';
@@ -48,6 +50,8 @@ export const EsiDataUpdatePayloadSchema = z.discriminatedUnion('dataType', [
       status: StatusLightSchema,
       data: z.unknown().optional(),
       skillsContext: optionalFromNullable(SkillsContextSchema),
+      activeSkillFinishAt: optionalFromNullable(z.number().finite()),
+      queueFinishAt: optionalFromNullable(z.number().finite()),
       maxClones: optionalFromNullable(z.number()),
     })
     .strict(),
@@ -58,6 +62,7 @@ export const EsiDataUpdatePayloadSchema = z.discriminatedUnion('dataType', [
       status: StatusLightSchema,
       data: z.unknown().optional(),
       piContext: optionalFromNullable(AlertsContextSchema),
+      piTimers: optionalFromNullable(z.array(PiTimerEntrySchema)),
       maxClones: optionalFromNullable(z.number()),
     })
     .strict(),
@@ -68,6 +73,7 @@ export const EsiDataUpdatePayloadSchema = z.discriminatedUnion('dataType', [
       status: StatusLightSchema,
       data: z.unknown().optional(),
       indyContext: optionalFromNullable(AlertsContextSchema),
+      indyTimers: optionalFromNullable(z.array(IndyTimerEntrySchema)),
       maxClones: optionalFromNullable(z.number()),
     })
     .strict(),

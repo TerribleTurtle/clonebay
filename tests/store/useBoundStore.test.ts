@@ -105,6 +105,42 @@ describe('useBoundStore', () => {
     expect(useBoundStore.getState().characters).toEqual({});
     expect(serializeCharacterState(snapshotBefore)).not.toBe(recomputed);
   });
+
+  it('strips heavy piTimers and indyTimers drawer arrays in serializeCharacterState while preserving scalar skill finish timestamps', () => {
+    useBoundStore.getState().updateCharacterStatus('char-1', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Timer Pilot',
+      activeSkillFinishAt: 1700001000000,
+      queueFinishAt: 1700500000000,
+      piTimers: [
+        {
+          planetId: 40000001,
+          planetName: 'Jita I',
+          systemName: 'Jita',
+          expiresAt: 1700005000000,
+          status: 'Yellow',
+        },
+      ],
+      indyTimers: [
+        {
+          jobId: 99,
+          activityId: 1,
+          blueprintName: 'Rifter Blueprint',
+          runs: 10,
+          endAt: 1700009000000,
+          jobStatus: 'active',
+          status: 'Green',
+        },
+      ],
+    });
+
+    const serialized = serializeCharacterState(useBoundStore.getState());
+    const serializedChar = serialized.characters?.['char-1'];
+    expect(serializedChar?.activeSkillFinishAt).toBe(1700001000000);
+    expect(serializedChar?.queueFinishAt).toBe(1700500000000);
+    expect(serializedChar?.piTimers).toBeUndefined();
+    expect(serializedChar?.indyTimers).toBeUndefined();
+  });
 });
 
 

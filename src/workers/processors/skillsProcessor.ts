@@ -18,7 +18,13 @@ export async function processSkills(
       const status = calculateSkillQueueStatus(skillsResult.data, now);
 
       let skillsContext:
-        | { activeSkill: string; timeRemaining: number; queue: string[] }
+        | {
+            activeSkill: string;
+            timeRemaining: number;
+            queue: string[];
+            activeSkillFinishAt?: number;
+            queueFinishAt?: number;
+          }
         | undefined = undefined;
 
       try {
@@ -40,17 +46,26 @@ export async function processSkills(
               activeSkillData.skill_id.toString();
 
             let timeRemaining = 0;
+            let activeSkillFinishAt: number | undefined;
             if (activeSkillData.finish_date) {
               const finish = new Date(activeSkillData.finish_date).getTime();
-              timeRemaining = Math.max(0, finish - now);
+              if (Number.isFinite(finish)) {
+                activeSkillFinishAt = finish;
+                timeRemaining = Math.max(0, finish - now);
+              }
             }
 
-            let totalQueueTimeRemaining = 0;
-            const lastSkill = skillsResult.data[skillsResult.data.length - 1];
-            if (lastSkill && lastSkill.finish_date) {
-              const totalFinish = new Date(lastSkill.finish_date).getTime();
-              totalQueueTimeRemaining = Math.max(0, totalFinish - now);
+            let queueFinishAt: number | undefined;
+            for (const item of skillsResult.data) {
+              if (!item.finish_date) continue;
+              const parsedFinish = new Date(item.finish_date).getTime();
+              if (Number.isFinite(parsedFinish) && (queueFinishAt === undefined || parsedFinish > queueFinishAt)) {
+                queueFinishAt = parsedFinish;
+              }
             }
+
+            const totalQueueTimeRemaining =
+              queueFinishAt !== undefined ? Math.max(0, queueFinishAt - now) : 0;
 
             if (totalQueueTimeRemaining > 0) {
               queue.push(`Total Queue: ${formatDuration(totalQueueTimeRemaining)}`);
@@ -60,6 +75,8 @@ export async function processSkills(
               activeSkill: activeSkillName,
               timeRemaining,
               queue,
+              ...(activeSkillFinishAt !== undefined ? { activeSkillFinishAt } : {}),
+              ...(queueFinishAt !== undefined ? { queueFinishAt } : {}),
             };
           }
         } else {

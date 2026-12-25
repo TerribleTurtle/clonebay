@@ -186,5 +186,156 @@ describe('useEsiWorkerManager', () => {
     expect(useLogStore.getState().logs).toHaveLength(1);
     expect(useLogStore.getState().logs[0]?.id).toBe('wlog-1');
   });
+
+  it('forwards countdown timestamps (activeSkillFinishAt, queueFinishAt, piTimers, indyTimers) from ESI_DATA_UPDATE', () => {
+    let capturedHandler: WorkerMessageHandler | undefined;
+    const mockSubscribe = vi.fn((handler: WorkerMessageHandler) => {
+      capturedHandler = handler;
+      return vi.fn();
+    });
+    // @ts-expect-error Mocking for test
+    vi.mocked(WorkerManager.getInstance).mockReturnValue({
+      subscribe: mockSubscribe,
+      start: vi.fn(),
+      stop: vi.fn(),
+    });
+
+    renderHook(() => useEsiWorkerManager());
+
+    act(() => {
+      capturedHandler?.({
+        type: 'ESI_DATA_UPDATE',
+        payload: {
+          characterId: 'char-timers',
+          dataType: 'skills',
+          status: 'Green',
+          skillsContext: {
+            activeSkill: 'Caldari Cruiser',
+            timeRemaining: 3600000,
+            queue: ['Caldari Cruiser'],
+            activeSkillFinishAt: 1700003600000,
+            queueFinishAt: 1700500000000,
+          },
+        },
+      });
+      capturedHandler?.({
+        type: 'ESI_DATA_UPDATE',
+        payload: {
+          characterId: 'char-timers',
+          dataType: 'pi',
+          status: 'Yellow',
+          piTimers: [
+            {
+              planetId: 40000001,
+              planetName: 'Jita I',
+              systemName: 'Jita',
+              expiresAt: 1700007200000,
+              status: 'Yellow',
+            },
+          ],
+        },
+      });
+      capturedHandler?.({
+        type: 'ESI_DATA_UPDATE',
+        payload: {
+          characterId: 'char-timers',
+          dataType: 'industry',
+          status: 'Green',
+          indyTimers: [
+            {
+              jobId: 77,
+              activityId: 9,
+              blueprintName: 'Reaction Formula',
+              runs: 2,
+              endAt: 1700010800000,
+              jobStatus: 'active',
+              status: 'Green',
+            },
+          ],
+        },
+      });
+      vi.advanceTimersByTime(100);
+    });
+
+    const char = useBoundStore.getState().characters['char-timers'];
+    expect(char?.activeSkillFinishAt).toBe(1700003600000);
+    expect(char?.queueFinishAt).toBe(1700500000000);
+    expect(char?.piTimers).toHaveLength(1);
+    expect(char?.indyTimers).toHaveLength(1);
+
+    // Clearing stale timers on empty/paused skill queue and Offline PI/Indy updates
+    act(() => {
+      capturedHandler?.({
+        type: 'ESI_DATA_UPDATE',
+        payload: {
+          characterId: 'char-timers',
+          dataType: 'skills',
+          status: 'Red',
+          skillsContext: {
+            activeSkill: 'None',
+            timeRemaining: 0,
+            queue: ['Skill Queue is Empty'],
+          },
+        },
+      });
+      capturedHandler?.({
+        type: 'ESI_DATA_UPDATE',
+        payload: { characterId: 'char-timers', dataType: 'pi', status: 'Offline' },
+      });
+      capturedHandler?.({
+        type: 'ESI_DATA_UPDATE',
+        payload: { characterId: 'char-timers', dataType: 'industry', status: 'Offline', data: null },
+      });
+      vi.advanceTimersByTime(100);
+    });
+
+    const cleared = useBoundStore.getState().characters['char-timers'];
+    expect(cleared?.activeSkillFinishAt).toBeUndefined();
+    expect(cleared?.queueFinishAt).toBeUndefined();
+    expect(cleared?.piTimers).toBeUndefined();
+    expect(cleared?.indyTimers).toBeUndefined();
+  });
+
+  it('clears stale cached isk on worker metrics Red error so main-thread wallet status fails loudly', () => {
+    let capturedHandler: WorkerMessageHandler | undefined;
+    const mockSubscribe = vi.fn((handler: WorkerMessageHandler) => {
+      capturedHandler = handler;
+      return vi.fn();
+    });
+    // @ts-expect-error Mocking for test
+    vi.mocked(WorkerManager.getInstance).mockReturnValue({
+      subscribe: mockSubscribe,
+      start: vi.fn(),
+      stop: vi.fn(),
+    });
+
+    useBoundStore.getState().updateCharacterStatus('char-err', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Funded Pilot',
+      isk: 900_000_000,
+      walletStatus: 'Green',
+    });
+
+    renderHook(() => useEsiWorkerManager());
+
+    act(() => {
+      capturedHandler?.({
+        type: 'ESI_METRICS_UPDATE',
+        payload: {
+          characterId: 'char-err',
+          isk: undefined,
+          walletStatus: 'Red',
+          locationStatus: 'Red',
+          mailStatus: 'Red',
+          cloneStatus: 'Red',
+        },
+      });
+      vi.advanceTimersByTime(100);
+    });
+
+    const failed = useBoundStore.getState().characters['char-err'];
+    expect(failed?.isk).toBeUndefined();
+    expect(failed?.walletStatus).toBe('Red');
+  });
 });
 

@@ -2,6 +2,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { clear, get, keys, set } from 'idb-keyval';
 import { fetchCharacterData } from '../../src/workers/characterFetcher';
+import {
+  CORE_CHORES_SCOPES,
+  INTEL_COMMS_SCOPES,
+} from '../../src/config/scopePacks';
 import * as NotificationRepository from '../../src/repositories/NotificationRepository';
 import * as sdeClient from '../../src/services/esi/sdeClient';
 import { logger } from '../../src/utils/logger';
@@ -420,5 +424,150 @@ describe('characterFetcher', () => {
     expect(await get('eve_name_cache')).toEqual({
       2119999999: 'Remaining Pilot',
     });
+  });
+
+  it('gates ungranted ESI calls on Core Chores scopes and marks locked modules Offline without HTTP calls', async () => {
+    const locationSpy = vi.spyOn(mockEsiService.character, 'getLocation');
+    const shipSpy = vi.spyOn(mockEsiService.character, 'getShip');
+    const mailLabelsSpy = vi.spyOn(mockEsiService.character, 'getMailLabels');
+    const mailSpy = vi.spyOn(mockEsiService.character, 'getMail');
+    const contractsSpy = vi.spyOn(mockEsiService.character, 'getContracts');
+    const ordersSpy = vi.spyOn(mockEsiService.wallet, 'getMarketOrders');
+    const rolesSpy = vi.spyOn(mockEsiService.character, 'getCharacterRoles');
+    const structuresSpy = vi.spyOn(mockEsiService.universe, 'getCorporationStructures');
+    const notificationsSpy = vi.spyOn(mockEsiService.character, 'getCharacterNotifications');
+
+    const walletSpy = vi.spyOn(mockEsiService.wallet, 'getWallet');
+    const skillQueueSpy = vi.spyOn(mockEsiService.skills, 'getSkillQueue');
+    const planetsSpy = vi.spyOn(mockEsiService.industry, 'getPlanets');
+
+    const outcome = await fetchCharacterData(
+      'char-core',
+      {
+        accessToken: 'tok-core',
+        refreshToken: 'ref-core',
+        characterName: 'Core Pilot',
+        scopes: [...CORE_CHORES_SCOPES],
+      },
+      false,
+      mockWorkerContext,
+      mockEsiService,
+      nameCache,
+      structuresCache
+    );
+
+    expect(outcome).toEqual({ authExpired: false });
+    expect(walletSpy).toHaveBeenCalledTimes(1);
+    expect(skillQueueSpy).toHaveBeenCalledTimes(1);
+    expect(planetsSpy).toHaveBeenCalledTimes(1);
+
+    expect(locationSpy).not.toHaveBeenCalled();
+    expect(shipSpy).not.toHaveBeenCalled();
+    expect(mailLabelsSpy).not.toHaveBeenCalled();
+    expect(mailSpy).not.toHaveBeenCalled();
+    expect(contractsSpy).not.toHaveBeenCalled();
+    expect(ordersSpy).not.toHaveBeenCalled();
+    expect(rolesSpy).not.toHaveBeenCalled();
+    expect(structuresSpy).not.toHaveBeenCalled();
+    expect(notificationsSpy).not.toHaveBeenCalled();
+
+    const payload = extractPayload(mockPostMessage.mock.calls[0]?.[0]);
+    expect(payload['grantedScopes']).toEqual([...CORE_CHORES_SCOPES]);
+    expect(payload['locationStatus']).toBe('Offline');
+    expect(payload['mailStatus']).toBe('Offline');
+    expect(payload['structureStatus']).toBe('Offline');
+    expect(payload['warStatus']).toBe('Offline');
+  });
+
+  it('uses non-expiring JWT scp fallback for v1 IndexedDB records without stored scopes array', async () => {
+    const expiredCoreJwt = `${btoa(JSON.stringify({ alg: 'RS256' }))}.${btoa(
+      JSON.stringify({
+        sub: 'CHARACTER:EVE:char-v1',
+        exp: 1000,
+        scp: [...CORE_CHORES_SCOPES, ...INTEL_COMMS_SCOPES],
+      })
+    )}.${btoa('sig')}`;
+
+    const locationSpy = vi.spyOn(mockEsiService.character, 'getLocation');
+    const mailSpy = vi.spyOn(mockEsiService.character, 'getMail');
+    const rolesSpy = vi.spyOn(mockEsiService.character, 'getCharacterRoles');
+    const notificationsSpy = vi.spyOn(mockEsiService.character, 'getCharacterNotifications');
+
+    const outcome = await fetchCharacterData(
+      'char-v1',
+      {
+        accessToken: expiredCoreJwt,
+        refreshToken: 'ref-v1',
+        characterName: 'Legacy Pilot',
+      },
+      false,
+      mockWorkerContext,
+      mockEsiService,
+      nameCache,
+      structuresCache
+    );
+
+    expect(outcome).toEqual({ authExpired: false });
+    expect(locationSpy).toHaveBeenCalledTimes(1);
+    expect(mailSpy).toHaveBeenCalledTimes(1);
+    expect(rolesSpy).not.toHaveBeenCalled();
+    expect(notificationsSpy).not.toHaveBeenCalled();
+
+    const payload = extractPayload(mockPostMessage.mock.calls[0]?.[0]);
+    expect(payload['grantedScopes']).toEqual([...CORE_CHORES_SCOPES, ...INTEL_COMMS_SCOPES]);
+    expect(payload['structureStatus']).toBe('Offline');
+    expect(payload['warStatus']).toBe('Offline');
+  });
+
+  it('skips all authenticated ESI calls and emits Offline when granted scopes are empty', async () => {
+    const walletSpy = vi.spyOn(mockEsiService.wallet, 'getWallet');
+    const journalSpy = vi.spyOn(mockEsiService.wallet, 'getWalletJournal');
+    const skillsSpy = vi.spyOn(mockEsiService.skills, 'getSkillQueue');
+    const indySpy = vi.spyOn(mockEsiService.industry, 'getIndustryJobs');
+    const planetsSpy = vi.spyOn(mockEsiService.industry, 'getPlanets');
+    const attrsSpy = vi.spyOn(mockEsiService.character, 'getAttributes');
+
+    const outcome = await fetchCharacterData(
+      'char-empty',
+      {
+        accessToken: 'tok-empty',
+        refreshToken: 'ref-empty',
+        characterName: 'Zero Scope Pilot',
+        scopes: [],
+      },
+      false,
+      mockWorkerContext,
+      mockEsiService,
+      nameCache,
+      structuresCache
+    );
+
+    expect(outcome).toEqual({ authExpired: false });
+    expect(walletSpy).not.toHaveBeenCalled();
+    expect(journalSpy).not.toHaveBeenCalled();
+    expect(skillsSpy).not.toHaveBeenCalled();
+    expect(indySpy).not.toHaveBeenCalled();
+    expect(planetsSpy).not.toHaveBeenCalled();
+    expect(attrsSpy).not.toHaveBeenCalled();
+
+    const payload = extractPayload(mockPostMessage.mock.calls[0]?.[0]);
+    expect(payload['grantedScopes']).toEqual([]);
+    expect(payload['skills']).toBe('Offline');
+    expect(payload['industry']).toBe('Offline');
+    expect(payload['pi']).toBe('Offline');
+    expect(payload['walletStatus']).toBe('Offline');
+    expect(payload['locationStatus']).toBe('Offline');
+    expect(payload['mailStatus']).toBe('Offline');
+    expect(payload['cloneStatus']).toBe('Offline');
+    expect(payload['structureStatus']).toBe('Offline');
+    expect(payload['warStatus']).toBe('Offline');
+    expect('activeSkillFinishAt' in payload).toBe(true);
+    expect(payload['activeSkillFinishAt']).toBeUndefined();
+    expect('queueFinishAt' in payload).toBe(true);
+    expect(payload['queueFinishAt']).toBeUndefined();
+    expect('piTimers' in payload).toBe(true);
+    expect(payload['piTimers']).toBeUndefined();
+    expect('indyTimers' in payload).toBe(true);
+    expect(payload['indyTimers']).toBeUndefined();
   });
 });

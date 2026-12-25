@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { CharacterSettingsDialog } from '../../../src/components/ui/CharacterSettingsDialog';
+import { CORE_CHORES_SCOPES, PI_SCOPE_READ_ONLY_NOTE } from '../../../src/config/scopePacks';
 import { useCharacterConfigStore } from '../../../src/store/useCharacterConfigStore';
 
 describe('CharacterSettingsDialog', () => {
@@ -75,5 +76,30 @@ describe('CharacterSettingsDialog', () => {
 
     fireEvent.click(warCheckbox);
     expect(useCharacterConfigStore.getState().configs['char-unconfigured']?.visibility.trackWar).toBe(false);
+  });
+
+  it('displays OAuth scope packs, PI read-only explanation, and Add Scopes links for locked packs', () => {
+    useCharacterConfigStore.setState({ configs: {} });
+    render(
+      <CharacterSettingsDialog
+        characterId="2112345678"
+        characterName="Pilot Alpha"
+        grantedScopes={CORE_CHORES_SCOPES}
+        isOpen={true}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Core Chores')).toBeInTheDocument();
+    expect(screen.getByText('Intel & Comms')).toBeInTheDocument();
+    expect(screen.getByText('Corp Director')).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(PI_SCOPE_READ_ONLY_NOTE))).toBeInTheDocument();
+    expect(screen.getByText('Enabled')).toBeInTheDocument();
+
+    const addLinks = screen.getAllByRole('link', { name: /Add Scopes/i });
+    expect(addLinks.map((el) => el.getAttribute('href'))).toEqual([
+      '/auth/login?characterId=2112345678&packs=intel',
+      '/auth/login?characterId=2112345678&packs=corp',
+    ]);
   });
 });

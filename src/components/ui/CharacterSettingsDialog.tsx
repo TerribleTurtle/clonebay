@@ -8,6 +8,7 @@ import { VisibilityTab } from './VisibilityTab';
 export interface CharacterSettingsDialogProps {
   characterId: string;
   characterName?: string;
+  grantedScopes?: readonly string[] | undefined;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -17,6 +18,7 @@ type Tab = 'General' | 'Thresholds' | 'Visibility';
 export function CharacterSettingsDialog({
   characterId,
   characterName,
+  grantedScopes,
   isOpen,
   onClose,
 }: CharacterSettingsDialogProps) {
@@ -62,7 +64,9 @@ export function CharacterSettingsDialog({
 
           {/* Content Area */}
           <div className="flex-1 overflow-y-auto p-6 text-zinc-300">
-            {activeTab === 'General' && <GeneralTab />}
+            {activeTab === 'General' && (
+              <GeneralTab characterId={characterId} grantedScopes={grantedScopes} />
+            )}
             {activeTab === 'Thresholds' && <ThresholdsTab characterId={characterId} />}
             {activeTab === 'Visibility' && <VisibilityTab characterId={characterId} />}
           </div>

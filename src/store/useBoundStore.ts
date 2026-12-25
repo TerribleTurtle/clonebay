@@ -38,7 +38,15 @@ export function serializeCharacterState(state: BoundStoreState): Partial<BoundSt
     if (lastCharacters && char === lastCharacters[id] && prevSerialized) {
        newSerializedCharacters[id] = prevSerialized;
     } else if (char) {
-        const { transactions, mail, contracts, marketOrders, ...rest } = char;
+        const {
+          transactions,
+          mail,
+          contracts,
+          marketOrders,
+          piTimers: _piTimers,
+          indyTimers: _indyTimers,
+          ...rest
+        } = char;
         const serializedChar: CharacterStatus = { ...rest };
         if (transactions) {
           serializedChar.transactions = { count: Array.isArray(transactions) ? transactions.length : transactions.count };

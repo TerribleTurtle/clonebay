@@ -74,6 +74,19 @@ describe('ssoClient', () => {
     expect(result.characterId).toBe('123456');
     expect(result.characterName).toBe('Test Character');
     expect(result.accessToken).toBe(mockResponse.access_token);
+    expect(result.scopes).toEqual(['esi-skills.read_skills.v1']);
+  });
+
+  it('normalizes single-string and omitted scp claims from EVE SSO JWT', async () => {
+    mockTokenResponse(buildValidPayload({ scp: 'esi-wallet.read_character_wallet.v1' }));
+    const singleResult = await exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri);
+    expect(singleResult.scopes).toEqual(['esi-wallet.read_character_wallet.v1']);
+
+    const noScpPayload = buildValidPayload();
+    delete noScpPayload['scp'];
+    mockTokenResponse(noScpPayload);
+    const emptyResult = await exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri);
+    expect(emptyResult.scopes).toEqual([]);
   });
 
   it('accepts https://login.eveonline.com issuer and aud-only client match', async () => {

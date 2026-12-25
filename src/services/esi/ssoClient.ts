@@ -11,6 +11,7 @@ export interface TokenExchangeResult {
   expiresIn: number;
   characterId: string;
   characterName: string;
+  scopes?: string[];
 }
 
 export async function exchangeCodeForToken(
@@ -51,7 +52,7 @@ export async function exchangeCodeForToken(
   }
 
   const tokenData = await EveSsoTokenResponseSchema.parseAsync(response.data);
-  const { characterId, characterName } = await decodeAndValidateEveSsoJwt(
+  const { characterId, characterName, scopes } = await decodeAndValidateEveSsoJwt(
     tokenData.access_token,
     clientId
   );
@@ -62,5 +63,6 @@ export async function exchangeCodeForToken(
     expiresIn: tokenData.expires_in,
     characterId,
     characterName,
+    scopes,
   };
 }

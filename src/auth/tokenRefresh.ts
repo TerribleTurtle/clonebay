@@ -69,6 +69,7 @@ async function persistRefreshedTokens(
   expectedRefreshToken: string,
   accessToken: string,
   refreshToken?: string,
+  scopes?: string[],
   signal?: AbortSignal
 ): Promise<RefreshAccessTokenResult> {
   assertNotAborted(signal);
@@ -86,6 +87,7 @@ async function persistRefreshedTokens(
         ...current,
         accessToken,
         refreshToken: refreshToken ?? current.refreshToken,
+        ...(scopes !== undefined ? { scopes } : {}),
       };
     });
   } catch (error) {
@@ -105,8 +107,8 @@ async function fetchAndPersistRefresh(
   refreshTokenToUse: string,
   signal: AbortSignal
 ): Promise<RefreshAccessTokenResult> {
-  const { accessToken, refreshToken } = await fetchNewToken(characterId, refreshTokenToUse, signal);
-  return await persistRefreshedTokens(characterId, refreshTokenToUse, accessToken, refreshToken, signal);
+  const { accessToken, refreshToken, scopes } = await fetchNewToken(characterId, refreshTokenToUse, signal);
+  return await persistRefreshedTokens(characterId, refreshTokenToUse, accessToken, refreshToken, scopes, signal);
 }
 
 async function executeRefresh(

@@ -1,3 +1,4 @@
+import { ESI_SCOPE, hasGrantedScope } from "../../config/scopePacks";
 import { logger } from "../../utils/logger";
 import { processIndustry } from "../processors/industryProcessor";
 import { OAuthExpiredError } from "../../errors/AuthErrors";
@@ -5,7 +6,20 @@ import type { NameCacheService } from "../../services/NameCacheService";
 import type { WorkerContext } from "../types";
 import type { EsiRequestCache } from "./EsiRequestCache";
 
-export async function fetchAndProcessIndustry(charId: string, workerContext: WorkerContext, nameCache: NameCacheService, cache: EsiRequestCache) {
+export async function fetchAndProcessIndustry(
+  charId: string,
+  workerContext: WorkerContext,
+  nameCache: NameCacheService,
+  cache: EsiRequestCache,
+  grantedScopes?: ReadonlySet<string>
+) {
+  if (
+    !hasGrantedScope(grantedScopes, ESI_SCOPE.READ_INDUSTRY_JOBS) ||
+    !hasGrantedScope(grantedScopes, ESI_SCOPE.READ_SKILLS)
+  ) {
+    workerContext.postMessage({ type: "ESI_DATA_UPDATE", payload: { characterId: charId, dataType: "industry", status: "Offline", data: null } });
+    return;
+  }
   try {
     const getVal = <T>(result: PromiseSettledResult<T>) => result.status === 'fulfilled' ? result.value : null;
     const settledResults = await Promise.allSettled([cache.getIndustryJobs(), cache.getCharacterSkills()]);

@@ -142,6 +142,98 @@ describe('industryProcessor', () => {
       payload: expect.objectContaining({ characterId: 'char-1', dataType: 'industry', status: 'Red', data: null })
     });
   });
+
+  it('emits sorted epoch-ms indyTimers across all industry activities (manufacturing, research, reactions)', async () => {
+    const now = new Date('2026-06-03T10:00:00Z').getTime();
+    vi.setSystemTime(now);
+
+    const baseJob = EsiIndustryJobSchema.parse(mockIndustryJobsRaw[0]);
+    const charSkills = EsiCharacterSkillsResponseSchema.parse(characterSkillsRaw);
+    const reactionEnd = now + 4 * 60 * 60 * 1000;
+    const researchEnd = now + 18 * 60 * 60 * 1000;
+    const mfgEnd = now + 24 * 60 * 60 * 1000;
+
+    mockNameCache.resolveIdsToNames.mockResolvedValue({
+      [baseJob.blueprint_type_id]: 'Rifter Blueprint',
+      46166: 'Carbon Polymers Reaction Formula',
+      60003760: 'Jita IV - Moon 4',
+    });
+
+    const mockJobs: EsiIndustryJob[] = [
+      {
+        ...baseJob,
+        job_id: 201,
+        activity_id: 1,
+        status: 'active',
+        station_id: 60003760,
+        facility_id: 60003760,
+        start_date: new Date(now - 100000).toISOString(),
+        end_date: new Date(mfgEnd).toISOString(),
+      },
+      {
+        ...baseJob,
+        job_id: 202,
+        activity_id: 9,
+        blueprint_type_id: 46166,
+        status: 'active',
+        station_id: 60003760,
+        facility_id: 60003760,
+        start_date: new Date(now - 100000).toISOString(),
+        end_date: new Date(reactionEnd).toISOString(),
+      },
+      {
+        ...baseJob,
+        job_id: 203,
+        activity_id: 3,
+        status: 'active',
+        station_id: 60003760,
+        facility_id: 60003760,
+        start_date: new Date(now - 100000).toISOString(),
+        end_date: new Date(researchEnd).toISOString(),
+      },
+    ];
+    const validJobs = z.array(EsiIndustryJobSchema).parse(mockJobs);
+
+    await processIndustry(
+      'char-1',
+      { status: 'Green', cached: false, data: validJobs },
+      { status: 'Green', cached: false, data: charSkills },
+      mockNameCache,
+      mockPostMessage
+    );
+
+    expect(mockPostMessage).toHaveBeenCalledWith({
+      type: 'ESI_DATA_UPDATE',
+      payload: expect.objectContaining({
+        characterId: 'char-1',
+        dataType: 'industry',
+        status: 'Green',
+        indyTimers: [
+          expect.objectContaining({
+            jobId: 202,
+            activityId: 9,
+            blueprintName: 'Carbon Polymers Reaction Formula',
+            locationName: 'Jita IV - Moon 4',
+            endAt: reactionEnd,
+            status: 'Yellow',
+          }),
+          expect.objectContaining({
+            jobId: 203,
+            activityId: 3,
+            endAt: researchEnd,
+            status: 'Green',
+          }),
+          expect.objectContaining({
+            jobId: 201,
+            activityId: 1,
+            blueprintName: 'Rifter Blueprint',
+            endAt: mfgEnd,
+            status: 'Green',
+          }),
+        ],
+      }),
+    });
+  });
 });
 
 

@@ -55,6 +55,7 @@ export const CharacterAuthSchema = z.object({
   accessToken: z.string().min(1),
   refreshToken: z.string().min(1),
   characterName: z.string().min(1),
+  scopes: z.array(z.string().min(1)).optional(),
 }).strict();
 
 export type CharacterAuth = z.infer<typeof CharacterAuthSchema>;
