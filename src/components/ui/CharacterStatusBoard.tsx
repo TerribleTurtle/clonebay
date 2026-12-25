@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef /* eslint-disable-line no-restricted-syntax */ } from "react";
+import type { ComponentPropsWithoutRef, Ref } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -10,43 +10,40 @@ import {
 
 export type IndicatorStatus = "green" | "yellow" | "red" | "offline";
 
-interface StatusIndicatorProps {
+interface StatusIndicatorProps extends ComponentPropsWithoutRef<"div"> {
   label: string;
   status: IndicatorStatus;
-  onClick?: () => void;
+  ref?: Ref<HTMLDivElement>;
 }
 
-const LEDIndicator = forwardRef  <HTMLDivElement, StatusIndicatorProps>(
-  ({ label, status, onClick, ...props }, ref) => {
-    // EVE NeoCom Aesthetic: Sharp corners, deep blacks, glowing accents, technical typography
-    const statusClasses = {
-      green: "border-status-green/50 text-status-green shadow-[0_0_10px_hsl(var(--status-green)/0.2)] hover:shadow-[0_0_15px_hsl(var(--status-green)/0.4)]",
-      yellow: "border-status-yellow/50 text-status-yellow shadow-glow-amber hover:shadow-[0_0_20px_hsl(var(--status-yellow)/0.4)]",
-      red: "border-status-red/50 text-status-red shadow-glow-red hover:shadow-[0_0_20px_hsl(var(--status-red)/0.4)]",
-      offline: "border-eve-border text-zinc-600 opacity-50 hover:opacity-80 bg-eve-bg",
-    };
+function LEDIndicator({ label, status, onClick, ref, ...props }: StatusIndicatorProps) {
+  // EVE NeoCom Aesthetic: Sharp corners, deep blacks, glowing accents, technical typography
+  const statusClasses = {
+    green: "border-status-green/50 text-status-green shadow-[0_0_10px_hsl(var(--status-green)/0.2)] hover:shadow-[0_0_15px_hsl(var(--status-green)/0.4)]",
+    yellow: "border-status-yellow/50 text-status-yellow shadow-glow-amber hover:shadow-[0_0_20px_hsl(var(--status-yellow)/0.4)]",
+    red: "border-status-red/50 text-status-red shadow-glow-red hover:shadow-[0_0_20px_hsl(var(--status-red)/0.4)]",
+    offline: "border-eve-border text-zinc-600 opacity-50 hover:opacity-80 bg-eve-bg",
+  };
 
-    const ledDotClasses = {
-      green: "bg-status-green shadow-[0_0_5px_hsl(var(--status-green))]",
-      yellow: "bg-status-yellow shadow-[0_0_5px_hsl(var(--status-yellow))]",
-      red: "bg-status-red shadow-[0_0_5px_hsl(var(--status-red))]",
-      offline: "bg-eve-border",
-    };
+  const ledDotClasses = {
+    green: "bg-status-green shadow-[0_0_5px_hsl(var(--status-green))]",
+    yellow: "bg-status-yellow shadow-[0_0_5px_hsl(var(--status-yellow))]",
+    red: "bg-status-red shadow-[0_0_5px_hsl(var(--status-red))]",
+    offline: "bg-eve-border",
+  };
 
-    return (
-      <div
-        ref={ref}
-        {...props}
-        onClick={onClick}
-        className={`flex flex-col items-center justify-center w-12 h-12 bg-eve-panel border cursor-pointer transition-all duration-200 rounded-none uppercase text-[10px] font-mono tracking-widest active:scale-95 ${statusClasses[status]}`}
-      >
-        <span className="mb-1 leading-none">{label}</span>
-        <div className={`w-1.5 h-1.5 rounded-none ${ledDotClasses[status]}`} />
-      </div>
-    );
-  }
-);
-LEDIndicator.displayName = "LEDIndicator";
+  return (
+    <div
+      ref={ref}
+      {...props}
+      onClick={onClick}
+      className={`flex flex-col items-center justify-center w-12 h-12 bg-eve-panel border cursor-pointer transition-all duration-200 rounded-none uppercase text-[10px] font-mono tracking-widest active:scale-95 ${statusClasses[status]}`}
+    >
+      <span className="mb-1 leading-none">{label}</span>
+      <div className={`w-1.5 h-1.5 rounded-none ${ledDotClasses[status]}`} />
+    </div>
+  );
+}
 
 export interface CharacterStatusBoardProps {
   statuses: {

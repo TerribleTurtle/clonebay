@@ -15,7 +15,6 @@ export interface CharacterMetricsData {
   activeShip: string;
   shipContext?: { shipName: string; typeName: string } | undefined;
   activeOrders: number;
-  ordersContext?: { typeName: string; price?: number }[] | undefined;
   unreadMail: number;
   mailContext?: { subject: string }[] | undefined;
 }
@@ -110,14 +109,10 @@ export function CharacterMetrics({ data }: CharacterMetricsProps) {
           label="Orders"
           value={data.activeOrders}
         >
-          {data.ordersContext && data.ordersContext.length > 0 ? (
-            <ul className="list-disc pl-4 space-y-1 max-h-[200px] overflow-y-auto">
-              {data.ordersContext.map((order, idx) => (
-                <li key={idx} className="truncate max-w-[200px]">
-                  {order.typeName} {order.price ? `(${order.price.toLocaleString()} ISK)` : ''}
-                </li>
-              ))}
-            </ul>
+          {data.activeOrders > 0 ? (
+            <p>
+              {data.activeOrders} active market {data.activeOrders === 1 ? 'order' : 'orders'}.
+            </p>
           ) : (
             <p>No active market orders.</p>
           )}

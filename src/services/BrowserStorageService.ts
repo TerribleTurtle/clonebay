@@ -1,5 +1,3 @@
-import { createJSONStorage } from 'zustand/middleware';
-import { dummyStorage } from '../utils/storageAdapter';
 import { logger } from '../utils/logger';
 
 const WIPE_BROADCAST_SENTINEL_KEY = '__clonebay_wipe__';
@@ -38,17 +36,5 @@ export class BrowserStorageService {
     if (firstError !== null) {
       throw firstError;
     }
-  }
-
-  static getZustandStorage() {
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        return createJSONStorage(() => window.localStorage);
-      }
-    } catch (e: unknown) {
-      logger.error('Failed to access localStorage:', e);
-      throw e;
-    }
-    return createJSONStorage(() => dummyStorage);
   }
 }

@@ -1,5 +1,4 @@
-/* eslint-disable no-restricted-syntax */
- 
+// eslint-disable-next-line no-restricted-syntax -- mock fleet baseline timestamp initialized once at module load
 export const nowMs = Date.now();
 export const MINUTES_IN_HOUR = 60;
 export const SECONDS_IN_MINUTE = 60;

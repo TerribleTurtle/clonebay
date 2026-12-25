@@ -107,8 +107,7 @@ export async function fetchCharacterData(
             if (resolvedWarContext) batchedPayload['warContext'] = resolvedWarContext;
             if (maxClones !== undefined) batchedPayload['maxClones'] = maxClones;
           } else if (candidate.type === 'ESI_METRICS_UPDATE' && candidate.payload) {
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            const { characterId, ...metrics } = candidate.payload;
+            const { characterId: _characterId, ...metrics } = candidate.payload;
             Object.assign(batchedPayload, metrics);
           } else {
             workerContext.postMessage(msg);

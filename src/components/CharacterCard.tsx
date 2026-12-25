@@ -9,7 +9,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/t
 import { SkeletonText } from './ui/SkeletonText';
 import { useState } from 'react';
 import Link from 'next/link';
-import { useCharacterConfigStore } from '../store/useCharacterConfigStore';
+import {
+  DEFAULT_CHARACTER_CONFIG,
+  useCharacterConfigStore,
+} from '../store/useCharacterConfigStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { CharacterSettingsDialog } from './ui/CharacterSettingsDialog';
 import { logger } from '../utils/logger';
@@ -17,31 +20,24 @@ import { useCharacterPresenter } from '../hooks/useCharacterPresenter';
 
 interface CharacterCardProps {
   characterId: string;
-  onRemove?: (id: string) => void;
+  onRemove?: (id: string) => void | Promise<void>;
 }
 
 export function CharacterCard({ characterId, onRemove }: CharacterCardProps) {
   const status = useBoundStore(useShallow((state) => state.characters[characterId]));
-  const charConfig = useCharacterConfigStore((state) => state.configs[Number(characterId)]);
+  const charConfig = useCharacterConfigStore((state) => state.configs[characterId]);
   const isMockMode = useSettingsStore((state) => state.isMockMode);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  
-  const visibility = charConfig?.visibility || {
-    trackSkills: true,
-    trackPi: true,
-    trackIndy: true,
-    trackMail: true,
-    trackWar: true,
-  };
-  
+
+  const visibility = charConfig?.visibility ?? DEFAULT_CHARACTER_CONFIG.visibility;
+
   const handleRemove = async () => {
     try {
       if (onRemove) {
-        onRemove(characterId);
+        await onRemove(characterId);
       }
     } catch (e) {
       logger.error('[CharacterCard] Failed to remove character ' + characterId + ' from IDB:', e);
-      throw e;
     }
   };
 

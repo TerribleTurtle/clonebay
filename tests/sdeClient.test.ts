@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fetchSdeType } from '../src/services/esi/sdeClient';
+import { fetchSdeSystem } from '../src/services/esi/sdeClient';
 import { get, set, del } from 'idb-keyval';
 import { HttpResponse, http } from 'msw';
 import { server } from './setup';
-import universeTypeRaw from './fixtures/universe_type.json';
 import 'fake-indexeddb/auto';
 
 describe('sdeClient', () => {
@@ -11,48 +10,54 @@ describe('sdeClient', () => {
     vi.clearAllMocks();
   });
 
-  it('should return cached data from IndexedDB if available', async () => {
-    const mockCachedData = { ...universeTypeRaw, type_id: 2256 };
-    await set('sde_type_2256', mockCachedData);
+  it('should return cached system name from IndexedDB without hitting ESI', async () => {
+    await set('sde_system_30000142', 'Jita');
 
-    const result = await fetchSdeType(2256);
-
-    expect(result).toEqual(mockCachedData);
-  });
-
-  it('should fetch from ESI and cache to IndexedDB if not cached', async () => {
-    await del('sde_type_2588');
-
-    const fullMockData = {
-      ...universeTypeRaw,
-      type_id: 2588
-    };
-
-    // Provide a custom override for this specific test
+    const networkHit = vi.fn();
     server.use(
-      http.get('https://esi.evetech.net/latest/universe/types/:typeId/', () => {
-        return HttpResponse.json(fullMockData);
+      http.get('https://esi.evetech.net/latest/universe/systems/:systemId/', () => {
+        networkHit();
+        return HttpResponse.error();
       })
     );
 
-    const result = await fetchSdeType(2588);
+    const result = await fetchSdeSystem(30000142);
 
-    expect(result).toEqual(fullMockData);
-    const cached = await get('sde_type_2588');
-    expect(cached).toEqual(fullMockData);
+    expect(result).toBe('Jita');
+    expect(networkHit).not.toHaveBeenCalled();
   });
 
-  it('should throw an error if fetch fails', async () => {
-    await del('sde_type_2544');
+  it('should fetch system from ESI and cache its name in IndexedDB if not cached', async () => {
+    await del('sde_system_30002187');
 
     server.use(
-      http.get('https://esi.evetech.net/latest/universe/types/:typeId/', () => {
+      http.get('https://esi.evetech.net/latest/universe/systems/:systemId/', ({ params }) => {
+        return HttpResponse.json({
+          constellation_id: 20000322,
+          name: 'Amarr',
+          position: { x: 0, y: 0, z: 0 },
+          security_status: 1.0,
+          system_id: Number(params['systemId']),
+        });
+      })
+    );
+
+    const result = await fetchSdeSystem(30002187);
+
+    expect(result).toBe('Amarr');
+    const cached = await get('sde_system_30002187');
+    expect(cached).toBe('Amarr');
+  });
+
+  it('should throw an error if ESI returns non-200 HTTP status', async () => {
+    await del('sde_system_30002510');
+
+    server.use(
+      http.get('https://esi.evetech.net/latest/universe/systems/:systemId/', () => {
         return new HttpResponse(null, { status: 500, statusText: 'Internal Server Error' });
       })
     );
 
-    await expect(fetchSdeType(2544)).rejects.toThrow('Failed to fetch SDE type 2544: HTTP 500');
+    await expect(fetchSdeSystem(30002510)).rejects.toThrow('Failed to fetch SDE system 30002510: HTTP 500');
   });
 });
-
-

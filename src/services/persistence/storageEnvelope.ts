@@ -19,10 +19,6 @@ export interface PendingStoreWrite {
   isMockMode?: boolean;
 }
 
-export function isPlainObject(val: unknown): val is Record<string, unknown> {
-  return typeof val === 'object' && val !== null && !Array.isArray(val);
-}
-
 export function reportPersistedStoreError(
   key: string,
   message: string,

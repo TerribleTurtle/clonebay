@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -9,25 +9,31 @@ import { CharacterCard } from './CharacterCard';
 import { useEsiWorkerManager } from '../hooks/useEsiWorkerManager';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { CharacterService } from '../services/CharacterService';
+import { logger } from '../utils/logger';
 import { Button } from './ui/Button';
+
+const subscribeNoop = () => () => {};
+const getClientMountedSnapshot = () => true;
+const getServerMountedSnapshot = () => false;
 
 export const Dashboard: React.FC = () => {
   const characterIds = useBoundStore(useShallow((state) => Object.keys(state.characters)));
-  const [mounted, setMounted] = useState<boolean>(false);
+  const mounted = useSyncExternalStore(
+    subscribeNoop,
+    getClientMountedSnapshot,
+    getServerMountedSnapshot
+  );
   const isMockMode = useSettingsStore((state) => state.isMockMode);
   const router = useRouter();
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMounted(true);
-  }, []);
-
   useEsiWorkerManager();
 
-  const toggleMockMode = () => {
-    const newMockMode = !isMockMode;
-    useSettingsStore.getState().setMockMode(newMockMode);
-    CharacterService.toggleMockMode(isMockMode);
+  const toggleMockMode = async () => {
+    try {
+      await CharacterService.toggleMockMode(isMockMode);
+    } catch (error) {
+      logger.error('[Dashboard] Failed to toggle mock mode:', error);
+    }
   };
 
   if (!mounted) {

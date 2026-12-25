@@ -12,7 +12,9 @@ vi.mock('../../src/utils/logger', () => ({
 
 
 import { useBoundStore } from '../../src/store/useBoundStore';
+import { useCharacterConfigStore } from '../../src/store/useCharacterConfigStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
+import { logger } from '../../src/utils/logger';
 
 describe('CharacterCard', () => {
   let mockRemoveAndReload: import('vitest').Mock;
@@ -48,6 +50,7 @@ describe('CharacterCard', () => {
   afterEach(() => {
     useBoundStore.setState({ characters: {}, lastPolled: null });
     useSettingsStore.getState().resetToDefaults();
+    useCharacterConfigStore.setState({ configs: {} });
     localStorage.clear();
   });
 
@@ -195,6 +198,36 @@ describe('CharacterCard', () => {
     const { container: mockContainer } = render(<CharacterCard characterId="2112345678" />);
     expect(mockContainer.querySelector('img')).toBeNull();
     expect(screen.getByRole('img', { name: 'Numeric Pilot portrait' })).toBeInTheDocument();
+  });
+
+  it('reads visibility config using string characterId key for non-numeric IDs', () => {
+    useCharacterConfigStore.getState().setVisibility('char-1', 'trackSkills', false);
+
+    render(<CharacterCard characterId="char-1" />);
+    expect(screen.queryByText('SKILL')).not.toBeInTheDocument();
+    expect(screen.getByText('PI')).toBeInTheDocument();
+  });
+
+  it('awaits async onRemove rejection, logs via logger.error, and does not rethrow', async () => {
+    const removalError = new Error('IDB delete failed');
+    const rejectingRemove = vi.fn().mockRejectedValue(removalError);
+    const unhandledListener = vi.fn();
+    process.on('unhandledRejection', unhandledListener);
+
+    try {
+      render(<CharacterCard characterId="char-1" onRemove={rejectingRemove} />);
+      fireEvent.click(screen.getByTitle('Remove Character'));
+
+      await waitFor(() => {
+        expect(logger.error).toHaveBeenCalledWith(
+          '[CharacterCard] Failed to remove character char-1 from IDB:',
+          removalError
+        );
+      });
+      expect(unhandledListener).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandledListener);
+    }
   });
 });
 

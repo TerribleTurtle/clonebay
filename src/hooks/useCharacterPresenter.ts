@@ -28,11 +28,6 @@ export function useCharacterPresenter(status: CharacterStatus | undefined, chara
     return Object.values(grouped);
   }, [clonesContext]);
 
-  const ordersContextRaw = status?.ordersContext;
-  const ordersContext = useMemo(() => {
-    return ordersContextRaw ? ordersContextRaw.topOrders.map(o => ({ typeName: o })) : undefined;
-  }, [ordersContextRaw]);
-
   const mailContextRaw = status?.mailContext;
   const mailContext = useMemo(() => {
     return mailContextRaw ? mailContextRaw.unreadSubjects.map(s => ({ subject: s })) : undefined;
@@ -69,7 +64,6 @@ export function useCharacterPresenter(status: CharacterStatus | undefined, chara
     activeShip,
     shipContext: status.ship ? { shipName: status.ship.ship_name, typeName: status.shipTypeName || status.ship.ship_type_id.toString() } : undefined,
     activeOrders,
-    ordersContext,
     unreadMail,
     mailContext,
   };

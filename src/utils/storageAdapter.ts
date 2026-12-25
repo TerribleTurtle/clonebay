@@ -89,9 +89,3 @@ export const safeSessionStorage = {
     }
   },
 };
-
-export const dummyStorage = {
-  getItem: () => null,
-  setItem: () => {},
-  removeItem: () => {},
-};

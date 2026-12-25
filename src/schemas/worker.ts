@@ -16,7 +16,6 @@ import {
   CountSummarySchema,
   LogEntrySchema,
   MailContextSchema,
-  OrdersContextSchema,
   SkillsContextSchema,
   SpContextSchema,
   StatusLightSchema,
@@ -77,7 +76,6 @@ export const EsiMetricsUpdatePayloadSchema = z
     piContext: optionalFromNullable(AlertsContextSchema),
     indyContext: optionalFromNullable(AlertsContextSchema),
     clonesContext: optionalFromNullable(z.array(CloneContextEntrySchema)),
-    ordersContext: optionalFromNullable(OrdersContextSchema),
     mailContext: optionalFromNullable(MailContextSchema),
     warContext: optionalFromNullable(AlertsContextSchema),
   })

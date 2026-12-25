@@ -43,7 +43,6 @@ async function enforceCacheLimits(nowMs: number) {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function getCachedEsiData(url: string, _nowMs: number): Promise<CacheEntry | null> {
   try {
     const raw = await get<unknown>(url);

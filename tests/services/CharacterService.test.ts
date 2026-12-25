@@ -1,3 +1,4 @@
+/* eslint-disable max-lines */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { clear, get, set } from 'idb-keyval';
 import { CharacterService } from '../../src/services/CharacterService';

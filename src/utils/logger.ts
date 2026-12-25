@@ -129,8 +129,10 @@ function createLog(level: LogLevel, message: string, data?: unknown) {
       // eslint-disable-next-line no-restricted-syntax -- logger owns native console.error sink
       console.error(`[${logEntry.source}]`, safeMessage, consoleArg);
     } else if (level === 'warn') {
+      // eslint-disable-next-line no-restricted-syntax -- logger owns native console.warn sink
       console.warn(`[${logEntry.source}]`, safeMessage, consoleArg);
     } else {
+      // eslint-disable-next-line no-restricted-syntax -- logger owns native console.info sink
       console.info(`[${logEntry.source}]`, safeMessage, consoleArg);
     }
   }
@@ -148,6 +150,7 @@ export const logger = {
     const safeMessage = redactString(message);
     const safeData = sanitizeLogData(data);
     const consoleArg = safeData !== undefined ? safeData : '';
+    // eslint-disable-next-line no-restricted-syntax -- logger.devWarn owns dev-only native console.warn sink
     console.warn(`[${source}]`, safeMessage, consoleArg);
   },
 };

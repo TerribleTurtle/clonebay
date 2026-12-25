@@ -106,6 +106,13 @@ const pureUtilRestrictedSyntax = [
   }
 ];
 
+const srcConsoleRestrictedSyntax = [
+  {
+    "selector": "CallExpression[callee.object.name='console'][callee.property.name=/^(?:warn|log|info)$/]",
+    "message": "FAIL LOUDLY: Raw console.warn/log/info is banned in src/. Use the centralized structured logger (e.g., logger.warn/info/devWarn) instead."
+  }
+];
+
 const baseRestrictedGlobals = [
   {
     "name": "fetch",
@@ -139,6 +146,13 @@ const eslintConfig = defineConfig([
       ]
     },
     rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        {
+          "argsIgnorePattern": "^_",
+          "varsIgnorePattern": "^_"
+        }
+      ],
       "no-restricted-syntax": [
         "error",
         ...baseRestrictedSyntax,
@@ -238,6 +252,17 @@ const eslintConfig = defineConfig([
     }
   },
   {
+    files: ["src/**/*.ts", "src/**/*.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...baseRestrictedSyntax,
+        syncParseRule,
+        ...srcConsoleRestrictedSyntax
+      ]
+    }
+  },
+  {
     files: ["tests/**/*.ts", "tests/**/*.tsx", "src/**/*.test.ts", "src/**/*.test.tsx", "scripts/**/*.ts"],
     rules: {
       "no-magic-numbers": "off",
@@ -252,7 +277,8 @@ const eslintConfig = defineConfig([
         "error",
         ...baseRestrictedSyntax,
         zodSyncParseRule,
-        ...pureUtilRestrictedSyntax
+        ...pureUtilRestrictedSyntax,
+        ...srcConsoleRestrictedSyntax
       ]
     }
   },
@@ -262,7 +288,8 @@ const eslintConfig = defineConfig([
       "no-restricted-syntax": [
         "error",
         ...baseRestrictedSyntax,
-        ...pureUtilRestrictedSyntax
+        ...pureUtilRestrictedSyntax,
+        ...srcConsoleRestrictedSyntax
       ]
     }
   },

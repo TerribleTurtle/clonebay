@@ -1,5 +1,9 @@
 "use client";
-import { useCharacterConfigStore, CharacterVisibility } from '../../store/useCharacterConfigStore';
+import {
+  DEFAULT_CHARACTER_CONFIG,
+  useCharacterConfigStore,
+  type CharacterVisibility,
+} from '../../store/useCharacterConfigStore';
 
 interface VisibilityTabProps {
   characterId: string;
@@ -7,10 +11,9 @@ interface VisibilityTabProps {
 
 export function VisibilityTab({ characterId }: VisibilityTabProps) {
   // Use atomic selectors to prevent unnecessary re-renders
-  const charConfig = useCharacterConfigStore(state => state.configs[characterId]) || {
-    visibility: { trackSkills: true, trackPi: true, trackIndy: true, trackMail: true },
-    overrides: {}
-  };
+  const charConfig =
+    useCharacterConfigStore((state) => state.configs[characterId]) ??
+    DEFAULT_CHARACTER_CONFIG;
   const setVisibility = useCharacterConfigStore(state => state.setVisibility);
 
   const handleVisibilityToggle = (key: keyof CharacterVisibility) => {

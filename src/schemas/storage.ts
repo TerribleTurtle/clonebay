@@ -113,12 +113,6 @@ export const CloneContextEntrySchema = z
   })
   .strict();
 
-export const OrdersContextSchema = z
-  .object({
-    topOrders: z.array(z.string()),
-  })
-  .strict();
-
 export const MailContextSchema = z
   .object({
     unreadSubjects: z.array(z.string()),
@@ -166,7 +160,6 @@ export const CharacterStatusSchema = z
     piContext: optionalFromNullable(AlertsContextSchema),
     indyContext: optionalFromNullable(AlertsContextSchema),
     clonesContext: optionalFromNullable(z.array(CloneContextEntrySchema)),
-    ordersContext: optionalFromNullable(OrdersContextSchema),
     mailContext: optionalFromNullable(MailContextSchema),
     warContext: optionalFromNullable(AlertsContextSchema),
   })
