@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
-import PrivacyPage from '../../../src/app/privacy/page';
+import PrivacyPage from '../../../src/routes/PrivacyPage';
 
 describe('PrivacyPage', () => {
   it('links to /trust, /settings, and CCP authorized-apps revocation portal without legacy community URL', () => {

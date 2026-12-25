@@ -1,16 +1,26 @@
-"use client";
+import { Button } from '../components/ui/Button';
+import { useDataWipe } from '../hooks/useDataWipe';
+import { type RouteMetadata, useDocumentMetadata } from '../lib/routeMetadata';
+import { useSettingsForm } from './settings/useSettingsForm';
 
-import { useDataWipe } from "../../hooks/useDataWipe";
-import { Button } from "../../components/ui/Button";
-
-import { useSettingsForm } from "./useSettingsForm";
+export const metadata: RouteMetadata = {
+  title: 'Settings | Clone Bay (Unofficial)',
+  description:
+    'Configure local wallet alert thresholds and manage browser-stored EVE SSO data.',
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default function SettingsPage() {
+  useDocumentMetadata(metadata);
   const { handleWipeData } = useDataWipe();
-  const { mounted, draftSettings, setDraftSettings, errors, handleSave, settings } = useSettingsForm();
+  const { mounted, draftSettings, setDraftSettings, errors, handleSave, settings } =
+    useSettingsForm();
 
   if (!mounted) {
-    return null; // Prevent hydration mismatch
+    return null;
   }
 
   return (
@@ -56,26 +66,26 @@ export default function SettingsPage() {
                     walletYellowThreshold: Number(e.target.value),
                   }))
                 }
-                aria-invalid={!!errors["walletYellowThreshold"]}
+                aria-invalid={!!errors['walletYellowThreshold']}
                 aria-describedby={
-                  errors["walletYellowThreshold"]
-                    ? "yellow-thresh-error"
+                  errors['walletYellowThreshold']
+                    ? 'yellow-thresh-error'
                     : undefined
                 }
                 className={`bg-eve-void border rounded-none px-4 py-3 text-zinc-100 focus:outline-none focus:border-eve-cryo focus:shadow-glow-cyan transition-all ${
-                  errors["walletYellowThreshold"]
-                    ? "border-status-red focus:border-status-red focus:shadow-glow-red"
-                    : "border-zinc-700 hover:border-zinc-500"
+                  errors['walletYellowThreshold']
+                    ? 'border-status-red focus:border-status-red focus:shadow-glow-red'
+                    : 'border-zinc-700 hover:border-zinc-500'
                 }`}
               />
-              {errors["walletYellowThreshold"] && (
+              {errors['walletYellowThreshold'] && (
                 <p
                   id="yellow-thresh-error"
                   role="alert"
                   className="text-status-red text-sm mt-1 flex items-center gap-2"
                 >
                   <span className="w-2 h-2 bg-status-red animate-pulse" />
-                  {errors["walletYellowThreshold"]}
+                  {errors['walletYellowThreshold']}
                 </p>
               )}
             </div>
@@ -97,24 +107,24 @@ export default function SettingsPage() {
                     walletRedThreshold: Number(e.target.value),
                   }))
                 }
-                aria-invalid={!!errors["walletRedThreshold"]}
+                aria-invalid={!!errors['walletRedThreshold']}
                 aria-describedby={
-                  errors["walletRedThreshold"] ? "red-thresh-error" : undefined
+                  errors['walletRedThreshold'] ? 'red-thresh-error' : undefined
                 }
                 className={`bg-eve-void border rounded-none px-4 py-3 text-zinc-100 focus:outline-none focus:border-eve-cryo focus:shadow-glow-cyan transition-all ${
-                  errors["walletRedThreshold"]
-                    ? "border-status-red focus:border-status-red focus:shadow-glow-red"
-                    : "border-zinc-700 hover:border-zinc-500"
+                  errors['walletRedThreshold']
+                    ? 'border-status-red focus:border-status-red focus:shadow-glow-red'
+                    : 'border-zinc-700 hover:border-zinc-500'
                 }`}
               />
-              {errors["walletRedThreshold"] && (
+              {errors['walletRedThreshold'] && (
                 <p
                   id="red-thresh-error"
                   role="alert"
                   className="text-status-red text-sm mt-1 flex items-center gap-2"
                 >
                   <span className="w-2 h-2 bg-status-red animate-pulse" />
-                  {errors["walletRedThreshold"]}
+                  {errors['walletRedThreshold']}
                 </p>
               )}
             </div>
@@ -160,7 +170,7 @@ export default function SettingsPage() {
             <Button
               onClick={() =>
                 handleWipeData(
-                  "WARNING: This will wipe all SSO tokens and ESI cache. You will need to log back in. Continue?",
+                  'WARNING: This will wipe all SSO tokens and ESI cache. You will need to log back in. Continue?'
                 )
               }
               variant="destructive"

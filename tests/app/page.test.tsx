@@ -1,10 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom';
-import Home from '../../src/app/page';
+import Home from '../../src/routes/HomePage';
 
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+vi.mock('../../src/lib/navigation', () => ({
+  useAppRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 test('renders the Dashboard', () => {

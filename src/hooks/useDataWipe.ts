@@ -1,12 +1,12 @@
-import { useRouter } from 'next/navigation';
 import { clearAuthDictionary } from '../auth/AuthRepository';
+import { useAppRouter } from '../lib/navigation';
 import { BrowserStorageService } from '../services/BrowserStorageService';
 import { StatePersistenceService } from '../services/StatePersistenceService';
 import { WorkerService } from '../services/WorkerService';
 import { logger } from '../utils/logger';
 
 export function useDataWipe() {
-  const router = useRouter();
+  const router = useAppRouter();
 
   const handleWipeData = async (confirmMessage: string): Promise<boolean> => {
     if (!window.confirm(confirmMessage)) {

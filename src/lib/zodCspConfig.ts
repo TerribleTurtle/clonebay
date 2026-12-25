@@ -9,6 +9,6 @@ import { z } from 'zod';
  * interpreted parser instead. Parsing results are the same.
  *
  * Imported for its side effect first in each JS realm, before any schema parses:
- * src/instrumentation-client.ts (main thread) and src/workers/esiWorker.ts (ESI worker).
+ * src/main.tsx (main thread) and src/workers/esiWorker.ts (ESI worker).
  */
 z.config({ jitless: true });

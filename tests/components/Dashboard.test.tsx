@@ -8,8 +8,8 @@ import { useSettingsStore } from '../../src/store/useSettingsStore';
 import { logger } from '../../src/utils/logger';
 
 // Mocks
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+vi.mock('../../src/lib/navigation', () => ({
+  useAppRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 vi.mock('../../src/hooks/useEsiWorkerManager', () => ({

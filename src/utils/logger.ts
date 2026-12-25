@@ -28,8 +28,7 @@ const SENSITIVE_KEYS = new Set([
 ]);
 
 function isProductionEnv(): boolean {
-  // eslint-disable-next-line no-restricted-syntax -- Next.js inlines standard NODE_ENV at build time to gate native console output
-  return typeof process !== 'undefined' && process.env.NODE_ENV === 'production';
+  return Boolean(import.meta.env.PROD) || import.meta.env.MODE === 'production';
 }
 
 function redactString(input: string): string {

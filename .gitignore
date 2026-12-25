@@ -13,8 +13,6 @@ node_modules/
 # ==========================================
 # Production & Build Artifacts
 # ==========================================
-.next/
-out/
 build/
 dist/
 
@@ -29,7 +27,6 @@ coverage/
 # TypeScript & Cache
 # ==========================================
 *.tsbuildinfo
-next-env.d.ts
 .eslintcache
 
 # ==========================================

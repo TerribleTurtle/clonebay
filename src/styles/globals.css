@@ -3,6 +3,10 @@
 
 @layer base {
   :root {
+    --font-inter: "Inter Variable", sans-serif;
+    --font-rajdhani: "Rajdhani", sans-serif;
+    --font-jetbrains-mono: "JetBrains Mono Variable", monospace;
+
     --background: 0 0% 1%;
     --foreground: 0 0% 100%;
 
@@ -20,13 +24,13 @@
     --eve-void: 240 10% 2%;
     --eve-tactical: 240 8% 12%;
     --eve-cryo: 185 100% 50%;
-    
+
     /* Traffic Light Status */
     --status-green: 115 100% 45%;
     --status-yellow: 42 96% 63%;
     --status-red: 5 100% 44%;
     --status-cyan: 185 100% 50%;
-    
+
     /* Factions */
     --faction-amarr: 42 96% 63%;
     --faction-amarr-brass: 36 23% 41%;
@@ -43,6 +47,5 @@
   body {
     background-color: rgb(var(--color-void-black));
     color: hsl(var(--foreground));
-    /* The typography and alignment rules are enforced by layout.tsx and eslint */
   }
 }

@@ -1,6 +1,6 @@
-import { useState, useSyncExternalStore, type SetStateAction } from "react";
-import { useSettingsStore } from "../../store/useSettingsStore";
-import { configSchema } from "../../lib/schemas/configSchema";
+import { useState, useSyncExternalStore, type SetStateAction } from 'react';
+import { configSchema } from '../../lib/schemas/configSchema';
+import { useSettingsStore } from '../../store/useSettingsStore';
 
 interface DraftSettings {
   walletYellowThreshold: number;
@@ -51,7 +51,7 @@ export function useSettingsForm() {
     setOverride((prev) => {
       const currentDraft = prev?.draft ?? storeDraft;
       const nextDraft =
-        typeof updater === "function" ? updater(currentDraft) : updater;
+        typeof updater === 'function' ? updater(currentDraft) : updater;
       return {
         draft: nextDraft,
         errors: prev?.errors ?? {},
@@ -66,8 +66,8 @@ export function useSettingsForm() {
       setOverride({
         draft: draftSettings,
         errors: {
-          walletYellowThreshold: fieldErrors["walletYellowThreshold"]?.[0] || "",
-          walletRedThreshold: fieldErrors["walletRedThreshold"]?.[0] || "",
+          walletYellowThreshold: fieldErrors['walletYellowThreshold']?.[0] || '',
+          walletRedThreshold: fieldErrors['walletRedThreshold']?.[0] || '',
         },
       });
       return;

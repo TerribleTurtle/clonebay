@@ -2,12 +2,11 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import DebugLayout, { metadata } from '../../../src/app/debug/layout';
-import DebugPage from '../../../src/app/debug/page';
+import DebugPage, { metadata } from '../../../src/routes/DebugPage';
 import { StatePersistenceService } from '../../../src/services/StatePersistenceService';
 import { useLogStore } from '../../../src/store/useLogStore';
 
-describe('DebugLayout & DebugPage', () => {
+describe('DebugPage metadata & diagnostics', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     localStorage.clear();
@@ -26,11 +25,11 @@ describe('DebugLayout & DebugPage', () => {
       index: false,
       follow: false,
     });
-  });
 
-  it('returns children unchanged', () => {
-    const child = 'Diagnostic Child';
-    expect(DebugLayout({ children: child })).toBe(child);
+    render(React.createElement(DebugPage));
+    const robotsMeta = document.head.querySelector('meta[name="robots"]');
+    expect(robotsMeta).not.toBeNull();
+    expect(robotsMeta?.getAttribute('content')).toBe('noindex, nofollow');
   });
 
   it('synchronously flushes cleared logs to localStorage when Purge Logs is clicked', () => {

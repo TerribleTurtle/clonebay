@@ -44,7 +44,7 @@ NEXT_PUBLIC_EVE_CLIENT_ID=your_client_id_here
 
 ### 4. Running the Dev Server
 
-Start the Next.js development server:
+Start the Vite development server:
 
 ```bash
 npm run dev
@@ -70,7 +70,7 @@ npm run verify
 
 ## Architecture & Code Conventions
 
-- Static export SPA: Built with Next.js App Router using `output: 'export'`. Client components make direct CORS `fetch` calls to ESI. Server-side features (`app/api/`, `"use server"`, `middleware.ts`, Next.js image optimizer) are banned.
+- Static Vite SPA: Built as a client-only Vite + React 19 Single Page Application (`dist/`). Components and workers make direct CORS `fetch` calls to ESI. Server-side features (`src/api/`, `"use server"`, server proxies) are banned.
 - PKCE only, zero secrets: EVE SSO access and refresh tokens live exclusively in client-side IndexedDB (`eve_auth_tokens`). `EVE_CLIENT_SECRET` is banned.
 - Strict TypeScript: `any` and unsafe `as` type assertions (except `as const`) are prohibited.
 - Fail loudly: Never swallow exceptions in empty `catch` blocks. Log failures with `logger.error` or re-throw so the UI displays the error state rather than silently stale data.

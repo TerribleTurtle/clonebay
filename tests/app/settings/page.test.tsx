@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import SettingsPage from '../../../src/app/settings/page';
-import { metadata as settingsMetadata } from '../../../src/app/settings/layout';
+import SettingsPage, { metadata as settingsMetadata } from '../../../src/routes/SettingsPage';
 import { useDataWipe } from '../../../src/hooks/useDataWipe';
 import { useSettingsStore } from '../../../src/store/useSettingsStore';
 

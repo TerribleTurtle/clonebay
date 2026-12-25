@@ -1,7 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
-import TrustPage from '../../../src/app/trust/page';
-import { metadata as trustMetadata } from '../../../src/app/trust/layout';
+import TrustPage, { metadata as trustMetadata } from '../../../src/routes/TrustPage';
 import { useDataWipe } from '../../../src/hooks/useDataWipe';
 
 vi.mock('../../../src/hooks/useDataWipe', () => ({

@@ -4,7 +4,7 @@ import '@testing-library/jest-dom';
 import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import CallbackPage from '../src/app/auth/callback/page';
+import CallbackPage from '../src/routes/AuthCallbackPage';
 import { exchangeCodeForToken } from '../src/services/esi/ssoClient';
 import { clearAuthDictionary, getAuthDictionary } from '../src/auth/AuthRepository';
 import { useBoundStore } from '../src/store/useBoundStore';
@@ -14,9 +14,9 @@ const mockPush = vi.fn();
 const mockReplace = vi.fn();
 let mockSearchParams = new URLSearchParams();
 
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush, replace: mockReplace }),
-  useSearchParams: () => mockSearchParams
+vi.mock('../src/lib/navigation', () => ({
+  useAppRouter: () => ({ push: mockPush, replace: mockReplace }),
+  useQueryParams: () => mockSearchParams
 }));
 
 vi.mock('../src/services/esi/ssoClient', () => ({
@@ -24,20 +24,17 @@ vi.mock('../src/services/esi/ssoClient', () => ({
 }));
 
 describe('Auth Callback', () => {
-  const originalEnv = process.env;
-
   beforeEach(async () => {
     vi.clearAllMocks();
     sessionStorage.clear();
     await clearAuthDictionary();
     mockSearchParams = new URLSearchParams();
     window.history.replaceState(null, '', '/auth/callback?code=initial&state=initial');
-    process.env = { ...originalEnv };
-    process.env['NEXT_PUBLIC_EVE_CLIENT_ID'] = 'test-client-id';
+    vi.stubEnv('NEXT_PUBLIC_EVE_CLIENT_ID', 'test-client-id');
   });
 
   afterEach(() => {
-    process.env = originalEnv;
+    vi.unstubAllEnvs();
   });
 
   it('CSRF state mismatch throws an explicit Error', async () => {

@@ -10,17 +10,17 @@ module.exports = {
     },
     {
       name: 'app-cannot-import-low-level-layers',
-      comment: 'Next.js routes in app/ should delegate to services and hooks rather than importing auth, repositories, or workers directly.',
+      comment: 'SPA shell and routes should delegate to services and hooks rather than importing auth, repositories, or workers directly.',
       severity: 'error',
-      from: { path: '^src/app' },
+      from: { path: '^src/(routes|App\\.tsx$|main\\.tsx$)' },
       to: { path: '^src/(auth|repositories|workers)' }
     },
     {
       name: 'ui-cannot-import-app',
-      comment: 'UI components should not import from app/ (Next.js routing layer).',
+      comment: 'UI components should not import from the SPA shell or routes layer.',
       severity: 'error',
       from: { path: '^src/components/ui' },
-      to: { path: '^src/app' }
+      to: { path: '^src/(routes|App\\.tsx$|main\\.tsx$)' }
     },
     {
       name: 'ui-cannot-import-auth',
@@ -48,24 +48,24 @@ module.exports = {
     },
     {
       name: 'components-cannot-import-app-or-io-layers',
-      comment: 'Components should not import Next.js routes, auth internals, repositories, or workers directly.',
+      comment: 'Components should not import SPA routes, auth internals, repositories, or workers directly.',
       severity: 'error',
       from: { path: '^src/components' },
-      to: { path: '^src/(app|auth|repositories|workers)' }
+      to: { path: '^src/(routes|App\\.tsx$|main\\.tsx$|auth|repositories|workers)' }
     },
     {
       name: 'hooks-cannot-import-ui-or-workers-or-repositories',
-      comment: 'Hooks bridge UI and services/store and must not import app routes, components, repositories, or workers directly.',
+      comment: 'Hooks bridge UI and services/store and must not import SPA routes, components, repositories, or workers directly.',
       severity: 'error',
       from: { path: '^src/hooks' },
-      to: { path: '^src/(app|components|repositories|workers)' }
+      to: { path: '^src/(routes|App\\.tsx$|main\\.tsx$|components|repositories|workers)' }
     },
     {
       name: 'store-must-remain-pure',
       comment: 'Zustand stores must stay pure state containers without importing UI, services, workers, repositories, auth, or runtime config.',
       severity: 'error',
       from: { path: '^src/store' },
-      to: { path: '^src/(app|components|hooks|services|workers|repositories|auth|config|errors|lib)' }
+      to: { path: '^src/(routes|App\\.tsx$|main\\.tsx$|components|hooks|services|workers|repositories|auth|config|errors|lib)' }
     },
     {
       name: 'store-cannot-import-utils',
@@ -89,10 +89,10 @@ module.exports = {
     },
     {
       name: 'services-cannot-import-ui-layers',
-      comment: 'Services must not depend on app/, components/, or hooks/.',
+      comment: 'Services must not depend on routes/, App.tsx, main.tsx, components/, or hooks/.',
       severity: 'error',
       from: { path: '^src/services' },
-      to: { path: '^src/(app|components|hooks)' }
+      to: { path: '^src/(routes|App\\.tsx$|main\\.tsx$|components|hooks)' }
     },
     {
       name: 'services-cannot-import-workers',
@@ -116,10 +116,10 @@ module.exports = {
     },
     {
       name: 'workers-cannot-import-ui-layers',
-      comment: 'Web Workers run off the main thread and must not import app/, components/, or hooks/.',
+      comment: 'Web Workers run off the main thread and must not import routes/, App.tsx, main.tsx, components/, or hooks/.',
       severity: 'error',
       from: { path: '^src/workers' },
-      to: { path: '^src/(app|components|hooks)' }
+      to: { path: '^src/(routes|App\\.tsx$|main\\.tsx$|components|hooks)' }
     },
     {
       name: 'workers-cannot-import-store',
@@ -143,17 +143,17 @@ module.exports = {
     },
     {
       name: 'repositories-cannot-import-upper-layers',
-      comment: 'Repositories handle persistence only and must not import app, components, hooks, services, store, or workers.',
+      comment: 'Repositories handle persistence only and must not import routes, components, hooks, services, store, or workers.',
       severity: 'error',
       from: { path: '^src/repositories' },
-      to: { path: '^src/(app|components|hooks|services|store|workers)' }
+      to: { path: '^src/(routes|App\\.tsx$|main\\.tsx$|components|hooks|services|store|workers)' }
     },
     {
       name: 'auth-cannot-import-upper-layers',
-      comment: 'Auth primitives must not import app, components, hooks, services, store, workers, or repositories.',
+      comment: 'Auth primitives must not import routes, components, hooks, services, store, workers, or repositories.',
       severity: 'error',
       from: { path: '^src/auth' },
-      to: { path: '^src/(app|components|hooks|services|store|workers|repositories)' }
+      to: { path: '^src/(routes|App\\.tsx$|main\\.tsx$|components|hooks|services|store|workers|repositories)' }
     },
     {
       name: 'schemas-must-be-leaf',
@@ -171,10 +171,10 @@ module.exports = {
     },
     {
       name: 'utils-cannot-import-ui-or-io-layers',
-      comment: 'Utilities must not import app, components, hooks, workers, repositories, or auth.',
+      comment: 'Utilities must not import routes, components, hooks, workers, repositories, or auth.',
       severity: 'error',
       from: { path: '^src/utils' },
-      to: { path: '^src/(app|components|hooks|workers|repositories|auth)' }
+      to: { path: '^src/(routes|App\\.tsx$|main\\.tsx$|components|hooks|workers|repositories|auth)' }
     },
     {
       name: 'utils-cannot-import-store',

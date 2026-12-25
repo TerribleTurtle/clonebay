@@ -178,4 +178,30 @@ describe('WorkerManager', () => {
     worker.onmessage?.(new MessageEvent('message', { data: { type: 'POLL_COMPLETE', timestamp: 1700000000000 } }));
     expect(received).toEqual([{ type: 'POLL_COMPLETE', timestamp: 1700000000000 }]);
   });
+
+  it('spawns the default ESI Web Worker with { type: "module" } for Vite module worker bundling', () => {
+    const originalWorker = global.Worker;
+    const ctorCalls: Array<[string | URL, WorkerOptions | undefined]> = [];
+
+    class SpyWorker extends MockWorker {
+      constructor(scriptURL: string | URL, options?: WorkerOptions) {
+        super();
+        ctorCalls.push([scriptURL, options]);
+      }
+    }
+
+    global.Worker = SpyWorker as unknown as typeof global.Worker;
+
+    try {
+      const manager = WorkerManager.getInstance();
+      manager.start();
+
+      expect(ctorCalls).toHaveLength(1);
+      const [scriptUrl, options] = ctorCalls[0]!;
+      expect(String(scriptUrl)).toContain('esiWorker.ts');
+      expect(options).toEqual({ type: 'module' });
+    } finally {
+      global.Worker = originalWorker;
+    }
+  });
 });

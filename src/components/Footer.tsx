@@ -1,5 +1,5 @@
 import React from 'react';
-import Link from 'next/link';
+import { Link } from '../lib/navigation';
 import { CCP_LEGAL_NOTICE, REPO_URL, UNOFFICIAL_NOTICE } from '../config/constants';
 
 export const Footer: React.FC = () => {
