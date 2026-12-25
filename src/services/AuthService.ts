@@ -1,5 +1,5 @@
 import { addOrUpdateCharacter } from "@/auth/AuthRepository";
-import { withCharacterRefreshLock } from "@/auth/AuthService";
+import { withCharacterRefreshLock } from "@/auth/tokenRefresh";
 import { getPkceState, getCodeVerifier, clearPkceData } from "@/utils/PkceStorage";
 import { exchangeCodeForToken } from "@/services/esi/ssoClient";
 import { CsrfError, SessionDataError, SsoError } from "@/errors/AuthErrors";

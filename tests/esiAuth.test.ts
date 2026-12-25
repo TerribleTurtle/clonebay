@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { buildEsiAuthUrl, ESI_SCOPES } from '../src/auth/esiAuth';
-import { refreshAccessToken } from '../src/auth/AuthService';
+import { refreshAccessToken } from '../src/auth/tokenRefresh';
 import { addOrUpdateCharacter, clearAuthDictionary, getAuthDictionary, removeCharacter } from '../src/auth/AuthRepository';
 import { OAuthExpiredError } from '../src/errors/AuthErrors';
 import { logger } from '../src/utils/logger';

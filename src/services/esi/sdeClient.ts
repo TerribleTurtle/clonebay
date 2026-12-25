@@ -2,7 +2,7 @@ import { get, set } from 'idb-keyval';
 import { z } from 'zod';
 import { EsiSdeSystemSchema } from '../../schemas/esi';
 import { logger } from '../../utils/logger';
-import { HttpClient } from '../../utils/http/httpClient';
+import { esiClient } from './esiClient';
 
 const HTTP_STATUS_OK = 200;
 
@@ -18,8 +18,7 @@ export async function fetchSdeSystem(systemId: number): Promise<string> {
   // Fetch from ESI if not cached
   let response;
   try {
-    const client = new HttpClient();
-    response = await client.request({
+    response = await esiClient.request({
       url: `https://esi.evetech.net/latest/universe/systems/${systemId}/`,
       method: 'GET',
       context: {}

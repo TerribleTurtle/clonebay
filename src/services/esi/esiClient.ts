@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { esiQueueInterceptor } from '../../utils/esiQueue';
 import { checkDailyDowntime, getAdjustedNow, isPaused, updateClockDrift, checkAndApplyRateLimitError, sleep } from './esiRateLimit';
 import { getAuthDictionary } from '../../auth/AuthRepository';
-import { refreshAccessTokenWithMetadata, type RefreshAccessTokenResult } from '../../auth/AuthService';
+import { refreshAccessTokenWithMetadata, type RefreshAccessTokenResult } from '../../auth/tokenRefresh';
 
 const DEFAULT_RETRIES = 3;
 const HTTP_STATUS_OK = 200;

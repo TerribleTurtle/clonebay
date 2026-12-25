@@ -1,7 +1,7 @@
-import { WorkerOutboundMessageSchema } from '../schemas/worker';
+import { WorkerOutboundMessageSchema, type WorkerOutboundMessage } from '../schemas/worker';
 import { logger } from '../utils/logger';
 
-type WorkerMessageHandler = (event: MessageEvent) => void;
+export type WorkerMessageHandler = (message: WorkerOutboundMessage) => void;
 
 export class WorkerManager {
   private static instance: WorkerManager | undefined;
@@ -101,10 +101,10 @@ export class WorkerManager {
   }
 
   private notifyControlMessage(type: 'WORKER_STOPPED') {
-    const event = new MessageEvent('message', { data: { type } });
+    const message: WorkerOutboundMessage = { type };
     this.messageHandlers.forEach((handler) => {
       try {
-        handler(event);
+        handler(message);
       } catch (error) {
         logger.error('WorkerManager: Error in message handler', error);
       }
@@ -139,7 +139,7 @@ export class WorkerManager {
         // Dispatch to subscribers
         this.messageHandlers.forEach(handler => {
           try {
-            handler(event);
+            handler(message);
           } catch (error) {
             logger.error('WorkerManager: Error in message handler', error);
           }

@@ -119,26 +119,44 @@ export const MailContextSchema = z
   })
   .strict();
 
-const optionalFromNullable = <T extends z.ZodType>(schema: T) =>
+export const optionalFromNullable = <T extends z.ZodType>(schema: T) =>
   z.preprocess((val) => (val === null ? undefined : val), schema.optional());
+
+export const CharacterMetricsFieldsShape = {
+  name: optionalFromNullable(z.string()),
+  authExpired: optionalFromNullable(z.boolean()),
+  isk: optionalFromNullable(z.number()),
+  totalSp: optionalFromNullable(z.number()),
+  unallocatedSp: optionalFromNullable(z.number()),
+  maxClones: optionalFromNullable(z.number()),
+  locationId: optionalFromNullable(z.number()),
+  locationName: optionalFromNullable(z.string()),
+  stationId: optionalFromNullable(z.number()),
+  stationName: optionalFromNullable(z.string()),
+  structureId: optionalFromNullable(z.number()),
+  structureName: optionalFromNullable(z.string()),
+  location: optionalFromNullable(EsiLocationSchema),
+  ship: optionalFromNullable(EsiShipSchema),
+  shipTypeName: optionalFromNullable(z.string()),
+  structures: optionalFromNullable(z.array(EsiCorporationStructureSchema)),
+  clones: optionalFromNullable(EsiClonesSchema),
+  fatigue: optionalFromNullable(EsiFatigueSchema),
+  transactions: optionalFromNullable(z.union([CountSummarySchema, z.array(EsiTransactionSchema)])),
+  mail: optionalFromNullable(EsiMailLabelsSchema),
+  contracts: optionalFromNullable(z.union([CountSummarySchema, z.array(EsiContractSchema)])),
+  marketOrders: optionalFromNullable(z.union([CountSummarySchema, z.array(EsiMarketOrderSchema)])),
+  skillsContext: optionalFromNullable(SkillsContextSchema),
+  spContext: optionalFromNullable(SpContextSchema),
+  piContext: optionalFromNullable(AlertsContextSchema),
+  indyContext: optionalFromNullable(AlertsContextSchema),
+  clonesContext: optionalFromNullable(z.array(CloneContextEntrySchema)),
+  mailContext: optionalFromNullable(MailContextSchema),
+  warContext: optionalFromNullable(AlertsContextSchema),
+};
 
 export const CharacterStatusSchema = z
   .object({
-    name: optionalFromNullable(z.string()),
-    authExpired: optionalFromNullable(z.boolean()),
-    isk: optionalFromNullable(z.number()),
-    totalSp: optionalFromNullable(z.number()),
-    unallocatedSp: optionalFromNullable(z.number()),
-    maxClones: optionalFromNullable(z.number()),
-    locationId: optionalFromNullable(z.number()),
-    locationName: optionalFromNullable(z.string()),
-    stationId: optionalFromNullable(z.number()),
-    stationName: optionalFromNullable(z.string()),
-    structureId: optionalFromNullable(z.number()),
-    structureName: optionalFromNullable(z.string()),
-    location: optionalFromNullable(EsiLocationSchema),
-    ship: optionalFromNullable(EsiShipSchema),
-    shipTypeName: optionalFromNullable(z.string()),
+    ...CharacterMetricsFieldsShape,
     skills: StatusLightSchema,
     industry: StatusLightSchema,
     pi: StatusLightSchema,
@@ -148,20 +166,6 @@ export const CharacterStatusSchema = z
     locationStatus: StatusLightSchema,
     structureStatus: StatusLightSchema,
     warStatus: StatusLightSchema,
-    structures: optionalFromNullable(z.array(EsiCorporationStructureSchema)),
-    clones: optionalFromNullable(EsiClonesSchema),
-    fatigue: optionalFromNullable(EsiFatigueSchema),
-    transactions: optionalFromNullable(z.union([CountSummarySchema, z.array(EsiTransactionSchema)])),
-    mail: optionalFromNullable(EsiMailLabelsSchema),
-    contracts: optionalFromNullable(z.union([CountSummarySchema, z.array(EsiContractSchema)])),
-    marketOrders: optionalFromNullable(z.union([CountSummarySchema, z.array(EsiMarketOrderSchema)])),
-    skillsContext: optionalFromNullable(SkillsContextSchema),
-    spContext: optionalFromNullable(SpContextSchema),
-    piContext: optionalFromNullable(AlertsContextSchema),
-    indyContext: optionalFromNullable(AlertsContextSchema),
-    clonesContext: optionalFromNullable(z.array(CloneContextEntrySchema)),
-    mailContext: optionalFromNullable(MailContextSchema),
-    warContext: optionalFromNullable(AlertsContextSchema),
   })
   .strict();
 

@@ -34,6 +34,7 @@ describe('PrivacyPage', () => {
     // IndexedDB SDE, name, notification, wallet journal, and ESI HTTP caches
     expect(screen.queryByText(/sde_type_\*/)).not.toBeInTheDocument();
     expect(screen.getByText(/sde_system_\*/)).toBeInTheDocument();
+    expect(screen.getByText(/\/universe\/systems\/\*/)).toBeInTheDocument();
     expect(screen.getByText(/eve_name_cache/)).toBeInTheDocument();
     expect(screen.getByText(/eve_notifications_/)).toBeInTheDocument();
     expect(screen.getByText(/eve_wallet_journal_/)).toBeInTheDocument();

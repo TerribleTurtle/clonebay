@@ -118,10 +118,8 @@ describe('WorkerManager', () => {
   it('notifies WORKER_STOPPED on stop() and restarts active workers cleanly via restartIfRunning()', () => {
     const manager = WorkerManager.getInstance(() => new MockWorker());
     const events: string[] = [];
-    manager.subscribe((ev) => {
-      if (typeof ev.data === 'object' && ev.data !== null && 'type' in ev.data) {
-        events.push(String(ev.data.type));
-      }
+    manager.subscribe((message) => {
+      events.push(message.type);
     });
 
     // When not running, restartIfRunning emits WORKER_STOPPED without booting a worker
@@ -147,8 +145,8 @@ describe('WorkerManager', () => {
   it('validates outbound worker messages with strict Zod union and drops invalid payloads before notifying subscribers', () => {
     const manager = WorkerManager.getInstance(() => new MockWorker());
     const received: unknown[] = [];
-    manager.subscribe((ev) => {
-      received.push(ev.data);
+    manager.subscribe((message) => {
+      received.push(message);
     });
 
     manager.start();
@@ -157,9 +155,25 @@ describe('WorkerManager', () => {
     worker.onmessage?.(new MessageEvent('message', { data: { type: 'UNKNOWN_EVENT' } }));
     worker.onmessage?.(new MessageEvent('message', { data: { type: 'PONG', extra: 123 } }));
     worker.onmessage?.(new MessageEvent('message', { data: { type: 'POLL_COMPLETE', timestamp: 'not-a-number' } }));
+    worker.onmessage?.(
+      new MessageEvent('message', {
+        data: {
+          type: 'ESI_METRICS_UPDATE',
+          payload: { characterId: 'char-bad', skills: 'PurpleInvalidStatus' },
+        },
+      })
+    );
+    worker.onmessage?.(
+      new MessageEvent('message', {
+        data: {
+          type: 'AUTH_SYNC',
+          payload: { authenticatedIds: ['char-1'], injectedField: true },
+        },
+      })
+    );
 
     expect(received).toHaveLength(0);
-    expect(logger.error).toHaveBeenCalledTimes(3);
+    expect(logger.error).toHaveBeenCalledTimes(5);
 
     worker.onmessage?.(new MessageEvent('message', { data: { type: 'POLL_COMPLETE', timestamp: 1700000000000 } }));
     expect(received).toEqual([{ type: 'POLL_COMPLETE', timestamp: 1700000000000 }]);

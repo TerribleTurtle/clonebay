@@ -18,7 +18,7 @@ Persistent application data stays in your browser using standard web storage API
   > Tokens are stored locally as plain JSON records in IndexedDB without application-level encryption. They are isolated to the Clone Bay origin by your browser's Same-Origin Policy.
 - ESI response cache: Cached `GET` responses from CCP's ESI endpoints, keyed by the full request URL (`https://esi.evetech.net/...`), respecting HTTP cache headers to minimize network usage.
 - `eve_name_cache`: Resolved entity names (character names, corporation names, solar systems, stations, and ship/item types) to avoid redundant lookups.
-- SDE cache (`sde_system_*`): Static Data Export solar system definitions.
+- SDE cache (`sde_system_*`): Static Data Export solar system names (fetched through the shared ESI client, which also caches `/universe/systems/*` responses in the ESI response cache).
 - `eve_notifications_<characterId>`: Retrieved character notifications for alert calculations.
 - `eve_wallet_journal_<characterId>`: Recent wallet transactions and journal entries.
 
@@ -59,6 +59,6 @@ Clone Bay includes no Google Analytics, Sentry, Mixpanel, telemetry scripts, or 
 
 You can clear your stored credentials and character data at any time:
 
-1. Single-pilot removal: Click `Remove` on any character card to stop polling, delete that pilot's IndexedDB credentials, notifications, wallet journal, character ESI caches, `eve_name_cache` entry, orphaned corporation structure caches (plus `eve_name_cache`, `/wars/*`, and `sde_system_*` caches when removing the last pilot), character config, and diagnostic log references (by character ID and name), and reconcile removal across open tabs.
+1. Single-pilot removal: Click `Remove` on any character card to stop polling, delete that pilot's IndexedDB credentials, notifications, wallet journal, character ESI caches, `eve_name_cache` entry, orphaned corporation structure caches (plus `eve_name_cache`, `/wars/*`, `/universe/systems/*`, and `sde_system_*` caches when removing the last pilot), character config, and diagnostic log references (by character ID and name), and reconcile removal across open tabs.
 2. Full local browser wipe: Open `/trust` or `/settings` in Clone Bay and click `Execute Terminal Wipe` or `Initiate Total Local Data Wipe`. This stops background polling, cancels pending debounced persistence timers, resets all in-memory Zustand stores (`useBoundStore`, `useCharacterConfigStore`, `useLogStore`, and `useSettingsStore`) and serialization caches, clears `localStorage` and `sessionStorage` in isolated steps (propagating the wipe across open tabs), and clears all IndexedDB entries (including `eve_auth_tokens`, ESI/SDE/name caches, notifications, and wallet journal records).
 3. Revoke EVE SSO grants: To invalidate refresh tokens on CCP's side so they cannot be used again, open [Manage Authorized Applications on developers.eveonline.com](https://developers.eveonline.com/authorized-apps), locate Clone Bay (or your personal developer application), and click Revoke.

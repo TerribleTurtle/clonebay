@@ -42,7 +42,7 @@ export default function PrivacyPage() {
                 <li><code className="text-zinc-300">eve_auth_tokens</code>: OAuth 2.0 access tokens, refresh tokens, and character names keyed by character ID</li>
                 <li><strong className="text-zinc-300">ESI Response Cache:</strong> Cached CCP ESI <code className="text-zinc-300">GET</code> responses keyed by full request URL (<code className="text-zinc-300">https://esi.evetech.net/...</code>), respecting HTTP cache headers</li>
                 <li><code className="text-zinc-300">eve_name_cache</code>: Resolved entity names (characters, corporations, solar systems, stations, and ship/item types)</li>
-                <li><strong className="text-zinc-300">SDE Cache (<code className="text-zinc-300">sde_system_*</code>):</strong> Static data export solar system definitions</li>
+                <li><strong className="text-zinc-300">SDE Cache (<code className="text-zinc-300">sde_system_*</code>):</strong> Static data export solar system names (fetched through the shared ESI client alongside <code className="text-zinc-300">/universe/systems/*</code> response cache entries, both purged when removing the last pilot)</li>
                 <li><code className="text-zinc-300">eve_notifications_&lt;characterId&gt;</code>: Cached character notifications for alert calculations</li>
                 <li><code className="text-zinc-300">eve_wallet_journal_&lt;characterId&gt;</code>: Cached recent wallet journal entries and transactions</li>
               </ul>

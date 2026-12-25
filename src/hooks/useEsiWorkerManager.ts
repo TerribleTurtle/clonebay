@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { WorkerOutboundMessageSchema } from '../schemas/worker';
 import { useBoundStore } from '../store/useBoundStore';
 import { CharacterStatus, DEFAULT_OFFLINE_STATUS } from '../store/slices/types';
 import { useLogStore } from '../store/useLogStore';
@@ -44,13 +43,7 @@ export const useEsiWorkerManager = () => {
         }
       };
       
-      unsubscribe = manager.subscribe((event) => {
-        const parsed = WorkerOutboundMessageSchema.safeParse(event.data);
-        if (!parsed.success) {
-          logger.error('[useEsiWorkerManager] Rejected invalid worker message', parsed.error);
-          return;
-        }
-        const message = parsed.data;
+      unsubscribe = manager.subscribe((message) => {
         if (message.type === 'WORKER_STOPPED' || message.type === 'PONG') {
           if (message.type === 'WORKER_STOPPED') {
             clearPendingUpdates();

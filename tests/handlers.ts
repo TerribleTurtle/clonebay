@@ -27,7 +27,7 @@ export const handlers = [
     return HttpResponse.json(1500000000);
   }),
 
-  http.get('https://esi.evetech.net/v1/characters/:characterId/wallet/transactions/', () => {
+  http.get('https://esi.evetech.net/latest/characters/:characterId/wallet/transactions/', () => {
     return HttpResponse.json([
       {
         transaction_id: 1234567890,

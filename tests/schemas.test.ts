@@ -20,6 +20,7 @@ import {
   PersistedLogStateSchema,
   PersistedSettingsStateSchema,
 } from '../src/schemas/storage';
+import { EsiMetricsUpdatePayloadSchema } from '../src/schemas/worker';
 import { DEFAULT_OFFLINE_STATUS } from '../src/store/slices/types';
 import { mockFleet } from '../src/utils/mockFleet';
 import { configSchema } from '../src/lib/schemas/configSchema';
@@ -385,6 +386,56 @@ describe('ESI Schema Validation', () => {
           walletYellowThreshold: 50_000_000,
           walletRedThreshold: 100_000_000,
           isMockMode: false,
+        }).success
+      ).toBe(false);
+    });
+
+    it('preserves required StatusLight fields on CharacterStatusSchema and exactOptional lights on EsiMetricsUpdatePayloadSchema', () => {
+      const partialWithoutLights = {
+        name: null,
+        isk: 1_000_000,
+        locationName: null,
+      };
+      expect(CharacterStatusSchema.safeParse(partialWithoutLights).success).toBe(false);
+
+      const fullStatusParsed = CharacterStatusSchema.safeParse({
+        ...DEFAULT_OFFLINE_STATUS,
+        name: null,
+        isk: 1_000_000,
+        locationName: null,
+      });
+      expect(fullStatusParsed.success).toBe(true);
+      if (fullStatusParsed.success) {
+        expect(fullStatusParsed.data.name).toBeUndefined();
+        expect(fullStatusParsed.data.locationName).toBeUndefined();
+        expect(fullStatusParsed.data.isk).toBe(1_000_000);
+      }
+
+      const metricsOmittedLights = EsiMetricsUpdatePayloadSchema.safeParse({
+        characterId: '2112345678',
+        name: null,
+        isk: 1_000_000,
+        locationName: null,
+      });
+      expect(metricsOmittedLights.success).toBe(true);
+      if (metricsOmittedLights.success) {
+        expect(metricsOmittedLights.data.name).toBeUndefined();
+        expect(metricsOmittedLights.data.skills).toBeUndefined();
+      }
+
+      // Zod v4 exactOptional rejects explicit undefined on StatusLight fields
+      expect(
+        EsiMetricsUpdatePayloadSchema.safeParse({
+          characterId: '2112345678',
+          skills: undefined,
+        }).success
+      ).toBe(false);
+
+      // Both schemas remain strict against unknown keys
+      expect(
+        EsiMetricsUpdatePayloadSchema.safeParse({
+          characterId: '2112345678',
+          unknownField: 'nope',
         }).success
       ).toBe(false);
     });
