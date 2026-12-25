@@ -5,9 +5,9 @@ import { LegacyDomainNotice } from '../../src/components/LegacyDomainNotice';
 import { useDataWipe } from '../../src/hooks/useDataWipe';
 import { SITE_URL } from '../../src/config/constants';
 
-vi.mock('next/navigation', () => ({
+vi.mock('../../src/lib/navigation', () => ({
   usePathname: vi.fn(() => '/settings'),
-  useRouter: vi.fn(() => ({ push: vi.fn() })),
+  useAppRouter: vi.fn(() => ({ push: vi.fn(), replace: vi.fn() })),
 }));
 
 vi.mock('../../src/hooks/useDataWipe', () => ({

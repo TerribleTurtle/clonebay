@@ -12,7 +12,7 @@ if [ "$branch" = "main" ] && [ ! -f "$git_dir/MERGE_HEAD" ]; then
   exit 1
 fi
 
-if [ -d "src/app/api" ]; then
+if [ -d "src/app/api" ] || [ -d "src/api" ]; then
   echo "FAIL: Backend routes are banned" >&2
   exit 1
 fi

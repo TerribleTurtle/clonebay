@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /auth/callback
+Disallow: /settings
+Disallow: /debug
+
+Sitemap: https://clonebay.terribleturtles.dev/sitemap.xml

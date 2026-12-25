@@ -67,17 +67,17 @@ jobs:
           npm ci
           npx --no-install wrangler --version
 
-      - name: Build static export and CSP headers
+      - name: Build static SPA and verify dist
         env:
           NEXT_PUBLIC_EVE_CLIENT_ID: ${{ vars.NEXT_PUBLIC_EVE_CLIENT_ID }}
         run: |
           npm run build
-          node scripts/csp-hashes.mjs --assert
+          node scripts/verify-dist.mjs
 
       - name: Publish to Cloudflare Pages
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy out --project-name=clonebay --branch=main
+          command: pages deploy dist --project-name=clonebay --branch=main
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}

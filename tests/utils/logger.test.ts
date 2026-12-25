@@ -110,7 +110,7 @@ describe('logger', () => {
   });
 
   it('suppresses native console.* output in production while keeping redacted store logs', () => {
-    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('PROD', true);
     try {
       logger.info('Prod info Bearer secret_prod_tok');
       logger.warn('Prod warn');
@@ -168,7 +168,7 @@ describe('logger', () => {
     expect(JSON.stringify(loggedData)).toContain('"ok":true');
 
     vi.mocked(console.warn).mockClear();
-    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('PROD', true);
     try {
       logger.devWarn('Must be silent in prod', { cookie: 'secret' });
       expect(console.warn).not.toHaveBeenCalled();

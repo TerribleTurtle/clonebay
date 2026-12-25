@@ -555,7 +555,7 @@ describe('StatePersistenceService', () => {
       .mockRejectedValueOnce(new AuthRepository.StorageError('IDB race in prod'));
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('PROD', true);
     try {
       dispatchStorage(null);
       await Promise.resolve();

@@ -119,7 +119,7 @@ export class WorkerManager {
     try {
       this.worker = this.workerFactory 
         ? this.workerFactory() 
-        : new Worker(new URL('../workers/esiWorker.ts', import.meta.url));
+        : new Worker(new URL('../workers/esiWorker.ts', import.meta.url), { type: 'module' });
       
       this.worker.onmessage = (event) => {
         const parsed = WorkerOutboundMessageSchema.safeParse(event.data);

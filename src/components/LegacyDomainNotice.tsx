@@ -1,9 +1,7 @@
-"use client";
-
 import React, { useState, useSyncExternalStore } from "react";
-import { usePathname } from "next/navigation";
 import { SITE_URL } from "../config/constants";
 import { useDataWipe } from "../hooks/useDataWipe";
+import { usePathname } from "../lib/navigation";
 import { isLegacyHost, getWindowHostname } from "../utils/legacyHost";
 
 const subscribeNoop = () => () => {};

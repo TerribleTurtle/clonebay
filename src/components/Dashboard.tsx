@@ -1,8 +1,6 @@
-"use client";
-
 import React, { useSyncExternalStore } from 'react';
-import { useRouter } from 'next/navigation';
 import { useShallow } from 'zustand/react/shallow';
+import { useAppRouter } from '../lib/navigation';
 
 import { useBoundStore } from '../store/useBoundStore';
 import { CharacterCard } from './CharacterCard';
@@ -24,7 +22,7 @@ export const Dashboard: React.FC = () => {
     getServerMountedSnapshot
   );
   const isMockMode = useSettingsStore((state) => state.isMockMode);
-  const router = useRouter();
+  const router = useAppRouter();
 
   useEsiWorkerManager();
 

@@ -1,15 +1,24 @@
-"use client";
-
 import { useSyncExternalStore } from 'react';
-import Link from 'next/link';
-import { StatePersistenceService } from '../../services/StatePersistenceService';
-import { useLogStore } from '../../store/useLogStore';
+import { Link } from '../lib/navigation';
+import { type RouteMetadata, useDocumentMetadata } from '../lib/routeMetadata';
+import { StatePersistenceService } from '../services/StatePersistenceService';
+import { useLogStore } from '../store/useLogStore';
+
+export const metadata: RouteMetadata = {
+  title: 'Diagnostic Terminal | Clone Bay (Unofficial)',
+  description: 'Local browser diagnostic logs for Clone Bay.',
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 const subscribeNoop = () => () => {};
 const getClientMountedSnapshot = () => true;
 const getServerMountedSnapshot = () => false;
 
 export default function DebugPage() {
+  useDocumentMetadata(metadata);
   const logs = useLogStore((state) => state.logs);
   const clearLogs = useLogStore((state) => state.clearLogs);
   const mounted = useSyncExternalStore(
@@ -24,14 +33,14 @@ export default function DebugPage() {
   };
 
   if (!mounted) {
-    return null; // Avoid hydration mismatch on client store
+    return null;
   }
 
   return (
     <div className="flex-1 bg-zinc-950 text-zinc-300 p-6 font-mono flex flex-col">
       <header className="flex justify-between items-center mb-6 border-b border-zinc-800 pb-4">
         <div className="flex items-center gap-4">
-          <Link 
+          <Link
             href="/"
             className="text-status-yellow hover:text-status-yellow/80 transition-colors uppercase tracking-wider text-sm border border-status-yellow/30 px-3 py-1"
           >
@@ -58,12 +67,14 @@ export default function DebugPage() {
         ) : (
           <div className="flex flex-col gap-1">
             {logs.map((log) => (
-              <div 
-                key={log.id} 
+              <div
+                key={log.id}
                 className={`text-xs flex gap-4 ${
-                  log.level === 'error' ? 'text-status-red' :
-                  log.level === 'warn' ? 'text-status-yellow' :
-                  'text-zinc-400'
+                  log.level === 'error'
+                    ? 'text-status-red'
+                    : log.level === 'warn'
+                      ? 'text-status-yellow'
+                      : 'text-zinc-400'
                 }`}
               >
                 <span className="shrink-0 opacity-50">
@@ -72,11 +83,15 @@ export default function DebugPage() {
                     23 // eslint-disable-line no-magic-numbers
                   )}
                 </span>
-                <span className={`shrink-0 w-16 uppercase font-bold ${
-                  log.level === 'error' ? 'text-status-red' :
-                  log.level === 'warn' ? 'text-status-yellow' :
-                  'text-eve-cryo'
-                }`}>
+                <span
+                  className={`shrink-0 w-16 uppercase font-bold ${
+                    log.level === 'error'
+                      ? 'text-status-red'
+                      : log.level === 'warn'
+                        ? 'text-status-yellow'
+                        : 'text-eve-cryo'
+                  }`}
+                >
                   [{log.source}]
                 </span>
                 <span className="flex-1 break-all">

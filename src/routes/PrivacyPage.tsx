@@ -1,7 +1,7 @@
-import type { Metadata } from 'next';
-import Link from 'next/link';
+import { Link } from '../lib/navigation';
+import { type RouteMetadata, useDocumentMetadata } from '../lib/routeMetadata';
 
-export const metadata: Metadata = {
+export const metadata: RouteMetadata = {
   title: 'Privacy Protocol | Clone Bay (Unofficial)',
   description:
     'Privacy protocol and zero-telemetry architecture for Clone Bay: local browser storage, direct CCP requests, and data wipe controls.',
@@ -11,6 +11,8 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPage() {
+  useDocumentMetadata(metadata);
+
   return (
     <div className="w-full flex-1 font-mono text-zinc-300 bg-eve-void p-4 md:p-8">
       <div className="flex flex-col mb-8 border-b border-eve-border pb-4">

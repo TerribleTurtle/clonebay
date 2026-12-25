@@ -34,8 +34,8 @@ jobs:
 
       - name: Check repository guardrails
         run: |
-          if [ -d "src/app/api" ]; then
-            echo "FAIL: Backend routes under src/app/api are banned (static SPA export only)." >&2
+          if [ -d "src/app/api" ] || [ -d "src/api" ]; then
+            echo "FAIL: Backend routes under src/api or src/app/api are banned (static SPA only)." >&2
             exit 1
           fi
           tracked_env=$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -Ev '(^|/)\.env\.example$' || true)
@@ -63,12 +63,12 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Build static export and CSP headers
+      - name: Build static SPA and verify dist
         env:
           NEXT_PUBLIC_EVE_CLIENT_ID: ci-placeholder-client-id
         run: |
           npm run build
-          node scripts/csp-hashes.mjs --assert
+          node scripts/verify-dist.mjs
 
   secrets:
     name: Secrets scan

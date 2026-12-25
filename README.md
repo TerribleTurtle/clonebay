@@ -1,7 +1,7 @@
 <!-- markdownlint-disable MD013 -->
 # Clone Bay
 
-A web dashboard I built with Next.js and Tailwind CSS so I can check on several EVE Online characters without alt-tabbing between clients.
+A web dashboard I built with React, Vite, and Tailwind CSS so I can check on several EVE Online characters without alt-tabbing between clients.
 
 > [!NOTE]
 > **Unofficial Fan Project Callout**: Clone Bay is an unofficial, community-created open-source fan project. It is not affiliated with, endorsed by, or sponsored by CCP Games. All EVE Online assets and intellectual property belong to CCP hf. See the [Legal Notice](#legal--ccp-games-notice) below.
@@ -43,7 +43,7 @@ Clone Bay has no central servers, no user accounts, and no database:
   - Name, SDE, and character caches (IndexedDB): Entity names (`eve_name_cache`), Static Data Export solar system names (`sde_system_*`, fetched via the shared ESI client alongside `/universe/systems/*` response cache entries), notifications (`eve_notifications_<characterId>`), and wallet journal entries (`eve_wallet_journal_<characterId>`).
   - Local UI preferences & cached state (`localStorage`): User settings (`clonebay-settings`, `eve_mock_mode`), dashboard character state (`clonebay-storage`, holding character names, status lights, ISK/SP/ship/location/clones/fatigue summaries, `mailContext`, `structures`, and `lastPolled`), character config (`eve-character-config-storage`), and diagnostics (`eve-log-store`, with automatic redaction of Bearer tokens, JWTs, OAuth parameters, and sensitive keys). Persisted `localStorage` envelopes, IndexedDB records, and Web Worker `MessageEvent` payloads are validated against strict Zod schemas at runtime. Mock Mode runs isolated from live IndexedDB caches, live portrait requests, and live SDE lookups.
   - Ephemeral PKCE parameters (`sessionStorage`): `oauth_state` and `code_verifier`, verified before evaluating OAuth callback errors and purged along with callback URL query parameters as soon as login completes or fails.
-- Static Security Headers & Content Security Policy: `public/_headers` ships `Cross-Origin-Opener-Policy: same-origin`, `Strict-Transport-Security`, and a fail-closed `default-src 'none'` CSP sentinel. During `npm run build`, `scripts/csp-hashes.mjs` replaces the sentinel with SHA-256 hashes for each inline Next.js bootstrap script per route (no `'unsafe-eval'`, no `'unsafe-inline'` for scripts, `base-uri 'none'`, `form-action 'none'`, and `upgrade-insecure-requests`), and `npm run deploy:prod` asserts the generated CSP rules and recursively flattens Windows `__next.*` static-export paths before deployment.
+- Static Security Headers & Content Security Policy: `public/_headers` ships `Cross-Origin-Opener-Policy: same-origin`, `Strict-Transport-Security`, and a static `script-src 'self'` Content Security Policy (no `'unsafe-eval'`, no `'unsafe-inline'` for scripts, `base-uri 'none'`, `form-action 'none'`, and `upgrade-insecure-requests`, with self-hosted `@fontsource` fonts). `node scripts/verify-dist.mjs` verifies the built `dist/` bundle in CI and `npm run deploy:prod` to confirm zero inline scripts, valid `_headers`, and no `dist/404.html` (preserving Cloudflare Pages SPA routing).
 - Per-pilot removal & terminal wipe: Removing an individual character stops polling, deletes that character's IndexedDB credentials, notifications, wallet journal, character ESI caches, orphaned corporation structure caches (plus `eve_name_cache`, `/wars/*`, `/universe/systems/*`, and `sde_system_*` caches when removing the last pilot), character config, and diagnostic log entries across open tabs. A full wipe control (`/trust`, `/settings`, and the legacy domain notice) stops background polling, cancels pending debounced persistence writes, resets all in-memory Zustand stores and serialization caches, clears `localStorage` and `sessionStorage` in isolated steps (broadcasting a cross-tab clear event so sibling tabs also stop polling and re-clear IndexedDB), and clears stored IndexedDB tokens and caches.
 - Zero telemetry: No Google Analytics, Sentry, tracking scripts, or tracking cookies are included.
 
@@ -140,20 +140,20 @@ Before opening a pull request, ensure `npm run verify` passes with exit code `0`
 
 ## Deployment
 
-Clone Bay is built as a static Single Page Application (`output: 'export'`):
+Clone Bay is built as a static Vite Single Page Application:
 
-1. Build the static export:
+1. Build and verify the static bundle:
 
    ```bash
-   npm run build
+   npm run build && node scripts/verify-dist.mjs
    ```
 
-   Static HTML, CSS, and JS assets are emitted into the `out/` directory.
+   Static HTML, CSS, JS, and self-hosted font assets are emitted into the `dist/` directory.
 
 2. Deploy to Cloudflare Pages:
-   Pushes to `main` automatically build `out/` (including per-route CSP hashes in `out/_headers`) and deploy to Cloudflare Pages via GitHub Actions (`.github/workflows/deploy.yml`).
+   Pushes to `main` automatically build and verify `dist/` and deploy to Cloudflare Pages via GitHub Actions (`.github/workflows/deploy.yml`).
 
-   For manual local deployments via Wrangler (including the Windows static-export path fix):
+   For manual local deployments via Wrangler:
 
    ```bash
    npm run deploy:prod

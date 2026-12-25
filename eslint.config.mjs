@@ -1,10 +1,14 @@
+import js from "@eslint/js";
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
 import boundaries from "eslint-plugin-boundaries";
-import importPlugin from "eslint-plugin-import";
-import promisePlugin from "eslint-plugin-promise";
 import functionalPlugin from "eslint-plugin-functional";
+import importPlugin from "eslint-plugin-import";
+import jsxA11y from "eslint-plugin-jsx-a11y";
+import promisePlugin from "eslint-plugin-promise";
+import reactHooks from "eslint-plugin-react-hooks";
+import { reactRefresh } from "eslint-plugin-react-refresh";
+import globals from "globals";
+import tseslint from "typescript-eslint";
 
 const baseRestrictedSyntax = [
   {
@@ -73,11 +77,19 @@ const baseRestrictedSyntax = [
   },
   {
     "selector": "ExpressionStatement > Literal[value='use server'], Directive > Literal[value='use server']",
-    "message": "FAIL LOUDLY: 'use server' is strictly banned. Server Actions and Next.js backend features are not allowed."
+    "message": "FAIL LOUDLY: 'use server' is strictly banned. Server Actions and backend features are not allowed."
   },
   {
-    "selector": "MemberExpression[object.object.name='process'][object.property.name='env'][property.type='Identifier'][property.name!=/^NEXT_PUBLIC_/], MemberExpression[object.object.name='process'][object.property.name='env'][property.type='Literal'][property.value!=/^NEXT_PUBLIC_/]",
-    "message": "FAIL LOUDLY: Accessing non-NEXT_PUBLIC_ environment variables is banned. EVE SSO tokens must be stored client-side."
+    "selector": "MemberExpression[object.name='process'][property.name='env']",
+    "message": "FAIL LOUDLY: process.env is banned in src/. Read import.meta.env.NEXT_PUBLIC_* (or Vite MODE/DEV/PROD) instead."
+  },
+  {
+    "selector": "MemberExpression[object.type='MemberExpression'][object.object.type='MetaProperty'][object.property.name='env'][computed=false][property.name!=/^(?:NEXT_PUBLIC_.+|MODE|DEV|PROD|SSR|BASE_URL)$/]",
+    "message": "FAIL LOUDLY: Accessing non-NEXT_PUBLIC_ environment variables on import.meta.env is banned. EVE SSO tokens must be stored client-side."
+  },
+  {
+    "selector": "MemberExpression[object.type='MemberExpression'][object.object.type='MetaProperty'][object.property.name='env'][computed=true][property.type='Literal'][property.value!=/^(?:NEXT_PUBLIC_.+|MODE|DEV|PROD|SSR|BASE_URL)$/], MemberExpression[object.type='MemberExpression'][object.object.type='MetaProperty'][object.property.name='env'][computed=true][property.type!='Literal']",
+    "message": "FAIL LOUDLY: Dynamic or non-NEXT_PUBLIC_ import.meta.env access is banned. EVE SSO tokens must be stored client-side."
   }
 ];
 
@@ -120,32 +132,61 @@ const baseRestrictedGlobals = [
   }
 ];
 
+const bannedBackendImports = [
+  { "name": "next", "message": "FAIL LOUDLY: Next.js is removed; use Vite + React SPA primitives." },
+  { "name": "next/navigation", "message": "FAIL LOUDLY: Next.js navigation is removed; use @/lib/navigation." },
+  { "name": "next/link", "message": "FAIL LOUDLY: Next.js link is removed; use @/lib/navigation." },
+  { "name": "next/server", "message": "FAIL LOUDLY: Server features are banned." },
+  { "name": "next/headers", "message": "FAIL LOUDLY: Server features are banned." },
+  { "name": "next/cache", "message": "FAIL LOUDLY: Server features are banned." },
+  { "name": "fs", "message": "FAIL LOUDLY: Node.js backend features are banned." },
+  { "name": "child_process", "message": "FAIL LOUDLY: Node.js backend features are banned." },
+  { "name": "crypto", "message": "FAIL LOUDLY: Node.js backend features are banned." }
+];
+
 const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  reactHooks.configs.flat.recommended,
+  reactRefresh.configs.vite({
+    allowConstantExport: true,
+    allowExportNames: ["metadata", "buildIndicators"],
+  }),
   globalIgnores([
-    ".next/**",
-    "out/**",
+    "dist/**",
+    "coverage/**",
     "build/**",
-    "next-env.d.ts",
     "*.config.mjs",
     "*.config.ts",
   ]),
   {
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        ...globals.worker,
+      },
+    },
     plugins: {
       "boundaries": boundaries,
       "import": importPlugin,
+      "jsx-a11y": jsxA11y,
       "promise": promisePlugin,
       "functional": functionalPlugin,
     },
     settings: {
       "boundaries/elements": [
-        { "type": "app", "pattern": "src/app/**/*" },
+        { "type": "app", "pattern": ["src/routes/**/*", "src/App.tsx", "src/main.tsx"] },
         { "type": "ui", "pattern": "src/components/**/*" },
         { "type": "logic", "pattern": "src/lib/**/*" }
       ]
     },
     rules: {
+      "jsx-a11y/alt-text": "warn",
+      "jsx-a11y/aria-props": "warn",
+      "jsx-a11y/aria-proptypes": "warn",
+      "jsx-a11y/aria-unsupported-elements": "warn",
+      "jsx-a11y/role-has-required-aria-props": "warn",
+      "jsx-a11y/role-supports-aria-props": "warn",
       "@typescript-eslint/no-unused-vars": [
         "warn",
         {
@@ -170,14 +211,7 @@ const eslintConfig = defineConfig([
       "no-restricted-imports": [
         "error",
         {
-          "paths": [
-            { "name": "next/server", "message": "FAIL LOUDLY: Server features are banned." },
-            { "name": "next/headers", "message": "FAIL LOUDLY: Server features are banned." },
-            { "name": "next/cache", "message": "FAIL LOUDLY: Server features are banned." },
-            { "name": "fs", "message": "FAIL LOUDLY: Node.js backend features are banned." },
-            { "name": "child_process", "message": "FAIL LOUDLY: Node.js backend features are banned." },
-            { "name": "crypto", "message": "FAIL LOUDLY: Node.js backend features are banned." }
-          ]
+          "paths": bannedBackendImports
         }
       ],
       "import/no-cycle": "error",
@@ -205,7 +239,7 @@ const eslintConfig = defineConfig([
     }
   },
   {
-    files: ["src/app/**/*.tsx", "src/components/**/*.tsx"],
+    files: ["src/routes/**/*.tsx", "src/App.tsx", "src/main.tsx", "src/components/**/*.tsx"],
     rules: {
       "no-restricted-globals": [
         "error",
@@ -230,7 +264,7 @@ const eslintConfig = defineConfig([
     }
   },
   {
-    files: ["src/app/**/*.tsx", "src/components/**/*.tsx", "src/store/**/*.ts"],
+    files: ["src/routes/**/*.tsx", "src/App.tsx", "src/main.tsx", "src/components/**/*.tsx", "src/store/**/*.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -240,12 +274,7 @@ const eslintConfig = defineConfig([
               "name": "idb-keyval",
               "message": "FAIL LOUDLY: Direct idb-keyval imports are BANNED here. Encapsulate inside dedicated repositories (e.g., AuthRepository)."
             },
-            { "name": "next/server", "message": "FAIL LOUDLY: Server features are banned." },
-            { "name": "next/headers", "message": "FAIL LOUDLY: Server features are banned." },
-            { "name": "next/cache", "message": "FAIL LOUDLY: Server features are banned." },
-            { "name": "fs", "message": "FAIL LOUDLY: Node.js backend features are banned." },
-            { "name": "child_process", "message": "FAIL LOUDLY: Node.js backend features are banned." },
-            { "name": "crypto", "message": "FAIL LOUDLY: Node.js backend features are banned." }
+            ...bannedBackendImports
           ]
         }
       ]
@@ -263,11 +292,20 @@ const eslintConfig = defineConfig([
     }
   },
   {
-    files: ["tests/**/*.ts", "tests/**/*.tsx", "src/**/*.test.ts", "src/**/*.test.tsx", "scripts/**/*.ts"],
+    files: ["tests/**/*.ts", "tests/**/*.tsx", "src/**/*.test.ts", "src/**/*.test.tsx", "scripts/**/*.ts", "scripts/**/*.mjs"],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        ...globals.node,
+      },
+    },
     rules: {
+      "max-lines": "off",
       "no-magic-numbers": "off",
       "no-restricted-syntax": "off",
-      "no-restricted-globals": "off"
+      "no-restricted-globals": "off",
+      "no-restricted-imports": "off",
+      "react-refresh/only-export-components": "off"
     }
   },
   {

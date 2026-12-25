@@ -13,8 +13,8 @@ import { useLogStore } from '../../src/store/useLogStore';
 import { useSettingsStore } from '../../src/store/useSettingsStore';
 
 const mockPush = vi.fn();
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush })
+vi.mock('../../src/lib/navigation', () => ({
+  useAppRouter: () => ({ push: mockPush, replace: vi.fn() })
 }));
 
 vi.mock('../../src/auth/AuthRepository', () => ({

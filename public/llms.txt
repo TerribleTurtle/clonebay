@@ -2,16 +2,16 @@
 > An unofficial, browser-only EVE Online dashboard for checking several characters at once.
 
 ## Overview
-Clone Bay is an open-source, purely client-side SPA (Single Page Application) built with Next.js (App Router, static export), React, Tailwind CSS, and Zustand. I use it to keep an eye on several EVE Online characters from one page.
+Clone Bay is an open-source, purely client-side SPA (Single Page Application) built with Vite, React 19, Tailwind CSS, and Zustand. I use it to keep an eye on several EVE Online characters from one page.
 
 ## Architecture & Security (No Backend)
 Clone Bay has no backend.
 - It uses the EVE SSO PKCE OAuth flow, so no `client_secret` is required.
-- Access and refresh tokens are stored in the browser's IndexedDB (`idb-keyval`) as plain JSON, without application-level encryption. A hash-based Content Security Policy, sent as an HTTP header, is the main defense against injected scripts reading them.
+- Access and refresh tokens are stored in the browser's IndexedDB (`idb-keyval`) as plain JSON, without application-level encryption. A static `script-src 'self'` Content Security Policy, sent as an HTTP header, is the main defense against injected scripts reading them.
 - No central database or API exists. All data fetches to the EVE Swagger Interface (ESI) occur directly from the user's browser via Web Workers to prevent UI thread blocking.
 
 ## Tech Stack
-- Framework: Next.js (Static Export)
+- Build & Runtime: Vite + React 19 (Static SPA)
 - Styling: Tailwind CSS (Strictly forbidding generic shadow/rounded classes in favor of an EVE NeoCom aesthetic)
 - State Management: Zustand
 - Data Validation: Zod (Strict schema validation for all ESI payloads)

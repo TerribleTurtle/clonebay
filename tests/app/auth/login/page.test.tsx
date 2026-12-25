@@ -1,13 +1,13 @@
 import { render, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import LoginPage from '../../../../src/app/auth/login/page';
+import LoginPage from '../../../../src/routes/AuthLoginPage';
 import { ESI_SCOPES } from '../../../../src/auth/esiAuth';
 import * as Pkce from '../../../../src/auth/pkce';
 import * as PkceStorage from '../../../../src/utils/PkceStorage';
 import * as EsiAuth from '../../../../src/auth/esiAuth';
 
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+vi.mock('../../../../src/lib/navigation', () => ({
+  useAppRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 describe('LoginPage', () => {

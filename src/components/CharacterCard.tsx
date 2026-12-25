@@ -8,7 +8,7 @@ import { CharacterStatusBoard } from './ui/CharacterStatusBoard';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';
 import { SkeletonText } from './ui/SkeletonText';
 import { useState } from 'react';
-import Link from 'next/link';
+import { Link } from '../lib/navigation';
 import {
   DEFAULT_CHARACTER_CONFIG,
   useCharacterConfigStore,

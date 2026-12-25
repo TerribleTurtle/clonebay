@@ -1,11 +1,20 @@
-"use client";
+import { CCP_LEGAL_NOTICE, SITE_URL } from '../config/constants';
+import { useDataWipe } from '../hooks/useDataWipe';
+import { type RouteMetadata, useDocumentMetadata } from '../lib/routeMetadata';
 
-import { useDataWipe } from "../../hooks/useDataWipe";
-import { CCP_LEGAL_NOTICE, SITE_URL } from "../../config/constants";
+export const metadata: RouteMetadata = {
+  title: 'Trust & Legal | Clone Bay (Unofficial)',
+  description:
+    "How to verify Clone Bay's browser-only architecture, PKCE EVE SSO flow, Content Security Policy, CCP legal notice, and local data wipe.",
+  alternates: {
+    canonical: '/trust/',
+  },
+};
 
 const siteHost = new URL(SITE_URL).hostname;
 
 export default function TrustPage() {
+  useDocumentMetadata(metadata);
   const { handleWipeData } = useDataWipe();
 
   return (
@@ -36,7 +45,7 @@ export default function TrustPage() {
                 No Secrets
               </strong>
               <span className="text-zinc-400 text-xs">
-                Clone Bay uses the EVE SSO PKCE flow. No{" "}
+                Clone Bay uses the EVE SSO PKCE flow. No{' '}
                 <code>client_secret</code> is ever required or stored.
               </span>
             </li>
@@ -77,7 +86,7 @@ export default function TrustPage() {
                 1. Network Tab
               </strong>
               <p className="mt-2 text-xs">
-                Open Developer Tools (F12) &gt; Network. Requests to{" "}
+                Open Developer Tools (F12) &gt; Network. Requests to{' '}
                 <code className="text-zinc-300">{siteHost}</code> only load
                 static HTML, CSS, JS, and fonts. All game data comes directly
                 from CCP:
@@ -171,7 +180,7 @@ export default function TrustPage() {
           <button
             onClick={() =>
               handleWipeData(
-                "Are you sure? This will permanently wipe all stored EVE SSO tokens and character states from your browser.",
+                'Are you sure? This will permanently wipe all stored EVE SSO tokens and character states from your browser.'
               )
             }
             className="w-full md:w-auto px-8 py-4 bg-transparent border border-status-red text-status-red hover:bg-status-red/20 transition-all uppercase tracking-[0.2em] font-bold text-sm shadow-[0_0_15px_rgba(255,0,0,0.2)] hover:shadow-[0_0_25px_rgba(255,0,0,0.4)] focus:outline-none focus:ring-1 focus:ring-status-red"

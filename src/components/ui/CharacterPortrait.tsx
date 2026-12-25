@@ -1,5 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
-
 const NUMERIC_CHARACTER_ID_REGEX = /^\d+$/;
 const MAX_INITIALS = 2;
 
@@ -49,7 +47,6 @@ export function CharacterPortrait({
 
   return (
     <div className="w-16 h-16 sm:w-24 sm:h-24 border border-zinc-800 bg-zinc-900 flex-shrink-0">
-      {/* Next.js <Image> is banned per architecture rules, using standard <img> */}
       <img
         src={`https://images.evetech.net/characters/${normalizedId}/portrait?size=128`}
         alt={`${characterName} portrait`}

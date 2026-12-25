@@ -14,19 +14,17 @@ vi.mock('../../src/services/esi/ssoClient', () => ({
 }));
 
 describe('AuthService', () => {
-  const originalEnv = process.env;
-
   beforeEach(async () => {
     vi.clearAllMocks();
     sessionStorage.clear();
     await clearAuthDictionary();
     useBoundStore.getState().clearAll();
-    process.env = { ...originalEnv, NEXT_PUBLIC_EVE_CLIENT_ID: 'test-client-id' };
+    vi.stubEnv('NEXT_PUBLIC_EVE_CLIENT_ID', 'test-client-id');
     window.history.replaceState(null, '', '/auth/callback?code=secret-code&state=expected-state');
   });
 
   afterEach(() => {
-    process.env = originalEnv;
+    vi.unstubAllEnvs();
   });
 
   it('rejects missing PKCE session state before inspecting ?error or ?error_description and scrubs URL', async () => {

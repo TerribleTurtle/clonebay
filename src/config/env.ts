@@ -9,10 +9,8 @@ export const EnvSchema = z.object({
 export type Env = z.infer<typeof EnvSchema>;
 
 const parsed = EnvSchema.safeParse({
-  // @ts-expect-error Next.js requires dot-notation for static env replacement
-  NEXT_PUBLIC_EVE_CLIENT_ID: process.env.NEXT_PUBLIC_EVE_CLIENT_ID,
-  // @ts-expect-error Next.js requires dot-notation for static env replacement
-  NEXT_PUBLIC_EVE_CALLBACK_URL: process.env.NEXT_PUBLIC_EVE_CALLBACK_URL,
+  NEXT_PUBLIC_EVE_CLIENT_ID: import.meta.env.NEXT_PUBLIC_EVE_CLIENT_ID,
+  NEXT_PUBLIC_EVE_CALLBACK_URL: import.meta.env.NEXT_PUBLIC_EVE_CALLBACK_URL,
 });
 
 if (!parsed.success) {
