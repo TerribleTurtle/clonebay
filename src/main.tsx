@@ -1,7 +1,6 @@
 import './lib/zodCspConfig';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
-import '@fontsource/rajdhani/700.css';
 import './styles/globals.css';
 
 import { StrictMode } from 'react';

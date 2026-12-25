@@ -115,7 +115,9 @@ export class StatePersistenceService {
     this.clearTimers();
     const entries = Array.from(this.pendingStates.entries());
     this.pendingStates.clear();
+    const isMockMode = useSettingsStore.getState().isMockMode;
     for (const [key, nextEntry] of entries) {
+      if (key === BOUND_STORE_KEY && isMockMode) continue;
       this.persistKey(key, nextEntry);
     }
   }
@@ -148,6 +150,42 @@ export class StatePersistenceService {
     this.cancelAll();
   }
 
+  static restoreLiveBoundStore() {
+    this.cancelKey(BOUND_STORE_KEY);
+    this.withReconcilingGuard(() => {
+      if (useSettingsStore.getState().isMockMode) {
+        resetSerializedCharacterCache();
+        useBoundStore.setState({ characters: {}, lastPolled: null });
+        resetSerializedCharacterCache();
+        return;
+      }
+      const rawBound = safeLocalStorage.getItem(BOUND_STORE_KEY);
+      if (!rawBound) {
+        resetSerializedCharacterCache();
+        useBoundStore.setState({ characters: {}, lastPolled: null });
+        resetSerializedCharacterCache();
+        return;
+      }
+      const boundParsed = parsePersistedStoreState(
+        BOUND_STORE_KEY,
+        rawBound,
+        PersistedBoundStateSchema
+      );
+      if (!boundParsed || boundParsed.isMockMode === true) {
+        resetSerializedCharacterCache();
+        useBoundStore.setState({ characters: {}, lastPolled: null });
+        resetSerializedCharacterCache();
+        return;
+      }
+      resetSerializedCharacterCache();
+      useBoundStore.setState({
+        characters: boundParsed.state.characters,
+        lastPolled: boundParsed.state.lastPolled ?? null,
+      });
+      resetSerializedCharacterCache();
+    });
+  }
+
   static hydrate() {
     this.hydrateStore(CONFIG_STORE_KEY, PersistedConfigStateSchema, useCharacterConfigStore);
     this.hydrateStore(LOG_STORE_KEY, PersistedLogStateSchema, useLogStore);
@@ -156,29 +194,7 @@ export class StatePersistenceService {
     if (rawMock !== null) {
       useSettingsStore.getState().setMockMode(rawMock === 'true');
     }
-    const rawBound = safeLocalStorage.getItem(BOUND_STORE_KEY);
-    if (!rawBound) return;
-    const boundParsed = parsePersistedStoreState(
-      BOUND_STORE_KEY,
-      rawBound,
-      PersistedBoundStateSchema
-    );
-    if (!boundParsed) return;
-    if (
-      boundParsed.isMockMode !== undefined &&
-      boundParsed.isMockMode !== useSettingsStore.getState().isMockMode
-    ) {
-      resetSerializedCharacterCache();
-      useBoundStore.setState({ characters: {}, lastPolled: null });
-      resetSerializedCharacterCache();
-      return;
-    }
-    resetSerializedCharacterCache();
-    useBoundStore.setState({
-      characters: boundParsed.state.characters,
-      lastPolled: boundParsed.state.lastPolled ?? null,
-    });
-    resetSerializedCharacterCache();
+    this.restoreLiveBoundStore();
   }
 
   private static hydrateStore<T extends Partial<S>, S>(
@@ -206,11 +222,11 @@ export class StatePersistenceService {
 
     this.unsubscribes.push(
       useBoundStore.subscribe((state) => {
-        if (this.isReconcilingFromStorage) return;
+        if (this.isReconcilingFromStorage || useSettingsStore.getState().isMockMode) return;
         this.saveStoreDebounced(
           BOUND_STORE_KEY,
           serializeCharacterState(state),
-          useSettingsStore.getState().isMockMode
+          false
         );
       }),
       useCharacterConfigStore.subscribe((state) => {

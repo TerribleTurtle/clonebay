@@ -4,6 +4,8 @@ import { useEsiWorkerManager } from '../../src/hooks/useEsiWorkerManager';
 import { WorkerManager, type WorkerMessageHandler } from '../../src/workers/WorkerManager';
 import { useBoundStore } from '../../src/store/useBoundStore';
 import { useLogStore } from '../../src/store/useLogStore';
+import { useSettingsStore } from '../../src/store/useSettingsStore';
+import { StatePersistenceService } from '../../src/services/StatePersistenceService';
 import { DEFAULT_OFFLINE_STATUS } from '../../src/store/slices/types';
 import { EsiCorporationStructureSchema } from '../../src/schemas/esi/corporation';
 import mockCorporationStructuresRaw from '../fixtures/mockCorporationStructures.json';
@@ -23,6 +25,9 @@ describe('useEsiWorkerManager', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    StatePersistenceService.cleanup();
+    localStorage.clear();
+    useSettingsStore.getState().resetToDefaults();
     useBoundStore.setState({ characters: {}, lastPolled: null });
     useLogStore.setState({ logs: [] });
   });
@@ -336,6 +341,52 @@ describe('useEsiWorkerManager', () => {
     const failed = useBoundStore.getState().characters['char-err'];
     expect(failed?.isk).toBeUndefined();
     expect(failed?.walletStatus).toBe('Red');
+  });
+
+  it('stops worker, clears in-memory characters without clobbering live storage, and restarts worker when isMockMode toggles', () => {
+    const mockStart = vi.fn();
+    const mockStop = vi.fn();
+    const mockSubscribe = vi.fn(() => vi.fn());
+    // @ts-expect-error Mocking for test
+    vi.mocked(WorkerManager.getInstance).mockReturnValue({
+      subscribe: mockSubscribe,
+      start: mockStart,
+      stop: mockStop,
+    });
+
+    localStorage.clear();
+    StatePersistenceService.subscribe();
+    useBoundStore.getState().updateCharacterStatus('2112345678', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Live Main',
+    });
+    StatePersistenceService.flush();
+    const savedLive = localStorage.getItem('clonebay-storage');
+
+    renderHook(() => useEsiWorkerManager());
+    expect(mockStart).toHaveBeenLastCalledWith(false);
+
+    // Switch into Mock Mode
+    act(() => {
+      useSettingsStore.getState().setMockMode(true);
+    });
+    expect(mockStop).toHaveBeenCalledTimes(1);
+    expect(mockStart).toHaveBeenLastCalledWith(true);
+    expect(useBoundStore.getState().characters).toEqual({});
+    expect(localStorage.getItem('clonebay-storage')).toBe(savedLive);
+
+    // Populate mock pilot in memory, then exit Mock Mode -> live fleet restored in-place
+    act(() => {
+      useBoundStore.getState().updateCharacterStatus('90000001', {
+        ...DEFAULT_OFFLINE_STATUS,
+        name: 'Omega Green',
+      });
+      useSettingsStore.getState().setMockMode(false);
+    });
+    expect(mockStop).toHaveBeenCalledTimes(2);
+    expect(mockStart).toHaveBeenLastCalledWith(false);
+    expect(Object.keys(useBoundStore.getState().characters)).toEqual(['2112345678']);
+    expect(useBoundStore.getState().characters['2112345678']?.name).toBe('Live Main');
   });
 });
 

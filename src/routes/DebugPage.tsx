@@ -46,7 +46,7 @@ export default function DebugPage() {
           >
             {'< Return'}
           </Link>
-          <h1 className="text-2xl text-eve-cryo font-display font-bold uppercase tracking-widest">
+          <h1 className="text-2xl text-eve-cryo font-sans font-bold uppercase tracking-wider">
             Diagnostic Terminal
           </h1>
         </div>

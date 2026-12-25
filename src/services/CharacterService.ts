@@ -22,6 +22,10 @@ function extractCharacterCorpIds(status: CharacterStatus | undefined): number[] 
 }
 
 export class CharacterService {
+  static refreshFleet(): void {
+    WorkerService.getManager().restartIfRunning();
+  }
+
   static async removeAndReload(id: string): Promise<void> {
     try {
       WorkerService.getManager().stop();
@@ -62,14 +66,16 @@ export class CharacterService {
     try {
       WorkerService.getManager().stop();
       const newMockMode = !currentMode;
+      if (newMockMode) {
+        StatePersistenceService.flush();
+      }
       for (const pilot of mockFleet) {
         useCharacterConfigStore.getState().deleteCharacterConfig(pilot.characterId);
         useLogStore.getState().scrubCharacterLogs(pilot.characterId, pilot.characterName);
       }
-      SettingsRepository.setMockMode(newMockMode);
-      useSettingsStore.getState().setMockMode(newMockMode);
-      useBoundStore.getState().clearAll();
-      StatePersistenceService.flush();
+      if (!newMockMode) {
+        useBoundStore.getState().clearAll();
+      }
       await Promise.all(
         mockFleet.flatMap((pilot) => [
           deleteCharacterNotifications(pilot.characterId),
@@ -77,7 +83,14 @@ export class CharacterService {
           deleteCachedCharacterEsiData(pilot.characterId),
         ])
       );
-      window.location.reload();
+      SettingsRepository.setMockMode(newMockMode);
+      useSettingsStore.getState().setMockMode(newMockMode);
+      if (newMockMode) {
+        useBoundStore.getState().clearAll();
+      } else {
+        StatePersistenceService.restoreLiveBoundStore();
+      }
+      StatePersistenceService.flush();
     } catch (error) {
       logger.error("Failed to toggle mock mode:", error);
       throw error;

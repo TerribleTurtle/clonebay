@@ -56,7 +56,7 @@ export function LegacyDomainNotice({ children }: LegacyDomainNoticeProps) {
             <span className="w-2 h-2 bg-status-cyan animate-pulse" />
             Domain Migration Notice
           </div>
-          <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-widest uppercase text-eve-cryo">
+          <h1 className="text-2xl sm:text-3xl font-sans font-bold tracking-wider uppercase text-eve-cryo">
             Clone Bay has moved
           </h1>
         </div>

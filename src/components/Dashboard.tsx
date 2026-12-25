@@ -1,87 +1,161 @@
-import React, { useSyncExternalStore } from 'react';
-import { useShallow } from 'zustand/react/shallow';
-import { useAppRouter } from '../lib/navigation';
-
-import { useBoundStore } from '../store/useBoundStore';
-import { CharacterCard } from './CharacterCard';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useEsiWorkerManager } from '../hooks/useEsiWorkerManager';
-import { useSettingsStore } from '../store/useSettingsStore';
+import { useNowMs } from '../hooks/useNowMs';
+import { useAppRouter } from '../lib/navigation';
 import { CharacterService } from '../services/CharacterService';
+import { useBoundStore } from '../store/useBoundStore';
+import { useCharacterConfigStore } from '../store/useCharacterConfigStore';
+import { useSettingsStore } from '../store/useSettingsStore';
+import { summarizeFleet, type FleetSortKey } from '../utils/fleetSummary';
 import { logger } from '../utils/logger';
-import { Button } from './ui/Button';
+import { CharacterCard } from './CharacterCard';
+import { CommandBar, type DashboardViewMode } from './CommandBar';
+import { OnboardingHero } from './OnboardingHero';
+import { PilotDetailDrawer } from './PilotDetailDrawer';
+import { PilotTable } from './PilotTable';
+
+const DEFAULT_DASHBOARD_TITLE = 'Clone Bay | Unofficial Multibox Command Center';
 
 const subscribeNoop = () => () => {};
 const getClientMountedSnapshot = () => true;
 const getServerMountedSnapshot = () => false;
 
 export const Dashboard: React.FC = () => {
-  const characterIds = useBoundStore(useShallow((state) => Object.keys(state.characters)));
+  const characters = useBoundStore((state) => state.characters);
+  const lastPolled = useBoundStore((state) => state.lastPolled);
+  const configs = useCharacterConfigStore((state) => state.configs);
+  const isMockMode = useSettingsStore((state) => state.isMockMode);
+  const walletRedThreshold = useSettingsStore((state) => state.walletRedThreshold);
+  const walletYellowThreshold = useSettingsStore((state) => state.walletYellowThreshold);
   const mounted = useSyncExternalStore(
     subscribeNoop,
     getClientMountedSnapshot,
     getServerMountedSnapshot
   );
-  const isMockMode = useSettingsStore((state) => state.isMockMode);
   const router = useAppRouter();
+
+  const [viewMode, setViewMode] = useState<DashboardViewMode>('cards');
+  const [sortBy, setSortBy] = useState<FleetSortKey>('alerts');
+  const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
 
   useEsiWorkerManager();
 
+  const { pilots, totals } = useMemo(
+    () =>
+      summarizeFleet(
+        characters,
+        configs,
+        walletRedThreshold,
+        walletYellowThreshold,
+        sortBy
+      ),
+    [characters, configs, walletRedThreshold, walletYellowThreshold, sortBy]
+  );
+
+  const nowMs = useNowMs(pilots.length > 0);
+  const activeDrawerId =
+    selectedCharacterId && selectedCharacterId in characters ? selectedCharacterId : null;
+
+  useEffect(() => {
+    if (totals.urgentCount > 0) {
+      document.title = `(${totals.urgentCount}!) Clone Bay`;
+    } else {
+      document.title = DEFAULT_DASHBOARD_TITLE;
+    }
+    return () => {
+      document.title = DEFAULT_DASHBOARD_TITLE;
+    };
+  }, [totals.urgentCount]);
+
   const toggleMockMode = async () => {
     try {
+      setSelectedCharacterId(null);
       await CharacterService.toggleMockMode(isMockMode);
     } catch (error) {
       logger.error('[Dashboard] Failed to toggle mock mode:', error);
     }
   };
 
+  const handleRefresh = () => {
+    CharacterService.refreshFleet();
+  };
+
   if (!mounted) {
     return (
-      <div className="flex-1 flex items-center justify-center font-mono tabular-nums" aria-live="polite" role="status">
-        <div className="text-status-yellow font-bold uppercase tracking-widest animate-pulse">
-          Initializing Neural Link...
-        </div>
+      <div
+        className="flex-1 flex items-center justify-center font-mono text-xs text-zinc-400 tabular-nums"
+        aria-live="polite"
+        role="status"
+      >
+        Loading telemetry...
+      </div>
+    );
+  }
+
+  if (pilots.length === 0 && !isMockMode) {
+    return (
+      <div className="flex-1 flex flex-col">
+        <OnboardingHero
+          onConnect={() => router.push('/auth/login')}
+          onTryDemo={toggleMockMode}
+        />
       </div>
     );
   }
 
   return (
-    <div className="flex-1 flex flex-col font-mono text-eve-cryo tabular-nums">
-      <div className="flex flex-col md:flex-row justify-end items-center mb-4 border-b border-eve-border pb-2 gap-2">
-        {!isMockMode && (
-          <Button 
-            type="button" 
-            variant="success"
-            onClick={() => router.push('/auth/login')}
-            className="w-full md:w-auto px-4 py-3 md:py-1 text-sm md:text-xs tracking-wider min-h-[44px]"
-          >
-            Add Clone
-          </Button>
-        )}
-        <Button 
-          type="button" 
-          variant="default"
-          onClick={toggleMockMode}
-          className="w-full md:w-auto px-4 py-3 md:py-1 text-sm md:text-xs tracking-wider min-h-[44px]"
+    <div className="flex-1 flex flex-col font-mono text-zinc-100 tabular-nums">
+      <CommandBar
+        totals={totals}
+        isMockMode={isMockMode}
+        lastPolled={lastPolled}
+        nowMs={nowMs}
+        sortBy={sortBy}
+        viewMode={viewMode}
+        onSortChange={setSortBy}
+        onViewModeChange={setViewMode}
+        onRefresh={handleRefresh}
+        onAddPilot={() => router.push('/auth/login')}
+        onToggleDemo={toggleMockMode}
+      />
+
+      {pilots.length === 0 ? (
+        <div
+          className="border border-eve-border bg-eve-panel p-6 text-center text-xs text-zinc-400"
+          role="status"
+          aria-live="polite"
         >
-          Mock Mode: {isMockMode ? 'ON' : 'OFF'}
-        </Button>
-      </div>
-      
-      {characterIds.length === 0 ? (
-        <div className="border border-eve-border bg-eve-void p-6 text-center text-zinc-500 rounded-none shadow-[0_0_8px_rgba(34,211,238,0.1)] hover:shadow-[0_0_12px_rgba(34,211,238,0.2)] transition-shadow" role="status" aria-live="polite" aria-label="No clones connected">
-          NO CLONES CONNECTED. AWAITING NEURAL LINK.
+          Loading Demo Fleet...
         </div>
+      ) : viewMode === 'table' ? (
+        <PilotTable
+          pilots={pilots}
+          characters={characters}
+          nowMs={nowMs}
+          onInspect={setSelectedCharacterId}
+          onRemove={(removedId) => CharacterService.removeAndReload(removedId)}
+        />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 2xl:grid-cols-3 gap-4" role="status" aria-live="polite" aria-label="Connected clones">
-          {characterIds.map((id) => (
-            <CharacterCard 
-              key={id} 
-              characterId={id} 
+        <div
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 2xl:grid-cols-3 gap-4"
+          role="region"
+          aria-label="Connected pilots"
+        >
+          {pilots.map((pilot) => (
+            <CharacterCard
+              key={pilot.characterId}
+              characterId={pilot.characterId}
+              onInspect={setSelectedCharacterId}
               onRemove={(removedId) => CharacterService.removeAndReload(removedId)}
             />
           ))}
         </div>
       )}
+
+      <PilotDetailDrawer
+        characterId={activeDrawerId}
+        onClose={() => setSelectedCharacterId(null)}
+      />
     </div>
   );
 };

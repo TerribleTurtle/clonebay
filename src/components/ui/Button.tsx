@@ -5,7 +5,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 export function Button({ variant = 'default', className = '', ...props }: ButtonProps) {
-  const baseClasses = "font-mono tracking-widest uppercase rounded-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 px-4 py-2 min-h-[44px]";
+  const baseClasses = "font-mono tracking-wider uppercase rounded-none transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 px-4 py-2 min-h-[44px]";
   
   let variantClasses = "";
   switch (variant) {

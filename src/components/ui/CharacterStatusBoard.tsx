@@ -17,18 +17,18 @@ interface StatusIndicatorProps extends ComponentPropsWithoutRef<"div"> {
 }
 
 function LEDIndicator({ label, status, onClick, ref, ...props }: StatusIndicatorProps) {
-  // EVE NeoCom Aesthetic: Sharp corners, deep blacks, glowing accents, technical typography
+  // Restrained Dark-Obsidian EVE Telemetry: sharp 1px borders, crisp semantic status accents
   const statusClasses = {
-    green: "border-status-green/50 text-status-green shadow-[0_0_10px_hsl(var(--status-green)/0.2)] hover:shadow-[0_0_15px_hsl(var(--status-green)/0.4)]",
-    yellow: "border-status-yellow/50 text-status-yellow shadow-glow-amber hover:shadow-[0_0_20px_hsl(var(--status-yellow)/0.4)]",
-    red: "border-status-red/50 text-status-red shadow-glow-red hover:shadow-[0_0_20px_hsl(var(--status-red)/0.4)]",
+    green: "border-status-green/50 text-status-green bg-status-green/5 hover:bg-status-green/10",
+    yellow: "border-status-yellow/60 text-status-yellow bg-status-yellow/10 hover:bg-status-yellow/15",
+    red: "border-status-red/70 text-status-red bg-status-red/10 hover:bg-status-red/15",
     offline: "border-eve-border text-zinc-600 opacity-50 hover:opacity-80 bg-eve-bg",
   };
 
   const ledDotClasses = {
-    green: "bg-status-green shadow-[0_0_5px_hsl(var(--status-green))]",
-    yellow: "bg-status-yellow shadow-[0_0_5px_hsl(var(--status-yellow))]",
-    red: "bg-status-red shadow-[0_0_5px_hsl(var(--status-red))]",
+    green: "bg-status-green",
+    yellow: "bg-status-yellow",
+    red: "bg-status-red",
     offline: "bg-eve-border",
   };
 
@@ -37,7 +37,7 @@ function LEDIndicator({ label, status, onClick, ref, ...props }: StatusIndicator
       ref={ref}
       {...props}
       onClick={onClick}
-      className={`flex flex-col items-center justify-center w-12 h-12 bg-eve-panel border cursor-pointer transition-all duration-200 rounded-none uppercase text-[10px] font-mono tracking-widest active:scale-95 ${statusClasses[status]}`}
+      className={`flex flex-col items-center justify-center w-12 h-11 border cursor-pointer transition-colors rounded-none uppercase text-[10px] font-mono tracking-widest ${statusClasses[status]}`}
     >
       <span className="mb-1 leading-none">{label}</span>
       <div className={`w-1.5 h-1.5 rounded-none ${ledDotClasses[status]}`} />

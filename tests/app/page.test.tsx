@@ -9,5 +9,6 @@ vi.mock('../../src/lib/navigation', () => ({
 
 test('renders the Dashboard', () => {
   render(<Home />);
-  expect(screen.getByText(/NO CLONES CONNECTED/i)).toBeInTheDocument();
+  expect(screen.getByText(/5-second chore radar/i)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Try Demo Fleet/i })).toBeInTheDocument();
 });
