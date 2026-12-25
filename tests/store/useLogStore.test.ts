@@ -42,4 +42,59 @@ describe('useLogStore', () => {
     expect(useLogStore.getState().logs.length).toBe(100);
     expect(useLogStore.getState().logs[0]?.message).toBe('log 99');
   });
+
+  it('scrubs logs referencing numeric character IDs, object keys, and optional characterName without false prefix matches', () => {
+    const ts = Date.now();
+    useLogStore.getState().addLog({
+      id: 'num-id',
+      timestamp: ts,
+      level: 'warn',
+      message: 'Numeric payload',
+      source: 'worker',
+      data: { characterId: 2112345678 },
+    });
+    useLogStore.getState().addLog({
+      id: 'obj-key',
+      timestamp: ts,
+      level: 'info',
+      message: 'Map keyed by character ID',
+      source: 'main',
+      data: { pilots: { '2112345678': { status: 'Red' } } },
+    });
+    useLogStore.getState().addLog({
+      id: 'char-name-msg',
+      timestamp: ts,
+      level: 'error',
+      message: 'Token refresh failed for pilot one in Jita',
+      source: 'worker',
+    });
+    useLogStore.getState().addLog({
+      id: 'char-name-data',
+      timestamp: ts,
+      level: 'info',
+      message: 'Sync event',
+      source: 'main',
+      data: { pilot: 'Pilot One' },
+    });
+    useLogStore.getState().addLog({
+      id: 'keep-prefix-id',
+      timestamp: ts,
+      level: 'info',
+      message: 'Prefix numeric sibling',
+      source: 'worker',
+      data: { characterId: 21123456789 },
+    });
+    useLogStore.getState().addLog({
+      id: 'keep-prefix-name',
+      timestamp: ts,
+      level: 'info',
+      message: 'Pilot OneTwo is healthy',
+      source: 'worker',
+    });
+
+    useLogStore.getState().scrubCharacterLogs('2112345678', 'Pilot One');
+
+    const remainingIds = useLogStore.getState().logs.map((entry) => entry.id);
+    expect(remainingIds).toEqual(['keep-prefix-name', 'keep-prefix-id']);
+  });
 });

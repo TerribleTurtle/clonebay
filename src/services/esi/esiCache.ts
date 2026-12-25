@@ -43,7 +43,6 @@ async function enforceCacheLimits(nowMs: number) {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function getCachedEsiData(url: string, _nowMs: number): Promise<CacheEntry | null> {
   try {
     const raw = await get<unknown>(url);
@@ -164,8 +163,15 @@ export async function deleteCachedCharacterEsiData(
     if (options !== undefined) {
       if (options.remainingCharacterIds.length === 0) {
         const corpStructuresPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/corporations\/\d+\/structures\/$/;
+        const warsPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/wars\//;
+        const universeSystemsPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/universe\/systems\//;
         for (const key of allEsiKeys) {
-          if (corpStructuresPattern.test(key)) {
+          if (corpStructuresPattern.test(key) || warsPattern.test(key) || universeSystemsPattern.test(key)) {
+            keysToDelete.add(key);
+          }
+        }
+        for (const key of allKeys) {
+          if (typeof key === 'string' && key.startsWith('sde_system_')) {
             keysToDelete.add(key);
           }
         }

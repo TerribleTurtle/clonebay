@@ -1,8 +1,9 @@
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useEsiWorkerManager } from '../../src/hooks/useEsiWorkerManager';
-import { WorkerManager } from '../../src/workers/WorkerManager';
+import { WorkerManager, type WorkerMessageHandler } from '../../src/workers/WorkerManager';
 import { useBoundStore } from '../../src/store/useBoundStore';
+import { useLogStore } from '../../src/store/useLogStore';
 import { DEFAULT_OFFLINE_STATUS } from '../../src/store/slices/types';
 import { EsiCorporationStructureSchema } from '../../src/schemas/esi/corporation';
 import mockCorporationStructuresRaw from '../fixtures/mockCorporationStructures.json';
@@ -17,11 +18,13 @@ describe('useEsiWorkerManager', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     useBoundStore.setState({ characters: {}, lastPolled: null });
+    useLogStore.setState({ logs: [] });
   });
 
   afterEach(() => {
     vi.useRealTimers();
     useBoundStore.setState({ characters: {}, lastPolled: null });
+    useLogStore.setState({ logs: [] });
   });
 
   it('initializes worker and subscribes', () => {
@@ -46,8 +49,8 @@ describe('useEsiWorkerManager', () => {
   });
 
   it('marks cached characters missing from AUTH_SYNC as authExpired and Offline', () => {
-    let capturedHandler: ((event: MessageEvent) => void) | undefined;
-    const mockSubscribe = vi.fn((handler: (event: MessageEvent) => void) => {
+    let capturedHandler: WorkerMessageHandler | undefined;
+    const mockSubscribe = vi.fn((handler: WorkerMessageHandler) => {
       capturedHandler = handler;
       return vi.fn();
     });
@@ -67,9 +70,10 @@ describe('useEsiWorkerManager', () => {
     renderHook(() => useEsiWorkerManager());
 
     act(() => {
-      capturedHandler?.(new MessageEvent('message', {
-        data: { type: 'AUTH_SYNC', payload: { authenticatedIds: ['char-other'] } }
-      }));
+      capturedHandler?.({
+        type: 'AUTH_SYNC',
+        payload: { authenticatedIds: ['char-other'] }
+      });
       vi.advanceTimersByTime(100);
     });
 
@@ -79,8 +83,8 @@ describe('useEsiWorkerManager', () => {
   });
 
   it('maps structures ESI_DATA_UPDATE to structureStatus while preserving cached structures array on error', () => {
-    let capturedHandler: ((event: MessageEvent) => void) | undefined;
-    const mockSubscribe = vi.fn((handler: (event: MessageEvent) => void) => {
+    let capturedHandler: WorkerMessageHandler | undefined;
+    const mockSubscribe = vi.fn((handler: WorkerMessageHandler) => {
       capturedHandler = handler;
       return vi.fn();
     });
@@ -102,12 +106,10 @@ describe('useEsiWorkerManager', () => {
     renderHook(() => useEsiWorkerManager());
 
     act(() => {
-      capturedHandler?.(new MessageEvent('message', {
-        data: {
-          type: 'ESI_DATA_UPDATE',
-          payload: { characterId: 'char-dir', dataType: 'structures', status: 'Red', data: null }
-        }
-      }));
+      capturedHandler?.({
+        type: 'ESI_DATA_UPDATE',
+        payload: { characterId: 'char-dir', dataType: 'structures', status: 'Red', data: null }
+      });
       vi.advanceTimersByTime(100);
     });
 
@@ -117,8 +119,8 @@ describe('useEsiWorkerManager', () => {
   });
 
   it('cancels armed 50ms pendingUpdates batch timer on WORKER_STOPPED so wiped or deleted pilots are not resurrected', () => {
-    let capturedHandler: ((event: MessageEvent) => void) | undefined;
-    const mockSubscribe = vi.fn((handler: (event: MessageEvent) => void) => {
+    let capturedHandler: WorkerMessageHandler | undefined;
+    const mockSubscribe = vi.fn((handler: WorkerMessageHandler) => {
       capturedHandler = handler;
       return vi.fn();
     });
@@ -132,25 +134,21 @@ describe('useEsiWorkerManager', () => {
     renderHook(() => useEsiWorkerManager());
 
     act(() => {
-      capturedHandler?.(
-        new MessageEvent('message', {
-          data: {
-            type: 'ESI_METRICS_UPDATE',
-            payload: { characterId: 'char-deleted', name: 'Ghost Pilot', skills: 'Green', authExpired: false },
-          },
-        })
-      );
+      capturedHandler?.({
+        type: 'ESI_METRICS_UPDATE',
+        payload: { characterId: 'char-deleted', name: 'Ghost Pilot', skills: 'Green', authExpired: false },
+      });
       vi.advanceTimersByTime(20);
-      capturedHandler?.(new MessageEvent('message', { data: { type: 'WORKER_STOPPED' } }));
+      capturedHandler?.({ type: 'WORKER_STOPPED' });
       vi.advanceTimersByTime(100);
     });
 
     expect(useBoundStore.getState().characters['char-deleted']).toBeUndefined();
   });
 
-  it('drops malformed worker messages failing strict Zod schema validation without mutating store state', () => {
-    let capturedHandler: ((event: MessageEvent) => void) | undefined;
-    const mockSubscribe = vi.fn((handler: (event: MessageEvent) => void) => {
+  it('dispatches typed ESI_METRICS_UPDATE, POLL_COMPLETE, and WORKER_LOG messages directly without re-parsing MessageEvent', () => {
+    let capturedHandler: WorkerMessageHandler | undefined;
+    const mockSubscribe = vi.fn((handler: WorkerMessageHandler) => {
       capturedHandler = handler;
       return vi.fn();
     });
@@ -164,26 +162,29 @@ describe('useEsiWorkerManager', () => {
     renderHook(() => useEsiWorkerManager());
 
     act(() => {
-      capturedHandler?.(
-        new MessageEvent('message', {
-          data: {
-            type: 'ESI_METRICS_UPDATE',
-            payload: { characterId: 'char-bad', skills: 'PurpleInvalidStatus' },
-          },
-        })
-      );
-      capturedHandler?.(
-        new MessageEvent('message', {
-          data: {
-            type: 'AUTH_SYNC',
-            payload: { authenticatedIds: ['char-1'], injectedField: true },
-          },
-        })
-      );
+      capturedHandler?.({
+        type: 'ESI_METRICS_UPDATE',
+        payload: { characterId: 'char-ok', name: 'Typed Pilot', skills: 'Green' },
+      });
+      capturedHandler?.({ type: 'POLL_COMPLETE', timestamp: 1700000001234 });
+      capturedHandler?.({
+        type: 'WORKER_LOG',
+        payload: {
+          id: 'wlog-1',
+          timestamp: 1700000001234,
+          level: 'info',
+          message: 'Worker cycle finished',
+          source: 'worker',
+        },
+      });
       vi.advanceTimersByTime(100);
     });
 
-    expect(useBoundStore.getState().characters['char-bad']).toBeUndefined();
+    expect(useBoundStore.getState().characters['char-ok']?.name).toBe('Typed Pilot');
+    expect(useBoundStore.getState().characters['char-ok']?.skills).toBe('Green');
+    expect(useBoundStore.getState().lastPolled).toBe(1700000001234);
+    expect(useLogStore.getState().logs).toHaveLength(1);
+    expect(useLogStore.getState().logs[0]?.id).toBe('wlog-1');
   });
 });
 

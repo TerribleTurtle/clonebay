@@ -168,6 +168,33 @@ describe('esiCache', () => {
     await deleteCachedCharacterEsiData('103', { remainingCharacterIds: [] });
     expect(await getCachedEsiData(corpBStructures, now)).toBeNull();
   });
+
+  it('purges /wars/*, /universe/systems/*, and sde_system_* caches only when removing the last remaining pilot', async () => {
+    const now = Date.now();
+    const warUrl = 'https://esi.evetech.net/latest/wars/777111/';
+    const systemUrl = 'https://esi.evetech.net/latest/universe/systems/30000142/';
+    const sdeKey = 'sde_system_30000142';
+    const unrelatedKey = 'custom_non_sde_key';
+
+    await setCachedEsiData(warUrl, { id: 777111 }, 'e-war', null, now);
+    await setCachedEsiData(systemUrl, { name: 'Jita', system_id: 30000142 }, 'e-sys', null, now);
+    await set(sdeKey, 'Jita');
+    await set(unrelatedKey, 'keep-me');
+
+    // Removing pilot 101 while 102 remains must preserve shared /wars/*, /universe/systems/*, and sde_system_* entries
+    await deleteCachedCharacterEsiData('101', { remainingCharacterIds: ['102'] });
+    expect(await getCachedEsiData(warUrl, now)).not.toBeNull();
+    expect(await getCachedEsiData(systemUrl, now)).not.toBeNull();
+    expect(await get(sdeKey)).toBe('Jita');
+    expect(await get(unrelatedKey)).toBe('keep-me');
+
+    // Removing last pilot (102) purges /wars/*, /universe/systems/*, and sde_system_* entries without touching unrelated keys
+    await deleteCachedCharacterEsiData('102', { remainingCharacterIds: [] });
+    expect(await getCachedEsiData(warUrl, now)).toBeNull();
+    expect(await getCachedEsiData(systemUrl, now)).toBeNull();
+    expect(await get(sdeKey)).toBeUndefined();
+    expect(await get(unrelatedKey)).toBe('keep-me');
+  });
 });
 
 

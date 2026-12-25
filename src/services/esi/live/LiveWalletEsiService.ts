@@ -13,7 +13,7 @@ export class LiveWalletEsiService implements IWalletEsiService {
     }
 
     getTransactions(charId: string, accessToken: string): Promise<EsiResponse<EsiTransaction[]> | null> {
-        return this.fetcher.safeFetch(`https://esi.evetech.net/v1/characters/${charId}/wallet/transactions/`, accessToken, charId, z.array(EsiTransactionSchema), 'transactions');
+        return this.fetcher.safeFetch(`https://esi.evetech.net/latest/characters/${charId}/wallet/transactions/`, accessToken, charId, z.array(EsiTransactionSchema), 'transactions');
     }
 
     getWalletJournal(charId: string, accessToken: string): Promise<EsiResponse<EsiWalletJournalEntry[]> | null> {

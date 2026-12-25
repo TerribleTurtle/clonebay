@@ -53,6 +53,7 @@ export interface EsiMetricsContext {
   postMessage: (msg: unknown) => void;
   esiService: IEsiService;
   accessToken: string;
+  nameCache?: NameCacheService;
 }
 
 export async function processMetrics(context: EsiMetricsContext) {
@@ -108,7 +109,7 @@ export async function processMetrics(context: EsiMetricsContext) {
       }
     }
 
-    const nameCache = new NameCacheService(esiService.universe);
+    const nameCache = context.nameCache ?? new NameCacheService(esiService.universe, !isMockMode);
     
     if (stationId) {
       const resolved = await nameCache.resolveIdsToNames([stationId]).catch((err) => {

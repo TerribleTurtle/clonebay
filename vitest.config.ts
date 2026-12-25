@@ -23,11 +23,34 @@ export default defineConfig({
     },
     coverage: {
       provider: 'v8',
-      include: ['src/utils/thresholds/**/*.ts'],
-      exclude: ['src/utils/thresholds/index.ts'],
+      include: [
+        'src/utils/thresholds/**/*.ts',
+        'src/auth/**/*.ts',
+        'src/services/**/*.ts',
+        'src/workers/**/*.ts',
+      ],
+      exclude: [
+        'src/utils/thresholds/index.ts',
+        'src/services/esi/IEsiService.ts',
+        'src/workers/types.ts',
+      ],
       thresholds: {
-        statements: 95,
-        branches: 90,
+        'src/utils/thresholds/**/*.ts': {
+          statements: 95,
+          branches: 90,
+        },
+        'src/auth/**/*.ts': {
+          statements: 85,
+          branches: 75,
+        },
+        'src/services/**/*.ts': {
+          statements: 85,
+          branches: 75,
+        },
+        'src/workers/**/*.ts': {
+          statements: 85,
+          branches: 80,
+        },
       }
     },
   },

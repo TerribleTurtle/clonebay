@@ -98,4 +98,23 @@ describe('LiveEsiService', () => {
       })
     );
   });
+
+  it('requests /latest/ wallet transactions endpoint in LiveWalletEsiService', async () => {
+    const service = new LiveEsiService();
+    vi.mocked(esiClientModule.fetchEsi).mockResolvedValueOnce({
+      data: [],
+      status: 'Green',
+      cached: false
+    });
+
+    const response = await service.wallet.getTransactions('123', 'valid-token');
+    expect(response?.data).toEqual([]);
+    expect(esiClientModule.fetchEsi).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://esi.evetech.net/latest/characters/123/wallet/transactions/',
+        accessToken: 'valid-token',
+        characterId: '123'
+      })
+    );
+  });
 });

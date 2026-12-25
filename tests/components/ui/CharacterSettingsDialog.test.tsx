@@ -62,4 +62,18 @@ describe('CharacterSettingsDialog', () => {
     expect(bodyWrapper).toBeInTheDocument();
     expect(bodyWrapper).toHaveClass('overflow-hidden');
   });
+
+  it('defaults WAR_TRACKING to checked for unconfigured characters and toggles to false', () => {
+    useCharacterConfigStore.setState({ configs: {} });
+    render(
+      <CharacterSettingsDialog characterId="char-unconfigured" isOpen={true} onClose={vi.fn()} />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Visibility/i }));
+    const warCheckbox = screen.getByLabelText('WAR_TRACKING');
+    expect(warCheckbox).toBeChecked();
+
+    fireEvent.click(warCheckbox);
+    expect(useCharacterConfigStore.getState().configs['char-unconfigured']?.visibility.trackWar).toBe(false);
+  });
 });

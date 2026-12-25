@@ -34,6 +34,16 @@ export class StatePersistenceService {
   private static pendingStates = new Map<string, PendingStoreWrite>();
   private static isPersisting = false;
   private static isReconcilingFromStorage = false;
+  private static wipeEpoch = 0;
+
+  static getWipeEpoch(): number {
+    return this.wipeEpoch;
+  }
+
+  static bumpWipeEpoch(): number {
+    this.wipeEpoch += 1;
+    return this.wipeEpoch;
+  }
 
   private static persistKey(key: string, entry: PendingStoreWrite) {
     this.isPersisting = true;
@@ -44,7 +54,7 @@ export class StatePersistenceService {
           : { state: entry.state, version: 0 };
       safeLocalStorage.setItem(key, JSON.stringify(payload));
     } catch (e) {
-      if (key === LOG_STORE_KEY) console.warn(`Failed to save store ${key}`, e);
+      if (key === LOG_STORE_KEY) logger.devWarn(`Failed to save store ${key}`, e);
       else logger.error(`Failed to save store ${key}`, e);
     } finally {
       this.isPersisting = false;
@@ -116,6 +126,7 @@ export class StatePersistenceService {
   }
 
   static resetAllStores() {
+    this.bumpWipeEpoch();
     this.cancelAll();
     resetSerializedCharacterCache();
     useBoundStore.setState({ characters: {}, lastPolled: null });

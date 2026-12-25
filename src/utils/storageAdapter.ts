@@ -17,7 +17,7 @@ export const safeLocalStorage = {
           isReportingStorageError = false;
         }
       } else {
-        console.warn('Failed to get item from localStorage', e);
+        logger.devWarn('Failed to get item from localStorage', e);
       }
       return null;
     }
@@ -36,7 +36,7 @@ export const safeLocalStorage = {
           isReportingStorageError = false;
         }
       } else {
-        console.warn('Failed to set item in localStorage', e);
+        logger.devWarn('Failed to set item in localStorage', e);
       }
     }
   },
@@ -54,7 +54,7 @@ export const safeLocalStorage = {
           isReportingStorageError = false;
         }
       } else {
-        console.warn('Failed to remove item from localStorage', e);
+        logger.devWarn('Failed to remove item from localStorage', e);
       }
     }
   },
@@ -88,10 +88,4 @@ export const safeSessionStorage = {
       logger.error('Failed to remove item from sessionStorage', e);
     }
   },
-};
-
-export const dummyStorage = {
-  getItem: () => null,
-  setItem: () => {},
-  removeItem: () => {},
 };

@@ -40,14 +40,15 @@ export function buildPolicy(scriptHashes) {
     `script-src ${scriptSrc}`,
     // Kept: Next/React emit inline style attributes and next/font inline <style>.
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' https://images.evetech.net data: blob:",
+    "img-src 'self' https://images.evetech.net data:",
     "font-src 'self' data:",
     "connect-src 'self' https://esi.evetech.net https://login.eveonline.com",
     "worker-src 'self'",
     "object-src 'none'",
-    "base-uri 'self'",
+    "base-uri 'none'",
     "frame-ancestors 'none'",
     "form-action 'none'",
+    'upgrade-insecure-requests',
   ].join('; ');
 }
 

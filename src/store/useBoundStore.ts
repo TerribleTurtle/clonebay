@@ -1,13 +1,11 @@
 import { create } from 'zustand';
 
 import { createCoreSlice, CoreSlice } from './slices/createCoreSlice';
-import { createSkillsSlice, SkillsSlice } from './slices/createSkillsSlice';
-import { createIndustrySlice, IndustrySlice } from './slices/createIndustrySlice';
 import { CharacterStatus } from './slices/types';
 
 export * from './slices/types';
 
-export type BoundStoreState = CoreSlice & SkillsSlice & IndustrySlice;
+export type BoundStoreState = CoreSlice;
 
 let lastState: BoundStoreState | null = null;
 let lastSerialized: Partial<BoundStoreState> | null = null;
@@ -81,7 +79,5 @@ export const useBoundStore = create<BoundStoreState>()((...a) => {
       coreSlice.clearAll();
       resetSerializedCharacterCache();
     },
-    ...createSkillsSlice(...a),
-    ...createIndustrySlice(...a),
   };
 });

@@ -349,4 +349,76 @@ describe('characterFetcher', () => {
       sdeSpy.mockRestore();
     }
   });
+
+  it('extracts removedCorpIds from raced batchedPayload structures and cleans eve_name_cache on raced delete', async () => {
+    await clear();
+    const baseStruct = EsiCorporationStructureSchema.parse(mockCorporationStructuresRaw[0]);
+    const racedCorpId = 98000555;
+    const otherCorpId = 98000999;
+
+    await set('eve_auth_tokens', {
+      '2119999999': {
+        accessToken: 'other-tok',
+        refreshToken: 'other-ref',
+        characterName: 'Remaining Pilot',
+      },
+    });
+    await set('eve_name_cache', {
+      2110000123: 'Raced Pilot',
+      2119999999: 'Remaining Pilot',
+    });
+    await setCachedEsiData(
+      `https://esi.evetech.net/latest/corporations/${racedCorpId}/structures/`,
+      [{ ...baseStruct, corporation_id: racedCorpId }],
+      'e-raced-corp',
+      null,
+      Date.now()
+    );
+    await setCachedEsiData(
+      `https://esi.evetech.net/latest/corporations/${otherCorpId}/structures/`,
+      [{ ...baseStruct, corporation_id: otherCorpId }],
+      'e-other-corp',
+      null,
+      Date.now()
+    );
+
+    vi.spyOn(mockEsiService.character, 'getCharacterRoles').mockResolvedValue({
+      data: { roles_at_hq: ['Station_Manager'] },
+      status: 'Green',
+      cached: false,
+    });
+    vi.spyOn(mockEsiService.character, 'getPublicCharacterInfo').mockResolvedValue({
+      data: { corporation_id: racedCorpId, name: 'Raced Pilot', birthday: '2020-01-01T00:00:00Z', gender: 'male', race_id: 1, bloodline_id: 1 },
+      status: 'Green',
+      cached: false,
+    });
+    vi.spyOn(mockEsiService.universe, 'getCorporationStructures').mockResolvedValue({
+      data: [{ ...baseStruct, corporation_id: racedCorpId }],
+      status: 'Green',
+      cached: false,
+    });
+
+    const outcome = await fetchCharacterData(
+      '2110000123',
+      { accessToken: 'tok', refreshToken: 'ref', characterName: 'Raced Pilot' },
+      false,
+      mockWorkerContext,
+      mockEsiService,
+      nameCache,
+      structuresCache,
+      async () => false
+    );
+
+    expect(outcome).toEqual({ authExpired: false });
+    expect(mockPostMessage).not.toHaveBeenCalled();
+    expect(
+      await get(`https://esi.evetech.net/latest/corporations/${racedCorpId}/structures/`)
+    ).toBeUndefined();
+    expect(
+      await get(`https://esi.evetech.net/latest/corporations/${otherCorpId}/structures/`)
+    ).toBeDefined();
+    expect(await get('eve_name_cache')).toEqual({
+      2119999999: 'Remaining Pilot',
+    });
+  });
 });

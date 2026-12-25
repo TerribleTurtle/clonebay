@@ -1,18 +1,27 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import { StatePersistenceService } from '../../services/StatePersistenceService';
 import { useLogStore } from '../../store/useLogStore';
+
+const subscribeNoop = () => () => {};
+const getClientMountedSnapshot = () => true;
+const getServerMountedSnapshot = () => false;
 
 export default function DebugPage() {
   const logs = useLogStore((state) => state.logs);
   const clearLogs = useLogStore((state) => state.clearLogs);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    subscribeNoop,
+    getClientMountedSnapshot,
+    getServerMountedSnapshot
+  );
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMounted(true);
-  }, []);
+  const handlePurgeLogs = () => {
+    clearLogs();
+    StatePersistenceService.flush();
+  };
 
   if (!mounted) {
     return null; // Avoid hydration mismatch on client store
@@ -34,7 +43,7 @@ export default function DebugPage() {
         </div>
         <button
           type="button"
-          onClick={clearLogs}
+          onClick={handlePurgeLogs}
           className="border border-status-red bg-status-red/10 text-status-red px-4 py-1 hover:bg-status-red/20 transition-colors uppercase text-xs tracking-wider"
         >
           Purge Logs

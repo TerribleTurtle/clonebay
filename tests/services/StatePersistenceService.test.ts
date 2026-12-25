@@ -542,4 +542,120 @@ describe('StatePersistenceService', () => {
 
     warnSpy.mockRestore();
   });
+
+  it('clears sessionStorage directly on cross-tab wipe (key === null) without writing to localStorage and gates post-wipe warnings in production', async () => {
+    StatePersistenceService.subscribe();
+    sessionStorage.setItem('oauth_state', 'stale-pkce-state');
+    sessionStorage.setItem('code_verifier', 'stale-pkce-verifier');
+
+    const epochBefore = StatePersistenceService.getWipeEpoch();
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+    const clearIdbSpy = vi
+      .spyOn(AuthRepository, 'clearAuthDictionary')
+      .mockRejectedValueOnce(new AuthRepository.StorageError('IDB race in prod'));
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      dispatchStorage(null);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(sessionStorage.getItem('oauth_state')).toBeNull();
+      expect(sessionStorage.getItem('code_verifier')).toBeNull();
+      expect(StatePersistenceService.getWipeEpoch()).toBeGreaterThan(epochBefore);
+      expect(setItemSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(useLogStore.getState().logs).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+      warnSpy.mockRestore();
+      clearIdbSpy.mockRestore();
+      setItemSpy.mockRestore();
+    }
+  });
+
+  it('routes cross-tab single-pilot IDB cleanup failures through logger.error', async () => {
+    const NotificationRepo = await import('../../src/repositories/NotificationRepository');
+    const deleteNotifSpy = vi
+      .spyOn(NotificationRepo, 'deleteCharacterNotifications')
+      .mockRejectedValueOnce(new Error('IDB delete boom'));
+
+    StatePersistenceService.subscribe();
+    seedPilot('char-1', 'Deleted Pilot');
+    seedPilot('char-2', 'Remaining Pilot');
+
+    dispatchStorage(
+      'clonebay-storage',
+      toStoredJson({
+        characters: { 'char-2': { ...DEFAULT_OFFLINE_STATUS, name: 'Remaining Pilot' } },
+        lastPolled: 1700000009000,
+      })
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const errorLogs = useLogStore.getState().logs.filter((entry) => entry.level === 'error');
+    expect(errorLogs).toHaveLength(1);
+    expect(errorLogs[0]?.message).toContain('char-1');
+
+    deleteNotifSpy.mockRestore();
+  });
+
+  it('cancels pending eve-log-store timer on cross-tab character removal and reconciles cross-tab eve-log-store updates without ping-pong writes', () => {
+    StatePersistenceService.subscribe();
+    seedPilot('2110000001', 'Alpha Pilot');
+    seedPilot('2110000002', 'Beta Pilot');
+    seedLog('pending-alpha', 'Alpha Pilot pending log');
+    seedLog('pending-beta', 'Beta Pilot pending log');
+
+    // Pending eve-log-store timer is armed (200ms < 1000ms)
+    vi.advanceTimersByTime(200);
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+    // Tab A deletes 2110000001 -> Tab B reconciles clonebay-storage
+    dispatchStorage(
+      'clonebay-storage',
+      toStoredJson({
+        characters: { '2110000002': { ...DEFAULT_OFFLINE_STATUS, name: 'Beta Pilot' } },
+        lastPolled: 1700000010000,
+      })
+    );
+
+    expect(useLogStore.getState().logs.map((l) => l.id)).toEqual(['pending-beta']);
+
+    // Advancing past debounce must NOT flush the stale pre-scrub pending eve-log-store write
+    vi.advanceTimersByTime(2000);
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    // Tab A purges logs via /debug -> Tab B reconciles eve-log-store with zero ping-pong writes
+    dispatchStorage('eve-log-store', toStoredJson({ logs: [] }));
+    expect(useLogStore.getState().logs).toEqual([]);
+    vi.advanceTimersByTime(2000);
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    // Tab A syncs a new log entry, then removes eve-log-store key (newValue === null)
+    dispatchStorage(
+      'eve-log-store',
+      toStoredJson({
+        logs: [
+          {
+            id: 'synced-log',
+            timestamp: 1700000015000,
+            level: 'info',
+            message: 'Synced from Tab A',
+            source: 'main',
+          },
+        ],
+      })
+    );
+    expect(useLogStore.getState().logs.map((l) => l.id)).toEqual(['synced-log']);
+    dispatchStorage('eve-log-store', null);
+    expect(useLogStore.getState().logs).toEqual([]);
+    vi.advanceTimersByTime(2000);
+    expect(setItemSpy).not.toHaveBeenCalled();
+
+    setItemSpy.mockRestore();
+  });
 });

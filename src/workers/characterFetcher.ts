@@ -12,8 +12,8 @@ import { EsiRequestCache } from "./fetchers/EsiRequestCache";
 import { deleteCharacterNotifications } from "../repositories/NotificationRepository";
 import { deleteCharacterWalletJournal } from "../repositories/WalletJournalRepository";
 import { deleteCachedCharacterEsiData } from "../services/esi/esiCache";
+import { removeCharacterFromNameCache, type NameCacheService } from "../services/NameCacheService";
 import type { IEsiService } from "../services/esi/IEsiService";
-import type { NameCacheService } from "../services/NameCacheService";
 import type { EsiResponse } from "../services/esi/esiClient";
 import type { EsiCorporationStructure } from "../schemas/esi/corporation";
 import type { WorkerContext, CharacterAuthToken } from "./types";
@@ -22,6 +22,22 @@ import { OAuthExpiredError } from "../errors/AuthErrors";
 interface WorkerMsg {
   type?: string;
   payload?: Record<string, unknown>;
+}
+
+function extractCorpIdsFromStructures(rawStructures: unknown): number[] {
+  if (!Array.isArray(rawStructures)) {
+    return [];
+  }
+  const corpIds = new Set<number>();
+  for (const item of rawStructures) {
+    if (typeof item === 'object' && item !== null && 'corporation_id' in item) {
+      const corpId = item.corporation_id;
+      if (typeof corpId === 'number' && Number.isInteger(corpId) && corpId > 0) {
+        corpIds.add(corpId);
+      }
+    }
+  }
+  return Array.from(corpIds);
 }
 
 async function fetchMockNotificationsWithoutIdb(
@@ -91,8 +107,7 @@ export async function fetchCharacterData(
             if (resolvedWarContext) batchedPayload['warContext'] = resolvedWarContext;
             if (maxClones !== undefined) batchedPayload['maxClones'] = maxClones;
           } else if (candidate.type === 'ESI_METRICS_UPDATE' && candidate.payload) {
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            const { characterId, ...metrics } = candidate.payload;
+            const { characterId: _characterId, ...metrics } = candidate.payload;
             Object.assign(batchedPayload, metrics);
           } else {
             workerContext.postMessage(msg);
@@ -104,7 +119,7 @@ export async function fetchCharacterData(
     };
 
     const results = await Promise.allSettled([
-      fetchAndProcessMetrics(charId, tokenInfo?.characterName, isMockMode, interceptorContext, esiService, accessToken, cache),
+      fetchAndProcessMetrics(charId, tokenInfo?.characterName, isMockMode, interceptorContext, esiService, accessToken, nameCache, cache),
       fetchAndProcessSkills(charId, interceptorContext, nameCache, cache),
       fetchAndProcessIndustry(charId, interceptorContext, nameCache, cache),
       fetchAndProcessPi(charId, interceptorContext, esiService, accessToken, nameCache, cache),
@@ -122,12 +137,19 @@ export async function fetchCharacterData(
           logger.error(`ESI Worker: Failed to read remaining characters during raced delete cleanup for ${charId}:`, dictErr);
           return undefined;
         });
+      const removedCorpIds = extractCorpIdsFromStructures(batchedPayload['structures']);
       const cleanupResults = await Promise.allSettled([
         deleteCharacterNotifications(charId),
         deleteCharacterWalletJournal(charId),
         deleteCachedCharacterEsiData(
           charId,
-          remainingCharacterIds !== undefined ? { remainingCharacterIds } : undefined
+          remainingCharacterIds !== undefined
+            ? { remainingCharacterIds, removedCorpIds }
+            : undefined
+        ),
+        removeCharacterFromNameCache(
+          charId,
+          remainingCharacterIds !== undefined && remainingCharacterIds.length === 0
         ),
       ]);
       for (const cleanup of cleanupResults) {

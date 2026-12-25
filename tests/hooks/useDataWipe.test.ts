@@ -274,4 +274,29 @@ describe('useDataWipe', () => {
       localStorage.clear();
     }
   });
+
+  it('advances the wipe epoch before clearAuthDictionary settles and leaves it unchanged when cancelled', async () => {
+    const originalConfirm = window.confirm;
+    window.confirm = vi.fn(() => false);
+    const epochBeforeCancel = StatePersistenceService.getWipeEpoch();
+
+    const { result } = renderHook(() => useDataWipe());
+    await act(async () => {
+      await result.current.handleWipeData('Cancel wipe?');
+    });
+    expect(StatePersistenceService.getWipeEpoch()).toBe(epochBeforeCancel);
+
+    window.confirm = vi.fn(() => true);
+    let epochDuringIdbClear = -1;
+    vi.mocked(AuthRepository.clearAuthDictionary).mockImplementationOnce(async () => {
+      epochDuringIdbClear = StatePersistenceService.getWipeEpoch();
+    });
+
+    await act(async () => {
+      await result.current.handleWipeData('Confirm wipe?');
+    });
+    expect(epochDuringIdbClear).toBeGreaterThan(epochBeforeCancel);
+
+    window.confirm = originalConfirm;
+  });
 });

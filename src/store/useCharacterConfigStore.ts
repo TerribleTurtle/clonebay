@@ -15,7 +15,7 @@ interface CharacterConfigState {
   deleteCharacterConfig: (charId: string) => void;
 }
 
-const getDefaultConfig = (): CharacterConfig => ({
+export const DEFAULT_CHARACTER_CONFIG: CharacterConfig = {
   visibility: {
     trackSkills: true,
     trackPi: true,
@@ -23,7 +23,12 @@ const getDefaultConfig = (): CharacterConfig => ({
     trackMail: true,
     trackWar: true,
   },
-  overrides: {}
+  overrides: {},
+};
+
+const getDefaultConfig = (): CharacterConfig => ({
+  visibility: { ...DEFAULT_CHARACTER_CONFIG.visibility },
+  overrides: { ...DEFAULT_CHARACTER_CONFIG.overrides },
 });
 
 

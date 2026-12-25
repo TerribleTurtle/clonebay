@@ -206,4 +206,12 @@ describe('AuthRepository', () => {
     await set('eve_auth_tokens', 'not-a-dictionary');
     await expect(getAuthDictionary()).rejects.toThrow(StorageError);
   });
+
+  it('removeCharacter aborts without creating eve_auth_tokens when IndexedDB has no auth record', async () => {
+    expect(await keys()).toEqual([]);
+
+    await expect(removeCharacter('nonexistent-char')).resolves.toBeUndefined();
+
+    expect(await keys()).toEqual([]);
+  });
 });

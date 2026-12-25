@@ -19,17 +19,13 @@ export interface PendingStoreWrite {
   isMockMode?: boolean;
 }
 
-export function isPlainObject(val: unknown): val is Record<string, unknown> {
-  return typeof val === 'object' && val !== null && !Array.isArray(val);
-}
-
 export function reportPersistedStoreError(
   key: string,
   message: string,
   detail?: unknown
 ): void {
   if (key === LOG_STORE_KEY) {
-    console.warn(message, detail ?? '');
+    logger.devWarn(message, detail);
   } else {
     logger.error(message, detail);
   }
@@ -53,7 +49,7 @@ export function parsePersistedEnvelope(
     );
   } catch (e) {
     if (key === LOG_STORE_KEY) {
-      console.warn(`Failed to parse store ${key}`, e);
+      logger.devWarn(`Failed to parse store ${key}`, e);
     } else {
       logger.error(`Failed to parse store ${key}`, e);
     }

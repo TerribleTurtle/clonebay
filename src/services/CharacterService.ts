@@ -2,6 +2,7 @@ import * as AuthRepository from '../auth/AuthRepository';
 import { deleteCharacterNotifications } from '../repositories/NotificationRepository';
 import { deleteCharacterWalletJournal } from '../repositories/WalletJournalRepository';
 import { deleteCachedCharacterEsiData } from './esi/esiCache';
+import { removeCharacterFromNameCache } from './NameCacheService';
 import { useBoundStore } from '../store/useBoundStore';
 import type { CharacterStatus } from '../store/slices/types';
 import { useCharacterConfigStore } from '../store/useCharacterConfigStore';
@@ -24,26 +25,31 @@ export class CharacterService {
   static async removeAndReload(id: string): Promise<void> {
     try {
       WorkerService.getManager().stop();
+      const isMockMode = useSettingsStore.getState().isMockMode;
       const currentCharacters = useBoundStore.getState().characters;
+      const removedCharacterName = currentCharacters[id]?.name;
       const removedCorpIds = extractCharacterCorpIds(currentCharacters[id]);
       const remainingCharacterIds = Object.keys(currentCharacters).filter((charId) => charId !== id);
       const retainedCorpIds = remainingCharacterIds.flatMap((charId) =>
         extractCharacterCorpIds(currentCharacters[charId])
       );
 
-      await AuthRepository.removeCharacter(id);
-      await Promise.all([
-        deleteCharacterNotifications(id),
-        deleteCharacterWalletJournal(id),
-        deleteCachedCharacterEsiData(id, {
-          remainingCharacterIds,
-          removedCorpIds,
-          retainedCorpIds,
-        }),
-      ]);
+      if (!isMockMode) {
+        await AuthRepository.removeCharacter(id);
+        await Promise.all([
+          deleteCharacterNotifications(id),
+          deleteCharacterWalletJournal(id),
+          deleteCachedCharacterEsiData(id, {
+            remainingCharacterIds,
+            removedCorpIds,
+            retainedCorpIds,
+          }),
+          removeCharacterFromNameCache(id, remainingCharacterIds.length === 0),
+        ]);
+      }
       useBoundStore.getState().deleteCharacterState(id);
       useCharacterConfigStore.getState().deleteCharacterConfig(id);
-      useLogStore.getState().scrubCharacterLogs(id);
+      useLogStore.getState().scrubCharacterLogs(id, removedCharacterName);
       StatePersistenceService.flush();
       window.location.reload();
     } catch (error) {
@@ -58,7 +64,7 @@ export class CharacterService {
       const newMockMode = !currentMode;
       for (const pilot of mockFleet) {
         useCharacterConfigStore.getState().deleteCharacterConfig(pilot.characterId);
-        useLogStore.getState().scrubCharacterLogs(pilot.characterId);
+        useLogStore.getState().scrubCharacterLogs(pilot.characterId, pilot.characterName);
       }
       SettingsRepository.setMockMode(newMockMode);
       useSettingsStore.getState().setMockMode(newMockMode);

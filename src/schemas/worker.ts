@@ -1,29 +1,13 @@
 import { z } from 'zod';
-import {
-  EsiClonesSchema,
-  EsiContractSchema,
-  EsiFatigueSchema,
-  EsiLocationSchema,
-  EsiMailLabelsSchema,
-  EsiMarketOrderSchema,
-  EsiShipSchema,
-  EsiTransactionSchema,
-} from './esi';
 import { EsiCorporationStructureSchema } from './esi/corporation';
 import {
   AlertsContextSchema,
-  CloneContextEntrySchema,
-  CountSummarySchema,
+  CharacterMetricsFieldsShape,
   LogEntrySchema,
-  MailContextSchema,
-  OrdersContextSchema,
+  optionalFromNullable,
   SkillsContextSchema,
-  SpContextSchema,
   StatusLightSchema,
 } from './storage';
-
-const optionalFromNullable = <T extends z.ZodType>(schema: T) =>
-  z.preprocess((val) => (val === null ? undefined : val), schema.optional());
 
 export const WorkerInboundMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('PING') }).strict(),
@@ -41,21 +25,7 @@ export type WorkerInboundMessage = z.infer<typeof WorkerInboundMessageSchema>;
 export const EsiMetricsUpdatePayloadSchema = z
   .object({
     characterId: z.string().min(1),
-    name: optionalFromNullable(z.string()),
-    authExpired: optionalFromNullable(z.boolean()),
-    isk: optionalFromNullable(z.number()),
-    totalSp: optionalFromNullable(z.number()),
-    unallocatedSp: optionalFromNullable(z.number()),
-    maxClones: optionalFromNullable(z.number()),
-    locationId: optionalFromNullable(z.number()),
-    locationName: optionalFromNullable(z.string()),
-    stationId: optionalFromNullable(z.number()),
-    stationName: optionalFromNullable(z.string()),
-    structureId: optionalFromNullable(z.number()),
-    structureName: optionalFromNullable(z.string()),
-    location: optionalFromNullable(EsiLocationSchema),
-    ship: optionalFromNullable(EsiShipSchema),
-    shipTypeName: optionalFromNullable(z.string()),
+    ...CharacterMetricsFieldsShape,
     skills: StatusLightSchema.exactOptional(),
     industry: StatusLightSchema.exactOptional(),
     pi: StatusLightSchema.exactOptional(),
@@ -65,21 +35,6 @@ export const EsiMetricsUpdatePayloadSchema = z
     locationStatus: StatusLightSchema.exactOptional(),
     structureStatus: StatusLightSchema.exactOptional(),
     warStatus: StatusLightSchema.exactOptional(),
-    structures: optionalFromNullable(z.array(EsiCorporationStructureSchema)),
-    clones: optionalFromNullable(EsiClonesSchema),
-    fatigue: optionalFromNullable(EsiFatigueSchema),
-    transactions: optionalFromNullable(z.union([CountSummarySchema, z.array(EsiTransactionSchema)])),
-    mail: optionalFromNullable(EsiMailLabelsSchema),
-    contracts: optionalFromNullable(z.union([CountSummarySchema, z.array(EsiContractSchema)])),
-    marketOrders: optionalFromNullable(z.union([CountSummarySchema, z.array(EsiMarketOrderSchema)])),
-    skillsContext: optionalFromNullable(SkillsContextSchema),
-    spContext: optionalFromNullable(SpContextSchema),
-    piContext: optionalFromNullable(AlertsContextSchema),
-    indyContext: optionalFromNullable(AlertsContextSchema),
-    clonesContext: optionalFromNullable(z.array(CloneContextEntrySchema)),
-    ordersContext: optionalFromNullable(OrdersContextSchema),
-    mailContext: optionalFromNullable(MailContextSchema),
-    warContext: optionalFromNullable(AlertsContextSchema),
   })
   .strict();
 

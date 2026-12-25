@@ -5,9 +5,56 @@ import { IUniverseEsiService } from './esi/IEsiService';
 
 const CACHE_KEY = 'eve_name_cache';
 const MAX_CACHE_SIZE = 10000; // Limit unbounded growth
+const NUMERIC_ID_REGEX = /^\d+$/;
+
+class NameCacheNoopAbort extends Error {
+  constructor() {
+    super('Name cache entry does not require update');
+    this.name = 'NameCacheNoopAbort';
+  }
+}
+
+export async function removeCharacterFromNameCache(
+  characterId: string,
+  purgeAll = false
+): Promise<void> {
+  try {
+    if (purgeAll) {
+      await del(CACHE_KEY);
+      return;
+    }
+    if (!NUMERIC_ID_REGEX.test(characterId)) {
+      return;
+    }
+    const numericId = Number(characterId);
+    await update<unknown>(CACHE_KEY, (existing) => {
+      if (existing === undefined) {
+        throw new NameCacheNoopAbort();
+      }
+      const parsedExisting = NameCacheRecordSchema.safeParse(existing);
+      if (!parsedExisting.success || !(numericId in parsedExisting.data)) {
+        throw new NameCacheNoopAbort();
+      }
+      const nextCache: Record<number, string> = { ...parsedExisting.data };
+      delete nextCache[numericId];
+      return nextCache;
+    });
+  } catch (err) {
+    if (err instanceof NameCacheNoopAbort) {
+      return;
+    }
+    logger.error(`Failed to remove character ${characterId} from name cache:`, err);
+    throw err;
+  }
+}
 
 export class NameCacheService {
-  constructor(private esiService: IUniverseEsiService) {}
+  private memoryCache: Record<number, string> = {};
+
+  constructor(
+    private esiService: IUniverseEsiService,
+    private persistToIdb = true
+  ) {}
 
   async resolveIdsToNames(ids: number[]): Promise<Record<number, string>> {
     if (!ids || ids.length === 0) {
@@ -33,20 +80,24 @@ export class NameCacheService {
     const uniqueIds = Array.from(new Set(validIds));
 
     let cache: Record<number, string> = {};
-    try {
-      const storedCache = await get<unknown>(CACHE_KEY);
-      if (storedCache !== undefined) {
-        const parsedCache = NameCacheRecordSchema.safeParse(storedCache);
-        if (parsedCache.success) {
-          cache = parsedCache.data;
-        } else {
-          logger.error('Corrupted name cache in IndexedDB; evicting cache.', parsedCache.error);
-          await del(CACHE_KEY);
+    if (this.persistToIdb) {
+      try {
+        const storedCache = await get<unknown>(CACHE_KEY);
+        if (storedCache !== undefined) {
+          const parsedCache = NameCacheRecordSchema.safeParse(storedCache);
+          if (parsedCache.success) {
+            cache = parsedCache.data;
+          } else {
+            logger.error('Corrupted name cache in IndexedDB; evicting cache.', parsedCache.error);
+            await del(CACHE_KEY);
+          }
         }
+      } catch (err) {
+        logger.error('Failed to read name cache from IndexedDB:', err);
+        throw err;
       }
-    } catch (err) {
-      logger.error('Failed to read name cache from IndexedDB:', err);
-      throw err;
+    } else {
+      cache = this.memoryCache;
     }
 
     const missingIds: number[] = [];
@@ -81,28 +132,42 @@ export class NameCacheService {
       }
 
       if (Object.keys(newlyResolved).length > 0) {
-        try {
-          await update<unknown>(CACHE_KEY, (existing) => {
-            const parsedExisting = NameCacheRecordSchema.safeParse(existing);
-            const baseCache: Record<number, string> = parsedExisting.success
-              ? parsedExisting.data
-              : {};
-            const merged: Record<number, string> = {
-              ...baseCache,
-              ...newlyResolved,
-            };
-            const cachedKeys = Object.keys(merged);
-            if (cachedKeys.length > MAX_CACHE_SIZE) {
-              const keysToRemove = cachedKeys.slice(0, cachedKeys.length - MAX_CACHE_SIZE);
-              for (const key of keysToRemove) {
-                delete merged[Number(key)];
-              }
+        if (!this.persistToIdb) {
+          this.memoryCache = {
+            ...this.memoryCache,
+            ...newlyResolved,
+          };
+          const cachedKeys = Object.keys(this.memoryCache);
+          if (cachedKeys.length > MAX_CACHE_SIZE) {
+            const keysToRemove = cachedKeys.slice(0, cachedKeys.length - MAX_CACHE_SIZE);
+            for (const key of keysToRemove) {
+              delete this.memoryCache[Number(key)];
             }
-            return merged;
-          });
-        } catch (err) {
-          logger.error('Failed to update name cache in IndexedDB:', err);
-          throw err;
+          }
+        } else {
+          try {
+            await update<unknown>(CACHE_KEY, (existing) => {
+              const parsedExisting = NameCacheRecordSchema.safeParse(existing);
+              const baseCache: Record<number, string> = parsedExisting.success
+                ? parsedExisting.data
+                : {};
+              const merged: Record<number, string> = {
+                ...baseCache,
+                ...newlyResolved,
+              };
+              const cachedKeys = Object.keys(merged);
+              if (cachedKeys.length > MAX_CACHE_SIZE) {
+                const keysToRemove = cachedKeys.slice(0, cachedKeys.length - MAX_CACHE_SIZE);
+                for (const key of keysToRemove) {
+                  delete merged[Number(key)];
+                }
+              }
+              return merged;
+            });
+          } catch (err) {
+            logger.error('Failed to update name cache in IndexedDB:', err);
+            throw err;
+          }
         }
       }
     }

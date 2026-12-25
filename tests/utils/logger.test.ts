@@ -125,5 +125,57 @@ describe('logger', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it('redacts narrow sensitive keys (code_challenge, oauth_state, cookie, set-cookie, x-api-key, password)', () => {
+    const payload = {
+      code_challenge: 'challenge-secret-1',
+      oauth_state: 'state-secret-2',
+      Cookie: 'session=cookie-secret-3',
+      'Set-Cookie': 'sid=setcookie-secret-4',
+      'X-API-Key': 'apikey-secret-5',
+      password: 'password-secret-6',
+      characterName: 'Safe Pilot',
+    };
+
+    logger.warn(
+      'OAuth url ?code_challenge=query-challenge-7&oauth_state=query-state-8',
+      payload
+    );
+
+    const entry = useLogStore.getState().logs[0]!;
+    expect(entry.message).not.toContain('query-challenge-7');
+    expect(entry.message).not.toContain('query-state-8');
+
+    const serializedData = JSON.stringify(entry.data);
+    expect(serializedData).not.toContain('challenge-secret-1');
+    expect(serializedData).not.toContain('state-secret-2');
+    expect(serializedData).not.toContain('cookie-secret-3');
+    expect(serializedData).not.toContain('setcookie-secret-4');
+    expect(serializedData).not.toContain('apikey-secret-5');
+    expect(serializedData).not.toContain('password-secret-6');
+    expect(serializedData).toContain('Safe Pilot');
+  });
+
+  it('provides non-persisting, redacted, prod-gated logger.devWarn()', () => {
+    logger.devWarn('Dev warn Bearer secret_dev_tok', { password: 'hidden-password', ok: true });
+
+    expect(useLogStore.getState().logs).toHaveLength(0);
+    expect(mockPostMessage).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    const [, loggedMsg, loggedData] = vi.mocked(console.warn).mock.calls[0]!;
+    expect(String(loggedMsg)).not.toContain('secret_dev_tok');
+    expect(JSON.stringify(loggedData)).not.toContain('hidden-password');
+    expect(JSON.stringify(loggedData)).toContain('"ok":true');
+
+    vi.mocked(console.warn).mockClear();
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      logger.devWarn('Must be silent in prod', { cookie: 'secret' });
+      expect(console.warn).not.toHaveBeenCalled();
+      expect(useLogStore.getState().logs).toHaveLength(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 

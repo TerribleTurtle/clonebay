@@ -1,5 +1,5 @@
 import { addOrUpdateCharacter } from "@/auth/AuthRepository";
-import { withCharacterRefreshLock } from "@/auth/AuthService";
+import { withCharacterRefreshLock } from "@/auth/tokenRefresh";
 import { getPkceState, getCodeVerifier, clearPkceData } from "@/utils/PkceStorage";
 import { exchangeCodeForToken } from "@/services/esi/ssoClient";
 import { CsrfError, SessionDataError, SsoError } from "@/errors/AuthErrors";
@@ -8,6 +8,7 @@ import { generateRandomString, generateCodeChallenge } from "@/auth/pkce";
 import { buildEsiAuthUrl } from "@/auth/esiAuth";
 import { setPkceState, setCodeVerifier } from "@/utils/PkceStorage";
 import { useBoundStore } from "@/store/useBoundStore";
+import { StatePersistenceService } from "@/services/StatePersistenceService";
 function scrubCallbackUrl(): void {
   if (typeof window !== "undefined" && typeof window.history?.replaceState === "function") {
     window.history.replaceState(null, "", window.location.pathname);
@@ -57,6 +58,7 @@ export class AuthService {
 
       const clientId = ENV.NEXT_PUBLIC_EVE_CLIENT_ID;
       const redirectUri = ENV.NEXT_PUBLIC_EVE_CALLBACK_URL || `${window.location.origin}/auth/callback`;
+      const wipeEpochAtStart = StatePersistenceService.getWipeEpoch();
 
       const { accessToken, refreshToken, characterId, characterName } = await exchangeCodeForToken(
         code,
@@ -65,8 +67,16 @@ export class AuthService {
         redirectUri
       );
 
+      if (StatePersistenceService.getWipeEpoch() !== wipeEpochAtStart) {
+        throw new SessionDataError("Session was wiped during authentication. Please sign in again.");
+      }
+
       // Store in IndexedDB dictionary under per-character refresh lock
       await withCharacterRefreshLock(characterId, async () => {
+        if (StatePersistenceService.getWipeEpoch() !== wipeEpochAtStart) {
+          throw new SessionDataError("Session was wiped during authentication. Please sign in again.");
+        }
+
         await addOrUpdateCharacter(characterId, {
           accessToken,
           refreshToken,

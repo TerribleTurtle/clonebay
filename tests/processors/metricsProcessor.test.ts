@@ -1,5 +1,7 @@
 import type { IEsiService } from '../../src/services/esi/IEsiService';
 import { MockEsiService } from '../../src/services/esi/MockEsiService';
+import { NameCacheService } from '../../src/services/NameCacheService';
+import { clear, keys } from 'idb-keyval';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { processMetrics, type EsiMetricsContext } from '../../src/workers/processors/metricsProcessor';
 import { EsiShipSchema } from '../../src/schemas/esi';
@@ -182,5 +184,40 @@ describe('metricsProcessor', () => {
     expect(posted.payload.clones).toBeUndefined();
     expect(posted.payload.fatigue).toBeUndefined();
     expect(posted.payload.mail).toBeUndefined();
+  });
+
+  it('uses injected shared nameCache and performs zero IndexedDB writes in Mock Mode', async () => {
+    vi.useRealTimers();
+    await clear();
+    const esiService = new MockEsiService();
+    const sharedNameCache = new NameCacheService(esiService.universe, false);
+    const resolveSpy = vi.spyOn(sharedNameCache, 'resolveIdsToNames');
+
+    const baseShip = EsiShipSchema.parse(characterShipRaw);
+    const context: EsiMetricsContext = {
+      charId: 'mock-1',
+      charName: 'Mock Pilot',
+      charSkillsResult: undefined,
+      walletResult: { status: 'Green', cached: false, data: 500000000 },
+      locationResult: { status: 'Green', cached: false, data: { solar_system_id: 30000142, station_id: 60003760 } },
+      shipResult: { status: 'Green', cached: false, data: baseShip },
+      skillsResult: undefined,
+      clonesResult: undefined,
+      fatigueResult: undefined,
+      transactionsResult: undefined,
+      mailLabelsResult: undefined,
+      contractsResult: undefined,
+      marketOrdersResult: undefined,
+      isMockMode: true,
+      postMessage: mockPostMessage,
+      esiService,
+      accessToken: 'mock_token',
+      nameCache: sharedNameCache,
+    };
+
+    await processMetrics(context);
+
+    expect(resolveSpy).toHaveBeenCalled();
+    expect(await keys()).toEqual([]);
   });
 });

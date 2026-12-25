@@ -154,7 +154,7 @@ export async function removeCharacter(characterId: string): Promise<void> {
   try {
     await update<unknown>(AUTH_STORE_KEY, (val) => {
       if (val === undefined) {
-        return {};
+        throw new MissingCharacterAbort();
       }
       const parsedDict = AuthDictionarySchema.safeParse(val);
       if (!parsedDict.success) {
@@ -165,6 +165,9 @@ export async function removeCharacter(characterId: string): Promise<void> {
       return nextDict;
     });
   } catch (error) {
+    if (error instanceof MissingCharacterAbort) {
+      return;
+    }
     logger.error(`Failed to remove character ${characterId} from storage`, error);
     if (error instanceof StorageError) {
       throw error;

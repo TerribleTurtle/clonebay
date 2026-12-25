@@ -32,14 +32,18 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/Same-Origin Policy/i)).toBeInTheDocument();
 
     // IndexedDB SDE, name, notification, wallet journal, and ESI HTTP caches
-    expect(screen.getByText(/sde_type_\*/)).toBeInTheDocument();
+    expect(screen.queryByText(/sde_type_\*/)).not.toBeInTheDocument();
     expect(screen.getByText(/sde_system_\*/)).toBeInTheDocument();
+    expect(screen.getByText(/\/universe\/systems\/\*/)).toBeInTheDocument();
     expect(screen.getByText(/eve_name_cache/)).toBeInTheDocument();
     expect(screen.getByText(/eve_notifications_/)).toBeInTheDocument();
     expect(screen.getByText(/eve_wallet_journal_/)).toBeInTheDocument();
+    expect(screen.queryByText(/game type icons|item icons/i)).not.toBeInTheDocument();
 
-    // localStorage & sessionStorage keys (including oauth_state + code_verifier)
+    // localStorage & sessionStorage keys (including oauth_state + code_verifier and clonebay-storage fields)
     expect(screen.getByText(/clonebay-storage/)).toBeInTheDocument();
+    expect(screen.getByText(/mailContext/)).toBeInTheDocument();
+    expect(screen.getByText(/structures/i, { selector: 'code' })).toBeInTheDocument();
     expect(screen.getByText(/clonebay-settings/)).toBeInTheDocument();
     expect(screen.getByText(/eve-character-config-storage/)).toBeInTheDocument();
     expect(screen.getByText(/eve-log-store/)).toBeInTheDocument();

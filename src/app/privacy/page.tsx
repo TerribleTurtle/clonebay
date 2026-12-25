@@ -42,7 +42,7 @@ export default function PrivacyPage() {
                 <li><code className="text-zinc-300">eve_auth_tokens</code>: OAuth 2.0 access tokens, refresh tokens, and character names keyed by character ID</li>
                 <li><strong className="text-zinc-300">ESI Response Cache:</strong> Cached CCP ESI <code className="text-zinc-300">GET</code> responses keyed by full request URL (<code className="text-zinc-300">https://esi.evetech.net/...</code>), respecting HTTP cache headers</li>
                 <li><code className="text-zinc-300">eve_name_cache</code>: Resolved entity names (characters, corporations, solar systems, stations, and ship/item types)</li>
-                <li><strong className="text-zinc-300">SDE Cache (<code className="text-zinc-300">sde_type_*</code>, <code className="text-zinc-300">sde_system_*</code>):</strong> Static data export type and solar system definitions</li>
+                <li><strong className="text-zinc-300">SDE Cache (<code className="text-zinc-300">sde_system_*</code>):</strong> Static data export solar system names (fetched through the shared ESI client alongside <code className="text-zinc-300">/universe/systems/*</code> response cache entries, both purged when removing the last pilot)</li>
                 <li><code className="text-zinc-300">eve_notifications_&lt;characterId&gt;</code>: Cached character notifications for alert calculations</li>
                 <li><code className="text-zinc-300">eve_wallet_journal_&lt;characterId&gt;</code>: Cached recent wallet journal entries and transactions</li>
               </ul>
@@ -57,7 +57,7 @@ export default function PrivacyPage() {
               </strong>
               <ul className="text-xs text-zinc-400 space-y-1 list-disc list-inside">
                 <li>
-                  <strong className="text-zinc-300">localStorage:</strong> Client UI state (<code className="text-zinc-300">clonebay-storage</code>), user preferences such as wallet alert thresholds and mock mode (<code className="text-zinc-300">clonebay-settings</code>), per-character visibility and alert overrides (<code className="text-zinc-300">eve-character-config-storage</code>), token-redacted local diagnostic logs (<code className="text-zinc-300">eve-log-store</code>), and offline mock-mode flag (<code className="text-zinc-300">eve_mock_mode</code>; Mock Mode runs isolated from live IndexedDB writes)
+                  <strong className="text-zinc-300">localStorage:</strong> Cached dashboard character state (<code className="text-zinc-300">clonebay-storage</code>: character names, status lights, ISK/SP/ship/location/clones/fatigue summaries, unread mail subjects in <code className="text-zinc-300">mailContext</code>, corporation <code className="text-zinc-300">structures</code>, and <code className="text-zinc-300">lastPolled</code>), user preferences such as wallet alert thresholds and mock mode (<code className="text-zinc-300">clonebay-settings</code>), per-character visibility and alert overrides (<code className="text-zinc-300">eve-character-config-storage</code>), token-redacted local diagnostic logs (<code className="text-zinc-300">eve-log-store</code>), and offline mock-mode flag (<code className="text-zinc-300">eve_mock_mode</code>; Mock Mode runs isolated from live IndexedDB writes and live portrait requests)
                 </li>
                 <li>
                   <strong className="text-zinc-300">sessionStorage:</strong> Short-lived CSRF token (<code className="text-zinc-300">oauth_state</code>, verified before inspecting callback errors) and PKCE verifier (<code className="text-zinc-300">code_verifier</code>), cleared alongside callback URL query parameters as soon as login completes or fails and discarded when the tab closes
@@ -80,7 +80,7 @@ export default function PrivacyPage() {
           <ul className="space-y-2 text-xs text-zinc-400 bg-eve-void p-4 border border-eve-border">
             <li><span className="text-zinc-200 font-bold">login.eveonline.com:</span> Official EVE SSO OAuth 2.0 PKCE authentication and token refresh.</li>
             <li><span className="text-zinc-200 font-bold">esi.evetech.net:</span> Direct EVE Swagger Interface calls for skills, industry, and planetary data.</li>
-            <li><span className="text-zinc-200 font-bold">images.evetech.net:</span> Official character portraits and game type icons.</li>
+            <li><span className="text-zinc-200 font-bold">images.evetech.net:</span> Official character portraits.</li>
           </ul>
         </section>
 

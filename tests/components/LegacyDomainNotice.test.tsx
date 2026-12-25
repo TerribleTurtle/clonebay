@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { LegacyDomainNotice } from '../../src/components/LegacyDomainNotice';
@@ -138,5 +139,57 @@ describe('LegacyDomainNotice', () => {
     expect(
       screen.queryByRole('heading', { name: /Clone Bay has moved/i })
     ).not.toBeInTheDocument();
+  });
+
+  it('never mounts children or runs child effects on initial render on legacy host', () => {
+    vi.spyOn(window, 'location', 'get').mockReturnValue({
+      ...window.location,
+      hostname: 'clonebay.app',
+    });
+    const childEffectSpy = vi.fn();
+
+    function ChildWithEffect() {
+      useEffect(() => {
+        childEffectSpy();
+      }, []);
+      return <div data-testid="should-never-mount">Mounted</div>;
+    }
+
+    render(
+      <LegacyDomainNotice>
+        <ChildWithEffect />
+      </LegacyDomainNotice>
+    );
+
+    expect(childEffectSpy).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('should-never-mount')).not.toBeInTheDocument();
+  });
+
+  it('guards StateInit top-level StatePersistenceService.init() on legacy host', async () => {
+    const locSpy = vi.spyOn(window, 'location', 'get');
+
+    try {
+      locSpy.mockReturnValue({ ...window.location, hostname: 'clonebay.app' });
+      vi.resetModules();
+      const { StatePersistenceService: LegacyPersistence } = await import(
+        '../../src/services/StatePersistenceService'
+      );
+      const legacyInitSpy = vi.spyOn(LegacyPersistence, 'init').mockImplementation(() => {});
+      await import('../../src/components/StateInit');
+      expect(legacyInitSpy).not.toHaveBeenCalled();
+      legacyInitSpy.mockRestore();
+
+      locSpy.mockReturnValue({ ...window.location, hostname: 'clonebay.terribleturtles.dev' });
+      vi.resetModules();
+      const { StatePersistenceService: FreshPersistence } = await import(
+        '../../src/services/StatePersistenceService'
+      );
+      const freshInitSpy = vi.spyOn(FreshPersistence, 'init').mockImplementation(() => {});
+      await import('../../src/components/StateInit');
+      expect(freshInitSpy).toHaveBeenCalledTimes(1);
+      freshInitSpy.mockRestore();
+    } finally {
+      locSpy.mockRestore();
+    }
   });
 });

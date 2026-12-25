@@ -2,7 +2,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Dashboard } from '../../src/components/Dashboard';
 import { SettingsRepository } from '../../src/repositories/SettingsRepository';
+import { CharacterService } from '../../src/services/CharacterService';
 import { useBoundStore } from '../../src/store/useBoundStore';
+import { useSettingsStore } from '../../src/store/useSettingsStore';
+import { logger } from '../../src/utils/logger';
 
 // Mocks
 vi.mock('next/navigation', () => ({
@@ -70,5 +73,40 @@ describe('Dashboard', () => {
     await waitFor(() => {
       expect(window.location.reload).toHaveBeenCalled();
     });
+  });
+
+  it('delegates setMockMode solely to CharacterService.toggleMockMode without duplicate update', async () => {
+    const toggleSpy = vi.spyOn(CharacterService, 'toggleMockMode').mockResolvedValue(undefined);
+    const setMockModeSpy = vi.spyOn(useSettingsStore.getState(), 'setMockMode');
+
+    render(<Dashboard />);
+    fireEvent.click(screen.getByRole('button', { name: /Mock Mode: OFF/i }));
+
+    await waitFor(() => {
+      expect(toggleSpy).toHaveBeenCalledWith(false);
+    });
+    expect(setMockModeSpy).not.toHaveBeenCalled();
+  });
+
+  it('logs async toggleMockMode failures via logger.error without unhandled rejection', async () => {
+    const toggleError = new Error('Mock toggle IDB failure');
+    vi.spyOn(CharacterService, 'toggleMockMode').mockRejectedValue(toggleError);
+    const unhandledListener = vi.fn();
+    process.on('unhandledRejection', unhandledListener);
+
+    try {
+      render(<Dashboard />);
+      fireEvent.click(screen.getByRole('button', { name: /Mock Mode: OFF/i }));
+
+      await waitFor(() => {
+        expect(logger.error).toHaveBeenCalledWith(
+          '[Dashboard] Failed to toggle mock mode:',
+          toggleError
+        );
+      });
+      expect(unhandledListener).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandledListener);
+    }
   });
 });

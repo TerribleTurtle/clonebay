@@ -1,5 +1,8 @@
 "use client";
-import { useCharacterConfigStore } from '../../store/useCharacterConfigStore';
+import {
+  DEFAULT_CHARACTER_CONFIG,
+  useCharacterConfigStore,
+} from '../../store/useCharacterConfigStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { Input } from './Input';
 
@@ -9,10 +12,9 @@ interface ThresholdsTabProps {
 
 export function ThresholdsTab({ characterId }: ThresholdsTabProps) {
   // Use atomic selectors to prevent unnecessary re-renders
-  const charConfig = useCharacterConfigStore(state => state.configs[characterId]) || {
-    visibility: { trackSkills: true, trackPi: true, trackIndy: true, trackMail: true },
-    overrides: {}
-  };
+  const charConfig =
+    useCharacterConfigStore((state) => state.configs[characterId]) ??
+    DEFAULT_CHARACTER_CONFIG;
   const setOverride = useCharacterConfigStore(state => state.setOverride);
   const clearOverride = useCharacterConfigStore(state => state.clearOverride);
 
