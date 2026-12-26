@@ -13,7 +13,7 @@ export interface DrawerScopePacksProps {
   isMockMode: boolean;
 }
 
-function ScopePackCard({
+function ScopePackRow({
   pack,
   characterId,
   granted,
@@ -30,39 +30,34 @@ function ScopePackCard({
   const upgradeHref = `/auth/login?characterId=${encodeURIComponent(characterId)}&packs=${pack.id}`;
 
   return (
-    <div className="border border-line bg-panel p-3 space-y-1.5 rounded-sm">
+    <div className="py-3 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="font-sans text-xs font-semibold text-ink-primary">{pack.label}</span>
         {granted ? (
-          <span className="border border-status-green/50 bg-status-green/10 px-2 py-0.5 rounded-sm font-mono text-[10px] uppercase tracking-wider text-status-green">
-            Enabled
-          </span>
+          <span className="font-sans text-[11px] font-medium text-status-green">Enabled</span>
         ) : unknownLegacy ? (
-          <span className="border border-line bg-canvas px-2 py-0.5 rounded-sm font-mono text-[10px] uppercase tracking-wider text-ink-secondary">
-            Pending Sync
-          </span>
+          <span className="font-sans text-[11px] text-ink-muted">Pending sync</span>
         ) : isMockMode ? (
-          <span className="border border-line bg-canvas px-2 py-0.5 rounded-sm font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-            Demo Simulated
-          </span>
+          <span className="font-sans text-[11px] text-ink-muted">Demo simulated</span>
         ) : (
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-              Locked
-            </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-sans text-[11px] text-ink-muted">Locked</span>
             <Link
               href={upgradeHref}
-              className="border border-accent bg-accent-tint px-2.5 py-1 rounded-sm font-mono text-[10px] font-semibold uppercase tracking-wider text-accent hover:bg-accent/20 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="h-7 px-2.5 inline-flex items-center border border-accent bg-accent-tint rounded-sm font-sans text-xs font-medium text-accent hover:bg-accent/20 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               Enable Pack
             </Link>
           </div>
         )}
       </div>
-      <p className="font-sans text-xs text-ink-secondary leading-relaxed">{pack.description}</p>
+      <p className="font-sans text-xs text-ink-secondary leading-relaxed text-pretty">
+        {pack.description}
+      </p>
       {piNote && (
-        <p className="border-l-2 border-status-yellow/70 pl-2 font-sans text-[11px] text-ink-secondary">
-          <code className="font-mono text-ink-primary">{ESI_SCOPE.MANAGE_PLANETS}</code>: {piNote}
+        <p className="font-sans text-[11px] text-ink-muted leading-relaxed text-pretty">
+          <code className="font-mono text-ink-secondary">{ESI_SCOPE.MANAGE_PLANETS}</code>:{' '}
+          {piNote}
         </p>
       )}
     </div>
@@ -83,52 +78,50 @@ export const DrawerScopePacks: React.FC<DrawerScopePacksProps> = ({
   );
 
   return (
-    <section aria-label="OAuth scope packs" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
-        <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-primary">
-          OAuth Scope Packs
-        </h3>
+    <section aria-label="OAuth scope packs" className="space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="font-sans text-xs font-medium text-ink-secondary">OAuth Scope Packs</h3>
         {isMockMode && (
-          <span className="font-mono text-[11px] text-accent">
-            Demo Mode: All Packs Simulated
-          </span>
+          <span className="font-sans text-[11px] text-accent">Simulated in Demo</span>
         )}
       </div>
 
       {isMockMode && (
-        <p className="font-sans text-xs text-ink-secondary border border-line bg-panel p-3 rounded-sm">
-          Demo Fleet runs completely offline with simulated telemetry. Connect a live EVE character
-          to authorize real CCP OAuth scope packs.
+        <p className="font-sans text-xs text-ink-secondary leading-relaxed text-pretty">
+          Demo fleet runs offline with simulated telemetry. Connect a live EVE pilot to authorize
+          real CCP scope packs.
         </p>
       )}
 
       {lockedPacks.length > 0 && (
-        <div className="space-y-2">
-          <p className="font-mono text-[11px] uppercase tracking-wider text-ink-secondary">
-            Available Optional Packs ({lockedPacks.length})
+        <div className="space-y-1">
+          <p className="font-sans text-[11px] font-medium text-ink-muted">
+            Available optional packs ({lockedPacks.length})
           </p>
-          {lockedPacks.map((pack) => (
-            <ScopePackCard
-              key={pack.id}
-              pack={pack}
-              characterId={characterId}
-              granted={false}
-              unknownLegacy={false}
-              isMockMode={isMockMode}
-            />
-          ))}
+          <div className="divide-y divide-line/50 border-t border-b border-line/60">
+            {lockedPacks.map((pack) => (
+              <ScopePackRow
+                key={pack.id}
+                pack={pack}
+                characterId={characterId}
+                granted={false}
+                unknownLegacy={false}
+                isMockMode={isMockMode}
+              />
+            ))}
+          </div>
         </div>
       )}
 
-      <details open={lockedPacks.length === 0} className="space-y-2">
-        <summary className="min-h-[36px] inline-flex items-center cursor-pointer font-mono text-[11px] uppercase tracking-wider text-ink-secondary hover:text-ink-primary select-none rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+      <details open={lockedPacks.length === 0} className="space-y-1">
+        <summary className="py-1 cursor-pointer font-sans text-xs font-medium text-ink-secondary hover:text-ink-primary select-none rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
           {unknownLegacy
-            ? `Scope Packs (${grantedPacks.length})`
-            : `Granted Scope Packs (${grantedPacks.length})`}
+            ? `Scope packs (${grantedPacks.length})`
+            : `Granted scope packs (${grantedPacks.length})`}
         </summary>
-        <div className="space-y-2 pt-1">
+        <div className="divide-y divide-line/50 border-t border-b border-line/60">
           {grantedPacks.map((pack) => (
-            <ScopePackCard
+            <ScopePackRow
               key={pack.id}
               pack={pack}
               characterId={characterId}

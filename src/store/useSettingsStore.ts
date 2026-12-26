@@ -9,11 +9,15 @@ export interface SettingsState {
   isMockMode: boolean;
   sortBy: FleetSortPreference;
   tableDensity: TableDensityMode;
+  audioAlertsEnabled: boolean;
+  desktopAlertsEnabled: boolean;
   setWalletYellowThreshold: (val: number) => void;
   setWalletRedThreshold: (val: number) => void;
   setMockMode: (val: boolean) => void;
   setSortBy: (sort: FleetSortPreference) => void;
   setTableDensity: (density: TableDensityMode) => void;
+  setAudioAlertsEnabled: (enabled: boolean) => void;
+  setDesktopAlertsEnabled: (enabled: boolean) => void;
   resetWalletThresholds: () => void;
   resetToDefaults: () => void;
 }
@@ -24,6 +28,8 @@ const DEFAULT_SETTINGS = {
   isMockMode: false,
   sortBy: 'alerts' as const,
   tableDensity: 'triage' as const,
+  audioAlertsEnabled: false,
+  desktopAlertsEnabled: false,
 };
 
 export const useSettingsStore = create<SettingsState>()((set) => ({
@@ -33,6 +39,8 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
   setMockMode: (val) => set({ isMockMode: val }),
   setSortBy: (sortBy) => set({ sortBy }),
   setTableDensity: (tableDensity) => set({ tableDensity }),
+  setAudioAlertsEnabled: (audioAlertsEnabled) => set({ audioAlertsEnabled }),
+  setDesktopAlertsEnabled: (desktopAlertsEnabled) => set({ desktopAlertsEnabled }),
   resetWalletThresholds: () =>
     set({
       walletYellowThreshold: DEFAULT_SETTINGS.walletYellowThreshold,

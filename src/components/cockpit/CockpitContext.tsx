@@ -16,7 +16,13 @@ import {
   summarizeFleet,
   type FleetSortKey,
   type FleetStatusFilter,
+  type PilotSeverity,
 } from '../../utils/fleetSummary';
+import {
+  detectNewlyRedPilots,
+  playAlertChime,
+  sendDesktopRedAlert,
+} from '../../utils/alertNotifier';
 import { calculateFleetTotalSp } from '../../utils/fleetWorkbench';
 import { logger } from '../../utils/logger';
 import { consumeAuthFeedback } from '../../utils/PkceStorage';
@@ -47,11 +53,15 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
   const setStoreSortBy = useSettingsStore((state) => state.setSortBy);
   const storeTableDensity = useSettingsStore((state) => state.tableDensity);
   const setStoreTableDensity = useSettingsStore((state) => state.setTableDensity);
+  const audioAlertsEnabled = useSettingsStore((state) => state.audioAlertsEnabled);
+  const desktopAlertsEnabled = useSettingsStore((state) => state.desktopAlertsEnabled);
 
   const router = useAppRouter();
   const pathname = usePathname();
   const queryParams = useQueryParams();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const prevSeverityMapRef = useRef<Map<string, PilotSeverity>>(new Map());
+  const prevMockModeRef = useRef<boolean>(isMockMode);
 
   const [previewAnchorMs] = useState<number>(() => Date.now());
   const [previewConfigEdits, setPreviewConfigEdits] = useState<Record<string, CharacterConfig>>({});
@@ -219,6 +229,24 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
     },
     [isPreviewMode, previewSnapshot, setStoreNote]
   );
+
+  useEffect(() => {
+    if (isPreviewMode) {
+      prevSeverityMapRef.current = new Map();
+      prevMockModeRef.current = isMockMode;
+      return;
+    }
+    if (prevMockModeRef.current !== isMockMode) {
+      prevMockModeRef.current = isMockMode;
+      prevSeverityMapRef.current = new Map(pilots.map((p) => [p.characterId, p.severity]));
+      return;
+    }
+    const newlyRed = detectNewlyRedPilots(prevSeverityMapRef.current, pilots);
+    prevSeverityMapRef.current = new Map(pilots.map((p) => [p.characterId, p.severity]));
+    if (newlyRed.length === 0) return;
+    if (audioAlertsEnabled) playAlertChime();
+    if (desktopAlertsEnabled) sendDesktopRedAlert(newlyRed);
+  }, [isPreviewMode, isMockMode, pilots, audioAlertsEnabled, desktopAlertsEnabled]);
 
   useEffect(() => {
     const feedback = consumeAuthFeedback();

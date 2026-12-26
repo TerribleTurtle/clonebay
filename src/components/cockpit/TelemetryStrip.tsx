@@ -7,6 +7,23 @@ import {
 } from './cockpitConfig';
 import { useCockpit } from './useCockpit';
 
+const SettingsGearIcon: React.FC = () => (
+  <svg
+    className="w-4 h-4"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+  </svg>
+);
+
 export const TelemetryStrip: React.FC = () => {
   const pathname = usePathname();
   const normalizedPath = normalizePathname(pathname);
@@ -82,18 +99,7 @@ export const TelemetryStrip: React.FC = () => {
               aria-current={normalizedPath === '/settings' ? 'page' : undefined}
               className="h-9 w-9 inline-flex items-center justify-center rounded-sm text-ink-muted hover:text-ink-primary hover:bg-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <svg
-                className="w-4 h-4"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <circle cx="8" cy="8" r="2.2" />
-                <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" />
-              </svg>
+              <SettingsGearIcon />
             </Link>
             <button
               type="button"
@@ -193,18 +199,7 @@ export const TelemetryStrip: React.FC = () => {
                 : 'text-ink-muted hover:text-ink-primary hover:bg-panel'
             }`}
           >
-            <svg
-              className="w-4 h-4"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <circle cx="8" cy="8" r="2.2" />
-              <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" />
-            </svg>
+            <SettingsGearIcon />
           </Link>
 
           <button

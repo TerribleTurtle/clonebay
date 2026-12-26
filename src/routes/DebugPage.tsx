@@ -85,18 +85,23 @@ export default function DebugPage() {
   const infoCount = logs.filter((l) => l.level === 'info').length;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-4 font-mono text-ink-primary">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/settings"
-            className="min-h-[36px] inline-flex items-center px-3 rounded-sm border border-control bg-panel text-xs uppercase tracking-wider text-ink-secondary hover:border-accent hover:text-accent transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            Back to Settings
-          </Link>
-          <h1 className="text-xl sm:text-2xl font-sans font-semibold tracking-tight text-ink-primary">
-            Diagnostic Terminal
-          </h1>
+    <div className="w-full max-w-4xl mx-auto space-y-6 text-ink-primary font-sans">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight text-ink-primary">
+              Diagnostic Terminal
+            </h1>
+            <Link
+              href="/settings"
+              className="text-xs text-ink-muted hover:text-ink-primary transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
+            >
+              Back to Settings
+            </Link>
+          </div>
+          <p className="text-sm text-ink-secondary">
+            Token-redacted local browser logs for troubleshooting ESI polling and sign-in.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -119,10 +124,10 @@ export default function DebugPage() {
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter log level">
         {(
           [
-            { id: 'all', label: `All (${logs.length})` },
-            { id: 'error', label: `Errors (${errorCount})` },
-            { id: 'warn', label: `Warnings (${warnCount})` },
-            { id: 'info', label: `Info (${infoCount})` },
+            { id: 'all', label: `All ${logs.length}` },
+            { id: 'error', label: `Errors ${errorCount}` },
+            { id: 'warn', label: `Warnings ${warnCount}` },
+            { id: 'info', label: `Info ${infoCount}` },
           ] as const
         ).map((item) => (
           <button
@@ -130,10 +135,10 @@ export default function DebugPage() {
             type="button"
             aria-pressed={levelFilter === item.id}
             onClick={() => setLevelFilter(item.id)}
-            className={`min-h-[36px] px-3 py-1 rounded-sm border text-xs uppercase tracking-wider transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            className={`h-8 px-3 rounded-sm border text-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
               levelFilter === item.id
-                ? 'border-accent bg-accent-tint text-accent font-semibold'
-                : 'border-control bg-panel text-ink-secondary hover:text-ink-primary hover:bg-elevated'
+                ? 'border-control bg-panel text-ink-primary font-medium'
+                : 'border-transparent text-ink-secondary hover:text-ink-primary hover:bg-panel/50'
             }`}
           >
             {item.label}
@@ -141,15 +146,15 @@ export default function DebugPage() {
         ))}
       </div>
 
-      <div className="flex-1 min-h-0 overflow-auto cb-scroll bg-panel border border-line p-4 rounded-none">
+      <div className="min-h-[260px] max-h-[60vh] overflow-auto cb-scroll bg-panel border border-line/70 p-4 rounded-none font-mono">
         {filteredLogs.length === 0 ? (
           <p className="font-sans text-sm text-ink-muted">No diagnostic events recorded yet.</p>
         ) : (
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col divide-y divide-line/40">
             {filteredLogs.map((log) => (
               <div
                 key={log.id}
-                className={`cb-log-row text-xs flex flex-wrap sm:flex-nowrap gap-2 sm:gap-4 tabular-nums ${
+                className={`py-2 text-xs flex flex-wrap sm:flex-nowrap gap-2 sm:gap-4 tabular-nums ${
                   log.level === 'error'
                     ? 'text-status-red'
                     : log.level === 'warn'
@@ -161,7 +166,7 @@ export default function DebugPage() {
                   {new Date(log.timestamp).toISOString().substring(ISO_TIME_START, ISO_TIME_END)}
                 </span>
                 <span
-                  className={`shrink-0 w-16 uppercase font-semibold ${
+                  className={`shrink-0 w-16 uppercase font-medium ${
                     log.level === 'error'
                       ? 'text-status-red'
                       : log.level === 'warn'

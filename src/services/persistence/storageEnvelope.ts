@@ -106,5 +106,11 @@ export function extractSettingsThresholds(state: PersistedSettingsState) {
     walletRedThreshold: state.walletRedThreshold,
     ...(state.sortBy !== undefined ? { sortBy: state.sortBy } : {}),
     ...(state.tableDensity !== undefined ? { tableDensity: state.tableDensity } : {}),
+    ...(state.audioAlertsEnabled !== undefined
+      ? { audioAlertsEnabled: state.audioAlertsEnabled }
+      : {}),
+    ...(state.desktopAlertsEnabled !== undefined
+      ? { desktopAlertsEnabled: state.desktopAlertsEnabled }
+      : {}),
   };
 }

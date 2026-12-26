@@ -100,20 +100,20 @@ export default function AuthLoginPage() {
 
   if (error) {
     return (
-      <div className="flex flex-1 items-center justify-center py-6">
+      <div className="w-full max-w-lg mx-auto py-8">
         <div
           role="alert"
-          className="w-full max-w-lg border border-status-red/60 bg-panel p-6 space-y-4 rounded-none"
+          className="border border-status-red/50 bg-panel p-6 space-y-4 rounded-none"
         >
           <h1 className="text-xl font-sans font-semibold text-status-red">
             Unable to Start EVE SSO Sign-In
           </h1>
           <p className="font-mono text-xs text-ink-primary break-words">{error}</p>
-          <p className="font-sans text-xs text-ink-secondary leading-relaxed">
-            Check your network connection or try again. Note that EVE Online daily downtime runs
-            11:00 to 11:15 UTC and temporarily interrupts CCP SSO.
+          <p className="font-sans text-xs text-ink-secondary leading-relaxed text-pretty">
+            Check your connection or try again. EVE Online daily downtime runs 11:00 to 11:15 UTC
+            and briefly interrupts CCP sign-in.
           </p>
-          <div className="flex flex-wrap items-center gap-2.5 pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
             <Button
               variant="primary"
               onClick={() => void launchSso(selectedPacks, Boolean(reauthContext))}
@@ -131,13 +131,13 @@ export default function AuthLoginPage() {
 
   if (isRedirecting || isLoadingContext) {
     return (
-      <div className="flex flex-1 items-center justify-center" role="status" aria-live="polite">
-        <div className="flex flex-col items-center gap-3 font-mono">
+      <div className="py-16 flex items-center justify-center" role="status" aria-live="polite">
+        <div className="flex flex-col items-center gap-3 font-sans">
           <div
-            className="h-7 w-7 border-2 border-accent border-t-transparent motion-safe:animate-spin"
+            className="h-6 w-6 border-2 border-accent border-t-transparent rounded-full motion-safe:animate-spin"
             aria-hidden="true"
           />
-          <p className="text-xs uppercase tracking-wider text-ink-secondary">
+          <p className="text-xs text-ink-secondary">
             {isRedirecting ? 'Redirecting to EVE Online SSO…' : 'Preparing EVE SSO sign-in…'}
           </p>
         </div>
@@ -151,38 +151,33 @@ export default function AuthLoginPage() {
   const isPackUpgrade = !isReauth && Boolean(requestedCharId && requestedPacksFromUrl.length > 0);
 
   return (
-    <div className="flex flex-1 items-center justify-center py-4">
-      <section
-        aria-labelledby="auth-preflight-heading"
-        className="w-full max-w-xl border border-line bg-panel p-6 space-y-5 text-ink-primary font-sans rounded-none"
-      >
-        <div className="border-b border-line pb-3 space-y-1.5">
-          <h1 id="auth-preflight-heading" className="text-xl font-semibold text-ink-primary">
-            {isReauth
-              ? `Re-authenticate ${reauthContext.characterName}`
-              : isPackUpgrade
-                ? 'Enable Optional Scope Pack'
-                : 'Connect EVE Character'}
-          </h1>
-          <p className="text-sm text-ink-secondary leading-relaxed">
-            {isReauth
-              ? 'Choose which scope packs to request from CCP. Uncheck optional packs to downgrade to Core Chores only.'
-              : 'Review the exact EVE SSO scope packs before redirecting to CCP. Tokens stay in your browser IndexedDB.'}
-          </p>
+    <div className="w-full max-w-xl mx-auto py-2 space-y-6 text-ink-primary font-sans">
+      <header className="border-b border-line/70 pb-4 space-y-1.5">
+        <h1 id="auth-preflight-heading" className="text-2xl font-semibold tracking-tight text-ink-primary">
+          {isReauth
+            ? `Re-authenticate ${reauthContext.characterName}`
+            : isPackUpgrade
+              ? 'Enable Optional Scope Pack'
+              : 'Connect EVE Character'}
+        </h1>
+        <p className="text-sm text-ink-secondary leading-relaxed text-pretty">
+          {isReauth
+            ? 'Choose which scope packs to request from CCP. Uncheck optional packs to stay on Core Chores only.'
+            : 'Sign in directly with CCP. Your OAuth tokens stay strictly in this browser.'}
+        </p>
+      </header>
+
+      {isReauth && (
+        <div className="border border-status-yellow/40 bg-status-yellow/10 px-4 py-3 rounded-none text-xs text-ink-primary leading-relaxed text-pretty">
+          CCP remembers your last signed-in EVE account. Click{' '}
+          <strong className="font-semibold">Switch Account</strong> on CCP&apos;s login page if{' '}
+          {reauthContext.characterName} belongs to another account.
         </div>
+      )}
 
-        {isReauth && (
-          <div className="border border-status-yellow/50 bg-status-yellow/10 p-3 rounded-sm text-xs text-ink-primary leading-relaxed">
-            CCP keeps your last EVE account signed in. Click{' '}
-            <strong className="font-semibold">Switch Account</strong> on CCP&apos;s screen if{' '}
-            {reauthContext.characterName} is on a different account.
-          </div>
-        )}
-
-        <fieldset className="space-y-2.5">
-          <legend className="font-mono text-xs uppercase tracking-wider text-ink-secondary mb-2">
-            OAuth Scope Packs
-          </legend>
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-medium text-ink-primary">Choose scope packs</legend>
+        <div className="space-y-2.5">
           {SCOPE_PACKS.map((pack) => {
             const checked = selectedPacks.includes(pack.id);
             const isCore = pack.id === 'core';
@@ -192,12 +187,12 @@ export default function AuthLoginPage() {
             return (
               <div
                 key={pack.id}
-                className={`border p-3 rounded-sm transition-colors duration-150 ${
+                className={`border p-4 rounded-none transition-colors duration-150 ${
                   isCore
-                    ? 'border-line bg-canvas'
+                    ? 'border-line/70 bg-panel'
                     : checked
-                      ? 'border-accent/70 bg-canvas'
-                      : 'border-line bg-canvas/60 hover:border-control'
+                      ? 'border-accent/70 bg-panel'
+                      : 'border-line/70 bg-panel/50 hover:border-control'
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -207,26 +202,28 @@ export default function AuthLoginPage() {
                     checked={checked}
                     disabled={isCore}
                     onChange={() => toggleOptionalPack(pack.id)}
-                    className="mt-1 h-4 w-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="mt-0.5 h-4 w-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <label
                         htmlFor={checkboxId}
                         className={`text-sm font-semibold text-ink-primary ${isCore ? '' : 'cursor-pointer'}`}
                       >
                         {pack.label}
                       </label>
-                      <span className="font-mono text-[11px] uppercase text-ink-secondary">
+                      <span className="font-mono text-xs text-ink-muted">
                         {isCore
-                          ? `Required (${pack.scopes.length} scopes)`
-                          : `${pack.scopes.length} scopes`}
+                          ? `Required · ${pack.scopes.length} scopes`
+                          : `Optional · ${pack.scopes.length} scopes`}
                       </span>
                     </div>
-                    <p className="text-xs text-ink-secondary leading-relaxed">{pack.description}</p>
+                    <p className="text-xs text-ink-secondary leading-relaxed text-pretty">
+                      {pack.description}
+                    </p>
                     {piNote && (
-                      <p className="border-l-2 border-status-yellow/70 pl-2.5 text-xs text-ink-secondary">
-                        <code className="font-mono text-ink-primary">
+                      <p className="text-xs text-ink-muted leading-relaxed text-pretty">
+                        <code className="font-mono text-ink-secondary">
                           {ESI_SCOPE.MANAGE_PLANETS}
                         </code>
                         : {piNote}
@@ -237,33 +234,33 @@ export default function AuthLoginPage() {
               </div>
             );
           })}
-        </fieldset>
-
-        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 pt-3 border-t border-line">
-          <Button variant="primary" onClick={() => void launchSso(selectedPacks)}>
-            Continue to CCP ({selectedScopeCount} scopes)
-          </Button>
-          {isReauth && hasOptionalSelected && (
-            <Button variant="secondary" onClick={() => void launchSso(['core'], true)}>
-              Core Chores Only ({DEFAULT_ESI_SCOPES.length} scopes)
-            </Button>
-          )}
-          <Button variant="ghost" onClick={() => router.push('/')} className="sm:ml-auto">
-            Cancel
-          </Button>
         </div>
+      </fieldset>
 
-        <div className="pt-1 text-xs text-ink-secondary">
-          Want to inspect our browser-only security model first?{' '}
-          <Link
-            href="/trust"
-            className="text-accent underline hover:text-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
-          >
-            Verify OpSec &amp; Scopes
-          </Link>
-          .
-        </div>
-      </section>
+      <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-line/60">
+        <Button variant="primary" onClick={() => void launchSso(selectedPacks)}>
+          Continue to CCP ({selectedScopeCount} scopes)
+        </Button>
+        {isReauth && hasOptionalSelected && (
+          <Button variant="secondary" onClick={() => void launchSso(['core'], true)}>
+            Core Chores Only ({DEFAULT_ESI_SCOPES.length} scopes)
+          </Button>
+        )}
+        <Button variant="ghost" onClick={() => router.push('/')} className="sm:ml-auto">
+          Cancel
+        </Button>
+      </div>
+
+      <p className="text-xs text-ink-muted">
+        Want to verify our browser-only security model first?{' '}
+        <Link
+          href="/trust"
+          className="text-accent hover:text-accent-hover underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
+        >
+          Verify OpSec &amp; Scopes
+        </Link>
+        .
+      </p>
     </div>
   );
 }

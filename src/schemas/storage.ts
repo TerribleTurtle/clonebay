@@ -254,6 +254,8 @@ export const PersistedSettingsStateSchema = z
     viewMode: z.enum(['cards', 'table']).exactOptional(),
     sortBy: z.enum(['alerts', 'name', 'isk', 'timer']).exactOptional(),
     tableDensity: z.enum(['triage', 'expanded']).exactOptional(),
+    audioAlertsEnabled: z.boolean().exactOptional(),
+    desktopAlertsEnabled: z.boolean().exactOptional(),
   })
   .strict()
   .refine((data) => data.walletYellowThreshold > data.walletRedThreshold, {

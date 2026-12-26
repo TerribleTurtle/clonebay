@@ -13,7 +13,7 @@ const VISIBILITY_OPTIONS: ReadonlyArray<{
   label: string;
   description: string;
 }> = [
-  { key: 'trackSkills', label: 'Skill Queue', description: 'Training countdowns and empty queue alerts' },
+  { key: 'trackSkills', label: 'Skill Queue', description: 'Training timers and empty queue alerts' },
   { key: 'trackPi', label: 'Planetary Interaction', description: 'Extractor expiry and storage warnings' },
   { key: 'trackIndy', label: 'Industry Jobs', description: 'Active slots, ready jobs, and completion timers' },
   { key: 'trackMail', label: 'EVE Mail', description: 'Unread mail indicator and subject preview' },
@@ -31,48 +31,36 @@ export function VisibilityTab({ characterId }: VisibilityTabProps) {
 
   return (
     <section aria-labelledby="visibility-heading" className="space-y-3">
-      <div className="border-b border-line pb-2">
-        <h3 id="visibility-heading" className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-primary">
-          Module Visibility
+      <div>
+        <h3 id="visibility-heading" className="font-sans text-xs font-medium text-ink-secondary">
+          Tracked Modules
         </h3>
-        <p className="mt-1 font-sans text-xs text-ink-secondary">
-          Choose which telemetry modules appear for this pilot on Cards and Table rows.
+        <p className="mt-0.5 font-sans text-xs text-ink-muted">
+          Choose which timers and alerts show up for this pilot.
         </p>
       </div>
 
-      <div className="space-y-1.5">
+      <div className="divide-y divide-line/50 border-t border-b border-line/60">
         {VISIBILITY_OPTIONS.map(({ key, label, description }) => {
           const checked = charConfig.visibility[key] ?? false;
           const inputId = `vis-${characterId}-${key}`;
           return (
-            <div key={key} className="relative">
+            <div
+              key={key}
+              className="flex items-start gap-3 py-2.5 hover:bg-panel/40 transition-colors duration-150"
+            >
               <input
                 id={inputId}
                 type="checkbox"
                 checked={checked}
                 onChange={() => handleToggle(key)}
-                className="peer sr-only"
+                className="mt-0.5 h-4 w-4 accent-accent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               />
-              <label
-                htmlFor={inputId}
-                className="flex min-h-[44px] cursor-pointer items-center gap-3 border border-line bg-panel px-3 py-2 rounded-sm transition-colors duration-150 hover:border-control hover:bg-elevated peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-canvas"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center border rounded-sm transition-colors duration-150 ${
-                    checked ? 'border-accent bg-accent-tint' : 'border-control bg-canvas'
-                  }`}
-                >
-                  {checked && <span className="h-2.5 w-2.5 bg-accent" />}
+              <label htmlFor={inputId} className="min-w-0 flex-1 cursor-pointer">
+                <span className={`block font-sans text-xs font-medium ${checked ? 'text-ink-primary' : 'text-ink-muted'}`}>
+                  {label}
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className={`block font-sans text-xs font-semibold ${checked ? 'text-ink-primary' : 'text-ink-muted'}`}>
-                    {label}
-                  </span>
-                  <span className="block font-sans text-[11px] text-ink-secondary">
-                    {description}
-                  </span>
-                </span>
+                <span className="block font-sans text-[11px] text-ink-muted">{description}</span>
               </label>
             </div>
           );

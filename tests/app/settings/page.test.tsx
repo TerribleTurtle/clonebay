@@ -26,7 +26,7 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('link', { name: /Diagnostic Logs/i })).toHaveAttribute('href', '/debug');
     expect(screen.getByText('= 500.0M ISK')).toBeInTheDocument();
     expect(screen.getByText('= 100.0M ISK')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Built-In Alert Rules/i })).toBeInTheDocument();
+    expect(screen.getByText(/How alert colors work/i)).toBeInTheDocument();
 
     const wipeBtn = screen.getByRole('button', { name: /Wipe All Local Browser Data/i });
     fireEvent.click(wipeBtn);
@@ -110,5 +110,26 @@ describe('SettingsPage', () => {
     expect(state.isMockMode).toBe(true);
     expect(state.sortBy).toBe('timer');
     expect(state.tableDensity).toBe('expanded');
+  });
+
+  it('supports default sort selection, quick ISK preset chips, and audio alert toggle', () => {
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Soonest timer$/i }));
+    expect(useSettingsStore.getState().sortBy).toBe('timer');
+
+    const yellowPresets = screen.getByRole('group', { name: /Yellow threshold presets/i });
+    const oneBillionBtn = Array.from(yellowPresets.querySelectorAll('button')).find(
+      (btn) => btn.textContent === '1B'
+    )!;
+    fireEvent.click(oneBillionBtn);
+    expect(screen.getByLabelText(/Wallet ISK Warning \(Yellow\)/i)).toHaveValue(1_000_000_000);
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Settings/i }));
+    expect(useSettingsStore.getState().walletYellowThreshold).toBe(1_000_000_000);
+
+    const audioCheckbox = screen.getByLabelText(/Audio chime on Red alert/i);
+    fireEvent.click(audioCheckbox);
+    expect(useSettingsStore.getState().audioAlertsEnabled).toBe(true);
   });
 });

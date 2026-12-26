@@ -84,24 +84,24 @@ export function ThresholdsTab({ characterId }: ThresholdsTabProps) {
 
   return (
     <section aria-labelledby="thresholds-heading" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
-        <h3 id="thresholds-heading" className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-primary">
-          Wallet ISK Thresholds
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id="thresholds-heading" className="font-sans text-xs font-medium text-ink-secondary">
+          Wallet Thresholds
         </h3>
         {!isIskInherit && (
           <button
             type="button"
             onClick={() => handleModeChange(true)}
-            className="font-mono text-[11px] uppercase tracking-wider text-accent hover:text-accent-hover min-h-[32px] px-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="font-sans text-xs text-accent hover:text-accent-hover rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            Revert to Global Default
+            Use global default
           </button>
         )}
       </div>
 
-      <div className="space-y-4 border border-line bg-panel p-4 rounded-sm">
-        <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
-          <label className="flex min-h-[36px] cursor-pointer items-center gap-2 border border-line bg-canvas px-3 py-1.5 rounded-sm hover:border-control">
+      <div className="space-y-3.5 bg-panel/70 border border-line/60 p-3.5 rounded-none">
+        <div className="flex flex-wrap items-center gap-2 font-sans text-xs">
+          <label className="flex h-8 cursor-pointer items-center gap-2 border border-line bg-canvas px-2.5 rounded-sm hover:border-control">
             <input
               type="radio"
               name={radioName}
@@ -109,11 +109,11 @@ export function ThresholdsTab({ characterId }: ThresholdsTabProps) {
               onChange={() => handleModeChange(true)}
               className="accent-accent"
             />
-            <span className={isIskInherit ? 'text-ink-primary font-semibold' : 'text-ink-secondary'}>
-              Inherit Global
+            <span className={isIskInherit ? 'text-ink-primary font-medium' : 'text-ink-secondary'}>
+              Global default
             </span>
           </label>
-          <label className="flex min-h-[36px] cursor-pointer items-center gap-2 border border-line bg-canvas px-3 py-1.5 rounded-sm hover:border-control">
+          <label className="flex h-8 cursor-pointer items-center gap-2 border border-line bg-canvas px-2.5 rounded-sm hover:border-control">
             <input
               type="radio"
               name={radioName}
@@ -121,8 +121,8 @@ export function ThresholdsTab({ characterId }: ThresholdsTabProps) {
               onChange={() => handleModeChange(false)}
               className="accent-accent"
             />
-            <span className={!isIskInherit ? 'text-accent font-semibold' : 'text-ink-secondary'}>
-              Custom Override
+            <span className={!isIskInherit ? 'text-accent font-medium' : 'text-ink-secondary'}>
+              Custom override
             </span>
           </label>
         </div>
@@ -130,7 +130,7 @@ export function ThresholdsTab({ characterId }: ThresholdsTabProps) {
         <div className="space-y-3">
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor={yellowId} className="font-mono text-xs uppercase tracking-wider text-status-yellow">
+              <label htmlFor={yellowId} className="font-sans text-xs text-status-yellow">
                 Yellow Warning (ISK)
               </label>
               <span className="font-mono text-[11px] text-ink-secondary tabular-nums">
@@ -155,7 +155,7 @@ export function ThresholdsTab({ characterId }: ThresholdsTabProps) {
 
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor={redId} className="font-mono text-xs uppercase tracking-wider text-status-red">
+              <label htmlFor={redId} className="font-sans text-xs text-status-red">
                 Red Critical (ISK)
               </label>
               <span className="font-mono text-[11px] text-ink-secondary tabular-nums">
