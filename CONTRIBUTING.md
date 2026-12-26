@@ -75,8 +75,8 @@ npm run verify
 - Strict TypeScript: `any` and unsafe `as` type assertions (except `as const`) are prohibited.
 - Fail loudly: Never swallow exceptions in empty `catch` blocks. Log failures with `logger.error` or re-throw so the UI displays the error state rather than silently stale data.
 - Zod as single source of truth: All ESI, environment, configuration, persisted storage/cache, and Web Worker message schemas enforce `z.object({...}).strict()`, and TypeScript types are derived via `z.infer<typeof Schema>`. Persisted `localStorage` envelopes, IndexedDB reads, and Worker `MessageEvent` payloads are validated at runtime.
-- Pure Zustand stores: Stores hold state only. Mixing I/O operations (IndexedDB, `localStorage`) or DOM/browser mutations (`window.location`) inside store actions is forbidden; keep side effects in repositories or services.
-- EVE NeoCom aesthetic: Sharp corners, deep blacks (`bg-zinc-950`), amber/cyan status accents, and technical typography. Generic soft Tailwind tokens are blocked by ESLint.
+- Pure Zustand stores: Stores hold state only. Mixing I/O operations (`IndexedDB`/`idb-keyval`, `localStorage`, `sessionStorage`) or DOM/browser mutations (`window.location`) inside `src/store/`, `src/hooks/`, `src/routes/`, or `src/components/` is blocked by ESLint; keep side effects in repositories or services.
+- EVE NeoCom aesthetic: Sharp corners (`rounded-none` / `rounded-sm`), deep blacks (`bg-zinc-950`), amber/cyan status accents, and technical typography. Generic soft Tailwind tokens (`rounded-full`, `rounded-[...]`, soft shadows, generic grays/opacity variants, and unmanaged gradients) are blocked by ESLint.
 
 ## Testing & The Real-Fixture Rule
 
@@ -91,5 +91,5 @@ I use test-driven development for core domain logic (such as threshold math and 
 
 1. Use descriptive branch names (`feat/industry-timer`, `fix/skill-sp-calc`, `docs/readme-update`).
 2. Follow conventional commit subjects (`feat: ...`, `fix: ...`, `docs: ...`, `test: ...`).
-3. Confirm `npm run verify` exits `0` locally before pushing.
+3. Confirm `npm run verify` and `npm run build && node scripts/verify-dist.mjs` exit `0` locally before pushing.
 4. Fill out [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) when opening your pull request.
