@@ -770,6 +770,35 @@ describe('esiAuth', () => {
         vi.useRealTimers();
       }
     });
+
+    it('throws OAuthExpiredError on invalid_client and JWT azp client-ID mismatch so UI surfaces Re-Auth instead of blank cards', async () => {
+      await addOrUpdateCharacter('char-stale', {
+        accessToken: 'old-access',
+        refreshToken: 'old-refresh',
+        characterName: 'Stale Client Pilot',
+      });
+
+      vi.mocked(global.fetch).mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: 'invalid_client' }), { status: 400 })
+      );
+      await expect(refreshAccessToken('char-stale', 'old-access')).rejects.toBeInstanceOf(
+        OAuthExpiredError
+      );
+
+      vi.mocked(global.fetch).mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ...mockOauth,
+            access_token: buildValidRefreshJwt('char-stale', 'wrong-client', { azp: 'legacy-client-id' }),
+            refresh_token: 'next-refresh',
+          }),
+          { status: 200 }
+        )
+      );
+      await expect(refreshAccessToken('char-stale', 'old-access')).rejects.toBeInstanceOf(
+        OAuthExpiredError
+      );
+    });
   });
 });
 

@@ -1,6 +1,7 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Dashboard } from '../../src/components/Dashboard';
+import { useToastStore } from '../../src/hooks/use-toast';
 import { SettingsRepository } from '../../src/repositories/SettingsRepository';
 import { CharacterService } from '../../src/services/CharacterService';
 import { useBoundStore, DEFAULT_OFFLINE_STATUS } from '../../src/store/useBoundStore';
@@ -33,6 +34,8 @@ describe('Dashboard', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
+    useToastStore.setState({ toasts: [] });
     useSettingsStore.getState().resetToDefaults();
     useBoundStore.setState({ characters: {}, lastPolled: null });
 
@@ -162,5 +165,54 @@ describe('Dashboard', () => {
     } finally {
       process.off('unhandledRejection', unhandledListener);
     }
+  });
+
+  it('renders multi-alt Re-Auth banner with per-pilot links and Switch Account guidance when sessions expire', () => {
+    useBoundStore.getState().updateCharacterStatus('char-a', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Pilot Alpha',
+      authExpired: true,
+    });
+    useBoundStore.getState().updateCharacterStatus('char-b', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Pilot Beta',
+      authExpired: true,
+    });
+
+    render(<Dashboard />);
+
+    const banner = screen.getByRole('region', { name: /Pilots requiring re-authentication/i });
+    expect(banner).toHaveTextContent(/2 pilots need EVE SSO Re-Auth/i);
+    expect(banner).toHaveTextContent(/Switch Account/i);
+    expect(within(banner).getByRole('link', { name: 'Re-Auth Pilot Alpha' })).toHaveAttribute(
+      'href',
+      '/auth/login?characterId=char-a'
+    );
+    expect(within(banner).getByRole('link', { name: 'Re-Auth Pilot Beta' })).toHaveAttribute(
+      'href',
+      '/auth/login?characterId=char-b'
+    );
+  });
+
+  it('consumes one-shot auth feedback from sessionStorage on mount and surfaces a toast', () => {
+    sessionStorage.setItem(
+      'oauth_auth_feedback',
+      JSON.stringify({
+        type: 'warning',
+        title: 'Authorized Pilot Alpha',
+        description: 'Pilot Beta still needs Re-Auth.',
+      })
+    );
+
+    render(<Dashboard />);
+
+    expect(sessionStorage.getItem('oauth_auth_feedback')).toBeNull();
+    const toasts = useToastStore.getState().toasts;
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]).toMatchObject({
+      type: 'warning',
+      title: 'Authorized Pilot Alpha',
+      description: 'Pilot Beta still needs Re-Auth.',
+    });
   });
 });

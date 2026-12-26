@@ -88,6 +88,24 @@ describe('StatePersistenceService', () => {
     setItemSpy.mockRestore();
   });
 
+  it('flushes pending debounced writes on pagehide and unregisters the listener on cleanup', () => {
+    StatePersistenceService.subscribe();
+    seedPilot('char-1', 'PageHide Pilot');
+    expect(localStorage.getItem('clonebay-storage')).toBeNull();
+
+    window.dispatchEvent(new Event('pagehide'));
+
+    const saved = localStorage.getItem('clonebay-storage');
+    expect(saved).not.toBeNull();
+    expect(JSON.parse(saved!).state.characters['char-1'].name).toBe('PageHide Pilot');
+
+    localStorage.clear();
+    StatePersistenceService.cleanup();
+    seedPilot('char-2', 'After Cleanup');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(localStorage.getItem('clonebay-storage')).toBeNull();
+  });
+
   it('cancels pending timers and resets all four stores via cancelAll() and resetAllStores() without re-persisting', () => {
     StatePersistenceService.subscribe();
     seedPilot('char-1', 'Secret Pilot');

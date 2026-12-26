@@ -25,7 +25,16 @@ const OAUTH_CANDIDATE_EXPIRED_STATUSES = new Set([
 const CONFIRMED_OAUTH_EXPIRED_ERRORS = new Set([
   'invalid_grant',
   'invalid_token',
+  'invalid_client',
+  'unauthorized_client',
 ]);
+
+class JwtClientIdMismatchError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'JwtClientIdMismatchError';
+  }
+}
 
 export interface ValidatedEveSsoJwt {
   characterId: string;
@@ -108,13 +117,13 @@ export async function decodeAndValidateEveSsoJwt(
   const payload = await EveSsoJwtPayloadSchema.parseAsync(payloadUnparsed);
 
   if (payload.azp !== undefined && payload.azp !== clientId) {
-    throw new Error('JWT azp claim does not match client ID.');
+    throw new JwtClientIdMismatchError('JWT azp claim does not match client ID.');
   }
 
   if (payload.aud !== undefined) {
     const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
     if (!audiences.includes(clientId)) {
-      throw new Error('JWT aud claim does not include client ID.');
+      throw new JwtClientIdMismatchError('JWT aud claim does not include client ID.');
     }
   }
 
@@ -214,7 +223,15 @@ export async function fetchNewToken(
       throw new Error('Invalid JSON response from EVE SSO token endpoint.');
     }
     const refreshData: EsiTokenRefreshResponse = await EsiTokenRefreshResponseSchema.parseAsync(rawData);
-    const { scopes } = await decodeAndValidateEveSsoJwt(refreshData.access_token, clientId, characterId);
+    let scopes: string[];
+    try {
+      ({ scopes } = await decodeAndValidateEveSsoJwt(refreshData.access_token, clientId, characterId));
+    } catch (jwtErr) {
+      if (jwtErr instanceof JwtClientIdMismatchError) {
+        throw new OAuthExpiredError(characterId, jwtErr.message);
+      }
+      throw jwtErr;
+    }
     
     return {
       accessToken: refreshData.access_token,

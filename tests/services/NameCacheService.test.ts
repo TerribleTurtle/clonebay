@@ -166,5 +166,17 @@ describe('NameCacheService', () => {
     expect(idbKeyval.update).not.toHaveBeenCalled();
     expect(idbKeyval.del).not.toHaveBeenCalled();
   });
+
+  it('hydrates IndexedDB cache once per live NameCacheService instance and reuses memory cache on subsequent lookups', async () => {
+    vi.mocked(idbKeyval.get).mockResolvedValueOnce({ 60003760: 'Jita IV - Moon 4' });
+
+    const first = await service.resolveIdsToNames([60003760]);
+    const second = await service.resolveIdsToNames([60003760]);
+
+    expect(first).toEqual({ 60003760: 'Jita IV - Moon 4' });
+    expect(second).toEqual({ 60003760: 'Jita IV - Moon 4' });
+    expect(idbKeyval.get).toHaveBeenCalledTimes(1);
+    expect(mockEsiService.universe.resolveNames).not.toHaveBeenCalled();
+  });
 });
 

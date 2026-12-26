@@ -1,6 +1,6 @@
 import { HttpInterceptor } from './http/httpClient';
 
-const MAX_CONCURRENT_REQUESTS = 5;
+export const MAX_CONCURRENT_REQUESTS = 12;
 
 export class EsiQueue {
   private activeRequests = 0;

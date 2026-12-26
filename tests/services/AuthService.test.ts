@@ -12,6 +12,7 @@ import {
 } from '../../src/config/scopePacks';
 import { CsrfError, SessionDataError, SsoError } from '../../src/errors/AuthErrors';
 import { useBoundStore } from '../../src/store/useBoundStore';
+import { useSettingsStore } from '../../src/store/useSettingsStore';
 import { DEFAULT_OFFLINE_STATUS } from '../../src/store/slices/types';
 
 vi.mock('../../src/services/esi/ssoClient', () => ({
@@ -23,6 +24,7 @@ describe('AuthService', () => {
     vi.clearAllMocks();
     sessionStorage.clear();
     await clearAuthDictionary();
+    useSettingsStore.getState().resetToDefaults();
     useBoundStore.getState().clearAll();
     vi.stubEnv('NEXT_PUBLIC_EVE_CLIENT_ID', 'test-client-id');
     window.history.replaceState(null, '', '/auth/callback?code=secret-code&state=expected-state');
@@ -261,6 +263,126 @@ describe('AuthService', () => {
         ...INTEL_COMMS_SCOPES,
         ...CORP_DIRECTOR_SCOPES,
       ]);
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        writable: true,
+        value: originalLocation,
+      });
+    }
+  });
+
+  it('seeds brand-new pilots immediately into useBoundStore and flushes persistence on callback, plus reports cross-account mismatch feedback', async () => {
+    const flushSpy = vi.spyOn(StatePersistenceService, 'flush');
+    sessionStorage.setItem('oauth_state', 'expected-state');
+    sessionStorage.setItem('code_verifier', 'expected-verifier');
+    sessionStorage.setItem(
+      'oauth_pending_target',
+      JSON.stringify({
+        characterId: '2112345679',
+        characterName: 'Target Alt',
+        hasRequestedPacks: false,
+      })
+    );
+
+    vi.mocked(exchangeCodeForToken).mockResolvedValueOnce({
+      accessToken: 'fresh-access',
+      refreshToken: 'fresh-refresh',
+      expiresIn: 1199,
+      characterId: '2112345678',
+      characterName: 'Other Account Alt',
+      scopes: [...CORE_CHORES_SCOPES],
+    });
+
+    await AuthService.handleCallback('secret-code', 'expected-state', null, null);
+
+    expect(useBoundStore.getState().characters['2112345678']).toMatchObject({
+      name: 'Other Account Alt',
+      authExpired: false,
+      grantedScopes: [...CORE_CHORES_SCOPES],
+    });
+    expect(flushSpy).toHaveBeenCalled();
+    expect(sessionStorage.getItem('oauth_pending_target')).toBeNull();
+    const rawFeedback = sessionStorage.getItem('oauth_auth_feedback');
+    expect(rawFeedback).not.toBeNull();
+    expect(JSON.parse(rawFeedback ?? '{}')).toMatchObject({
+      type: 'warning',
+      title: 'Authorized Other Account Alt',
+      description: expect.stringContaining('Target Alt'),
+    });
+  });
+
+  it('clears stale oauth_pending_target on Add Pilot login so abandoned Re-Auth does not leak warning toasts', async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: {
+        ...originalLocation,
+        href: '',
+        origin: 'https://clonebay.terribleturtles.dev',
+        search: '',
+      },
+    });
+
+    try {
+      sessionStorage.setItem(
+        'oauth_pending_target',
+        JSON.stringify({
+          characterId: '2112345679',
+          characterName: 'Abandoned Target',
+          hasRequestedPacks: true,
+        })
+      );
+
+      await AuthService.startLogin();
+
+      expect(sessionStorage.getItem('oauth_pending_target')).toBeNull();
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        writable: true,
+        value: originalLocation,
+      });
+    }
+  });
+
+  it('does not leak live pilots into useBoundStore during handleCallback while Mock Mode is active', async () => {
+    useSettingsStore.getState().setMockMode(true);
+    sessionStorage.setItem('oauth_state', 'expected-state');
+    sessionStorage.setItem('code_verifier', 'expected-verifier');
+
+    vi.mocked(exchangeCodeForToken).mockResolvedValueOnce({
+      accessToken: 'live-access',
+      refreshToken: 'live-refresh',
+      expiresIn: 1199,
+      characterId: '2112345678',
+      characterName: 'Live Pilot',
+      scopes: [...CORE_CHORES_SCOPES],
+    });
+
+    await AuthService.handleCallback('secret-code', 'expected-state', null, null);
+
+    expect((await getAuthDictionary())['2112345678']?.characterName).toBe('Live Pilot');
+    expect(useBoundStore.getState().characters['2112345678']).toBeUndefined();
+  });
+
+  it('ignores non-numeric or unknown characterId query params so crafted links cannot spoof auth target toasts', async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: {
+        ...originalLocation,
+        href: '',
+        origin: 'https://clonebay.terribleturtles.dev',
+        search: '?characterId=Visit%20evil.example',
+      },
+    });
+
+    try {
+      await AuthService.startLogin();
+      expect(sessionStorage.getItem('oauth_pending_target')).toBeNull();
     } finally {
       Object.defineProperty(window, 'location', {
         configurable: true,

@@ -113,6 +113,34 @@ describe('pollingLoop', () => {
     }
   });
 
+  it('emits AUTH_SYNC with characters metadata (characterId, characterName, scopes) when IndexedDB has pilots', async () => {
+    vi.mocked(get).mockResolvedValue({
+      '12345': {
+        accessToken: 'tok-1',
+        refreshToken: 'ref-1',
+        characterName: 'Alpha Main',
+        scopes: ['esi-skills.read_skillqueue.v1'],
+      },
+    });
+    server.use(http.get('https://esi.evetech.net/*', () => HttpResponse.json([], { status: 200 })));
+
+    await startPollingAndSettle(false);
+
+    expect(mockPostMessage).toHaveBeenCalledWith({
+      type: 'AUTH_SYNC',
+      payload: {
+        authenticatedIds: ['12345'],
+        characters: [
+          {
+            characterId: '12345',
+            characterName: 'Alpha Main',
+            scopes: ['esi-skills.read_skillqueue.v1'],
+          },
+        ],
+      },
+    });
+  });
+
   const mockIdbAuthEntry = (getTokens: () => { accessToken: string; refreshToken: string }) => {
     mockStagedAuthDict(() => singlePilotDict(getTokens().accessToken, getTokens().refreshToken));
   };

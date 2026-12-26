@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { z } from 'zod';
 import { http, HttpResponse } from 'msw';
+import { MAX_CONCURRENT_REQUESTS } from '../src/utils/esiQueue';
 import { fetchEsi, esiAuthInterceptor, checkDailyDowntime, resetGlobalPauseForTests, getAdjustedNow, resetQueueForTests } from '../src/services/esi/esiClient';
 import { addOrUpdateCharacter, getAuthDictionary } from '../src/auth/AuthRepository';
 import { OAuthExpiredError } from '../src/errors/AuthErrors';
@@ -187,7 +188,7 @@ describe('ESI Client', () => {
     expect(adjustedNow).toBeCloseTo(serverTime.getTime(), -2); // close to server time
   });
 
-  it('should enforce MAX_CONCURRENT_REQUESTS = 5', async () => {
+  it(`should enforce MAX_CONCURRENT_REQUESTS = ${MAX_CONCURRENT_REQUESTS}`, async () => {
     const date = new Date(Date.UTC(MOCK_YEAR, 1, 1, NON_DOWNTIME_HOUR, 0, 0));
     vi.setSystemTime(date);
 
@@ -207,30 +208,25 @@ describe('ESI Client', () => {
       })
     );
 
-    // Fire 6 requests instantly
-    const requests = Array.from({ length: 6 }).map(() => fetchEsi({
+    const totalRequests = MAX_CONCURRENT_REQUESTS + 1;
+    const requests = Array.from({ length: totalRequests }).map(() => fetchEsi({
       url: 'https://esi.evetech.net/latest/characters/2112345678/skillqueue/',
       accessToken: 'dummy-token',
       characterId: '2112345678',
       schema: z.unknown()
     }));
 
-    // Let the event loop process initial fetch calls
     await new Promise(resolve => setTimeout(resolve, 50));
     
-    // Only 5 should have hit the MSW handler because the 6th is queued by MAX_CONCURRENT_REQUESTS
-    expect(handlerCalls).toBe(5);
+    expect(handlerCalls).toBe(MAX_CONCURRENT_REQUESTS);
 
-    // Unblock the MSW handlers
     unblockRequests!();
 
-    // Advance timers enough for MSW and fetch to settle
     await new Promise(resolve => setTimeout(resolve, 100));
 
     await Promise.all(requests);
 
-    // Now all 6 should have hit the handler
-    expect(handlerCalls).toBe(6);
+    expect(handlerCalls).toBe(totalRequests);
   });
 
   it('should handle HTTP 304 Not Modified when cached data is available', async () => {

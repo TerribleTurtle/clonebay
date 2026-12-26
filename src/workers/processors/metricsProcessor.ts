@@ -99,38 +99,10 @@ export async function processMetrics(context: EsiMetricsContext) {
     const location = locationResult?.data ?? undefined;
     const ship = shipResult?.data ?? undefined;
 
-    let locationName = undefined;
-    let stationName = undefined;
-    let shipTypeName = undefined;
-
-    if (locationId) {
-      if (isMockMode) {
-        locationName = MOCK_SYSTEM_NAMES[locationId] ?? `System ${locationId}`;
-      } else {
-        locationName = await fetchSdeSystem(locationId).catch((err) => {
-          logger.error(`Failed to fetch SDE system name for ${locationId}`, err);
-          throw err;
-        });
-      }
-    }
-
     const nameCache = context.nameCache ?? new NameCacheService(esiService.universe, !isMockMode);
-    
-    if (stationId) {
-      const resolved = await nameCache.resolveIdsToNames([stationId]).catch((err) => {
-        logger.error(`Failed to resolve station id ${stationId}`, err);
-        throw err;
-      });
-      stationName = resolved[stationId];
-    }
-
-    if (ship?.ship_type_id) {
-      const resolvedShip = await nameCache.resolveIdsToNames([ship.ship_type_id]).catch((err) => {
-        logger.error(`Failed to resolve ship type id ${ship.ship_type_id}`, err);
-        throw err;
-      });
-      shipTypeName = resolvedShip[ship.ship_type_id];
-    }
+    const idsToResolve: number[] = [];
+    if (stationId) idsToResolve.push(stationId);
+    if (ship?.ship_type_id) idsToResolve.push(ship.ship_type_id);
 
     const clones = clonesResult?.data ?? undefined;
     const fatigue = fatigueResult?.data ?? undefined;
@@ -158,9 +130,29 @@ export async function processMetrics(context: EsiMetricsContext) {
     const mailStatus = canReadMail ? calculateMailStatus(mail?.total_unread_count) : 'Offline';
     const cloneStatus = canReadClones ? calculateCloneStatus(clones?.last_clone_jump_date, now) : 'Offline';
 
-    const clonesContext = canReadClones ? await buildClonesContext(clones || { jump_clones: [] }, nameCache) : undefined;
-    const mailContext = canReadMail ? await buildMailContext(charId, esiService, accessToken, nameCache) : undefined;
-    const spContext = canReadSkills ? await buildSpContext(charId, totalSp, unallocatedSp, esiService, accessToken) : undefined;
+    const [locationName, resolvedStationAndShip, clonesContext, mailContext, spContext] =
+      await Promise.all([
+        locationId
+          ? isMockMode
+            ? Promise.resolve(MOCK_SYSTEM_NAMES[locationId] ?? `System ${locationId}`)
+            : fetchSdeSystem(locationId).catch((err) => {
+                logger.error(`Failed to fetch SDE system name for ${locationId}`, err);
+                throw err;
+              })
+          : Promise.resolve(undefined),
+        idsToResolve.length > 0
+          ? nameCache.resolveIdsToNames(idsToResolve).catch((err) => {
+              logger.error(`Failed to resolve station/ship ids ${idsToResolve.join(', ')}`, err);
+              throw err;
+            })
+          : Promise.resolve<Record<number, string>>({}),
+        canReadClones ? buildClonesContext(clones || { jump_clones: [] }, nameCache) : Promise.resolve(undefined),
+        canReadMail ? buildMailContext(charId, esiService, accessToken, nameCache) : Promise.resolve(undefined),
+        canReadSkills ? buildSpContext(charId, totalSp, unallocatedSp, esiService, accessToken) : Promise.resolve(undefined),
+      ]);
+
+    const stationName = stationId ? resolvedStationAndShip[stationId] : undefined;
+    const shipTypeName = ship?.ship_type_id ? resolvedStationAndShip[ship.ship_type_id] : undefined;
 
     postMessage({
       type: "ESI_METRICS_UPDATE",

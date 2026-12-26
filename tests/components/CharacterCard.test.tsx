@@ -152,7 +152,7 @@ describe('CharacterCard', () => {
     expect(alert).toHaveTextContent(/OAuth Session Expired/i);
     expect(alert).toHaveTextContent(/Cached data is stale/i);
     const reauthLink = screen.getByRole('link', { name: /Re-Auth/i });
-    expect(reauthLink).toHaveAttribute('href', '/auth/login');
+    expect(reauthLink).toHaveAttribute('href', '/auth/login?characterId=char-1');
   });
 
   it('does not render OAuth Session Expired alert when authExpired is false', () => {

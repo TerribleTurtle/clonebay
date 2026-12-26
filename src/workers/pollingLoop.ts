@@ -145,11 +145,29 @@ async function pollData(
     : Object.keys(authDict);
 
   if (!isMockMode) {
-    workerContext.postMessage({ type: 'AUTH_SYNC', payload: { authenticatedIds: characterIds } });
     if (characterIds.length === 0) {
+      workerContext.postMessage({ type: 'AUTH_SYNC', payload: { authenticatedIds: [] } });
       logger.info("ESI Worker: No auth tokens found in indexedDB.");
       return;
     }
+    const characters = characterIds
+      .map((id) => {
+        const entry = authDict[id];
+        if (!entry?.characterName) return null;
+        return {
+          characterId: id,
+          characterName: entry.characterName,
+          ...(entry.scopes !== undefined ? { scopes: entry.scopes } : {}),
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+    workerContext.postMessage({
+      type: 'AUTH_SYNC',
+      payload: {
+        authenticatedIds: characterIds,
+        ...(characters.length > 0 ? { characters } : {}),
+      },
+    });
   }
 
   const characterPromises = characterIds.map(async (charId) => {

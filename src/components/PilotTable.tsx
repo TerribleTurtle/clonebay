@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from '../lib/navigation';
 import type { CharacterStatus, StatusLight } from '../schemas/storage';
 import type { PilotSeverity, PilotSummary } from '../utils/fleetSummary';
 import { formatCompactIsk, formatLiveCountdown } from '../utils/formatters';
@@ -195,6 +196,15 @@ export const PilotTable: React.FC<PilotTableProps> = ({
 
                 <td className="py-2.5 px-3 text-right whitespace-nowrap">
                   <div className="inline-flex items-center gap-1.5">
+                    {status.authExpired && (
+                      <Link
+                        href={`/auth/login?characterId=${encodeURIComponent(pilot.characterId)}`}
+                        aria-label={`Re-Auth ${pilot.displayName}`}
+                        className="border border-status-yellow bg-status-yellow/20 px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold text-status-yellow hover:bg-status-yellow/30 transition-colors min-h-[32px] inline-flex items-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-yellow"
+                      >
+                        Re-Auth
+                      </Link>
+                    )}
                     <button
                       type="button"
                       onClick={() => onInspect(pilot.characterId)}

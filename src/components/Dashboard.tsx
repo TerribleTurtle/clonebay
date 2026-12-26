@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { toast } from '../hooks/use-toast';
 import { useEsiWorkerManager } from '../hooks/useEsiWorkerManager';
 import { useNowMs } from '../hooks/useNowMs';
-import { useAppRouter } from '../lib/navigation';
+import { Link, useAppRouter } from '../lib/navigation';
 import { CharacterService } from '../services/CharacterService';
 import { useBoundStore } from '../store/useBoundStore';
 import { useCharacterConfigStore } from '../store/useCharacterConfigStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { summarizeFleet, type FleetSortKey } from '../utils/fleetSummary';
 import { logger } from '../utils/logger';
+import { consumeAuthFeedback } from '../utils/PkceStorage';
 import { CharacterCard } from './CharacterCard';
 import { CommandBar, type DashboardViewMode } from './CommandBar';
 import { OnboardingHero } from './OnboardingHero';
@@ -15,6 +17,7 @@ import { PilotDetailDrawer } from './PilotDetailDrawer';
 import { PilotTable } from './PilotTable';
 
 const DEFAULT_DASHBOARD_TITLE = 'Clone Bay | Unofficial Multibox Command Center';
+const AUTH_WARNING_TOAST_MS = 9000;
 
 const subscribeNoop = () => () => {};
 const getClientMountedSnapshot = () => true;
@@ -53,8 +56,24 @@ export const Dashboard: React.FC = () => {
   );
 
   const nowMs = useNowMs(pilots.length > 0);
+  const expiredPilots = useMemo(
+    () => (isMockMode ? [] : pilots.filter((pilot) => characters[pilot.characterId]?.authExpired)),
+    [isMockMode, pilots, characters]
+  );
   const activeDrawerId =
     selectedCharacterId && selectedCharacterId in characters ? selectedCharacterId : null;
+
+  useEffect(() => {
+    const feedback = consumeAuthFeedback();
+    if (feedback) {
+      toast({
+        type: feedback.type,
+        title: feedback.title,
+        ...(feedback.description ? { description: feedback.description } : {}),
+        ...(feedback.type === 'warning' ? { duration: AUTH_WARNING_TOAST_MS } : {}),
+      });
+    }
+  }, []);
 
   useEffect(() => {
     if (totals.urgentCount > 0) {
@@ -118,6 +137,38 @@ export const Dashboard: React.FC = () => {
         onAddPilot={() => router.push('/auth/login')}
         onToggleDemo={toggleMockMode}
       />
+
+      {expiredPilots.length > 0 && (
+        <section
+          role="region"
+          aria-label="Pilots requiring re-authentication"
+          className="border border-status-yellow/60 bg-status-yellow/10 p-3 sm:p-4 mb-4 flex flex-col gap-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-status-yellow">
+                {expiredPilots.length}{' '}
+                {expiredPilots.length === 1 ? 'pilot needs' : 'pilots need'} EVE SSO Re-Auth
+              </p>
+              <p className="font-sans text-xs text-zinc-300 mt-0.5">
+                CCP keeps your last EVE account signed in. Use Switch Account on CCP&apos;s screen
+                if a pilot is on a different account.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {expiredPilots.map((pilot) => (
+                <Link
+                  key={pilot.characterId}
+                  href={`/auth/login?characterId=${encodeURIComponent(pilot.characterId)}`}
+                  className="border border-status-yellow bg-eve-void px-3 py-1.5 font-mono text-xs font-semibold text-status-yellow hover:bg-status-yellow/20 transition-colors min-h-[36px] inline-flex items-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-yellow"
+                >
+                  Re-Auth {pilot.displayName}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {pilots.length === 0 ? (
         <div

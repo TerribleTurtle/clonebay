@@ -214,9 +214,12 @@ export class StatePersistenceService {
     this.cleanup();
 
     if (typeof window !== 'undefined') {
+      const handlePageHide = () => this.flush();
       window.addEventListener('storage', this.handleStorageEvent);
-      this.unsubscribes.push(() =>
-        window.removeEventListener('storage', this.handleStorageEvent)
+      window.addEventListener('pagehide', handlePageHide);
+      this.unsubscribes.push(
+        () => window.removeEventListener('storage', this.handleStorageEvent),
+        () => window.removeEventListener('pagehide', handlePageHide)
       );
     }
 

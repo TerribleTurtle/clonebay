@@ -122,6 +122,17 @@ export const WorkerOutboundMessageSchema = z.discriminatedUnion('type', [
       payload: z
         .object({
           authenticatedIds: z.array(z.string().min(1)),
+          characters: z
+            .array(
+              z
+                .object({
+                  characterId: z.string().min(1),
+                  characterName: z.string().min(1),
+                  scopes: z.array(z.string()).optional(),
+                })
+                .strict()
+            )
+            .optional(),
         })
         .strict(),
     })
