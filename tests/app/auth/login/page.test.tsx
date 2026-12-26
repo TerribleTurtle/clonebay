@@ -6,6 +6,7 @@ import { addOrUpdateCharacter, clearAuthDictionary } from '../../../../src/auth/
 import {
   CORE_CHORES_SCOPES,
   CORP_DIRECTOR_SCOPES,
+  ESI_SCOPE,
   INTEL_COMMS_SCOPES,
 } from '../../../../src/config/scopePacks';
 import { ESI_SCOPES } from '../../../../src/auth/esiAuth';
@@ -13,8 +14,16 @@ import * as Pkce from '../../../../src/auth/pkce';
 import * as PkceStorage from '../../../../src/utils/PkceStorage';
 import * as EsiAuth from '../../../../src/auth/esiAuth';
 
+let mockSearchParams = new URLSearchParams();
+
 vi.mock('../../../../src/lib/navigation', () => ({
   useAppRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useQueryParams: () => mockSearchParams,
+  Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
 describe('LoginPage', () => {
@@ -22,6 +31,7 @@ describe('LoginPage', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    mockSearchParams = new URLSearchParams();
     await clearAuthDictionary();
     Object.defineProperty(window, 'location', {
       configurable: true,
@@ -55,8 +65,20 @@ describe('LoginPage', () => {
     vi.unstubAllEnvs();
   });
 
-  it('generates PKCE challenge, stores state/verifier, and redirects to EVE SSO with correct scopes', async () => {
+  it('shows pre-flight scope picker for first-time Connect, generates PKCE challenge, and redirects to EVE SSO on Continue', async () => {
     render(<LoginPage />);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Connect EVE Character/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText(ESI_SCOPE.MANAGE_PLANETS)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Verify OpSec & Scopes/i })).toHaveAttribute(
+      'href',
+      '/trust'
+    );
+    expect(window.location.href).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: /Continue to CCP \(7 scopes\)/i }));
 
     await waitFor(() => {
       expect(window.location.href).toContain('https://login.eveonline.com/v2/oauth/authorize');
@@ -75,6 +97,7 @@ describe('LoginPage', () => {
   });
 
   it('shows the scope-pack Re-Auth picker for an existing pilot and allows downgrading to Core Chores only', async () => {
+    mockSearchParams = new URLSearchParams('characterId=2112345678');
     Object.defineProperty(window, 'location', {
       configurable: true,
       writable: true,
@@ -103,12 +126,10 @@ describe('LoginPage', () => {
     expect(window.location.href).toBe('');
     expect(screen.getByRole('button', { name: /Continue to CCP \(15 scopes\)/i })).toBeInTheDocument();
 
-    // Uncheck Corp Director -> 12 scopes
     const corpCheckbox = screen.getByLabelText(/Corp Director/i);
     fireEvent.click(corpCheckbox);
     expect(screen.getByRole('button', { name: /Continue to CCP \(12 scopes\)/i })).toBeInTheDocument();
 
-    // One-click Core Chores Only -> 7 scopes
     fireEvent.click(screen.getByRole('button', { name: /Core Chores Only \(7 scopes\)/i }));
 
     await waitFor(() => {

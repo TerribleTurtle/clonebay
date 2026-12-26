@@ -29,24 +29,10 @@
   --status-yellow: 232 168 56;
   --status-green: 56 178 122;
   --status-offline: 133 140 154;
-  --status-cyan: 92 200 255;
 
   /* Motion Standards */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-
-  /* Legacy aliases retained temporarily until Waves 2-4 complete token migration */
-  --color-void-black: 17 19 22;
-  --color-cryo: 92 200 255;
-  --color-bio: 56 178 122;
-  --color-tactical: 232 168 56;
-  --color-critical: 240 96 88;
-  --eve-bg: 216 13% 8%;
-  --eve-panel: 218 14% 11%;
-  --eve-border: 221 15% 20%;
-  --eve-void: 216 13% 8%;
-  --eve-tactical: 220 15% 16%;
-  --eve-cryo: 200 100% 68%;
 }
 
 @layer base {
@@ -169,6 +155,12 @@ dialog.cb-drawer[open] {
       transform: scale(0.96);
     }
   }
+}
+
+/* Deferred off-screen diagnostic log rows */
+.cb-log-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 28px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -73,7 +73,9 @@ describe('Dashboard', () => {
 
   it('renders onboarding hero with Try Demo Fleet when no pilots are connected', () => {
     renderDashboard();
-    expect(screen.getByText(/5-second chore radar/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: /Track skill queues, PI, and industry/i })
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Connect EVE Character/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Try Demo Fleet/i })).toBeInTheDocument();
   });

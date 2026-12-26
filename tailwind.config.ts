@@ -45,18 +45,6 @@ const config: Config = {
           yellow: "rgb(var(--status-yellow) / <alpha-value>)",
           red: "rgb(var(--status-red) / <alpha-value>)",
           offline: "rgb(var(--status-offline) / <alpha-value>)",
-          cyan: "rgb(var(--status-cyan) / <alpha-value>)",
-        },
-        // Legacy aliases retained temporarily until Waves 2-4 complete token migration
-        eve: {
-          void: "rgb(var(--surface-canvas) / <alpha-value>)",
-          cryo: "rgb(var(--accent-interactive) / <alpha-value>)",
-          bio: "rgb(var(--status-green) / <alpha-value>)",
-          tactical: "rgb(var(--surface-elevated) / <alpha-value>)",
-          critical: "rgb(var(--status-red) / <alpha-value>)",
-          bg: "rgb(var(--surface-canvas) / <alpha-value>)",
-          panel: "rgb(var(--surface-panel) / <alpha-value>)",
-          border: "rgb(var(--border-subtle) / <alpha-value>)",
         },
       },
     },

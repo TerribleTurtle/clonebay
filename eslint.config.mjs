@@ -337,14 +337,6 @@ const eslintConfig = defineConfig([
     }
   },
   {
-    files: [
-      "src/routes/AuthLoginPage.tsx",
-    ],
-    rules: {
-      "jsx-a11y/label-has-associated-control": "warn",
-    },
-  },
-  {
     files: ["src/schemas/**/*.ts"],
     rules: {
       "functional/immutable-data": "error"

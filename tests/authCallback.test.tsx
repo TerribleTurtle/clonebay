@@ -145,10 +145,14 @@ describe('Auth Callback', () => {
     expect(sessionStorage.getItem('oauth_state')).toBeNull();
     expect(sessionStorage.getItem('code_verifier')).toBeNull();
 
-    const recoveryButton = screen.getByRole('button', { name: /Return to Terminal/i });
+    const recoveryButton = screen.getByRole('button', { name: /Return to Fleet/i });
     fireEvent.click(recoveryButton);
     expect(mockReplace).toHaveBeenCalledWith('/');
     expect(mockPush).not.toHaveBeenCalled();
+
+    const retryButton = screen.getByRole('button', { name: /Try Again/i });
+    fireEvent.click(retryButton);
+    expect(mockReplace).toHaveBeenCalledWith('/auth/login');
   });
 
   it('rejects unauthenticated or CSRF-mismatched ?error query params before rendering or logging error_description', async () => {

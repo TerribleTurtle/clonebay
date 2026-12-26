@@ -44,27 +44,44 @@ function CallbackLogic() {
 
   if (error) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center text-status-red">
-        <h1 className="mb-4 text-2xl font-sans font-bold uppercase tracking-wider border-b border-status-red pb-2">
-          Authentication Failed
-        </h1>
-        <p className="max-w-md text-center font-mono text-sm mb-6">{error}</p>
-        <Button
-          onClick={() => router.replace('/')}
-          variant="destructive"
-          className="px-6 py-2 uppercase tracking-widest text-sm"
+      <div className="flex flex-1 items-center justify-center py-6">
+        <div
+          role="alert"
+          className="w-full max-w-lg border border-status-red/60 bg-panel p-6 space-y-4 rounded-none"
         >
-          Return to Terminal
-        </Button>
+          <h1 className="text-xl font-sans font-semibold text-status-red">
+            Authentication Failed
+          </h1>
+          <p className="font-mono text-xs text-ink-primary break-words">{error}</p>
+          <p className="font-sans text-xs text-ink-secondary leading-relaxed">
+            Start a fresh sign-in from Clone Bay so a new PKCE challenge is generated. If CCP SSO is
+            unreachable, check whether EVE Online daily downtime (11:00 to 11:15 UTC) is underway.
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5 pt-2">
+            <Button variant="primary" onClick={() => router.replace('/auth/login')}>
+              Try Again
+            </Button>
+            <Button variant="secondary" onClick={() => router.replace('/')}>
+              Return to Fleet
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center font-mono">
-      <div className="mb-4 h-8 w-8 animate-spin rounded-none border-t-2 border-l-2 border-status-cyan"></div>
-      <p className="uppercase tracking-widest text-sm text-status-cyan">
-        Verifying Authorization Protocols...
+    <div
+      className="flex flex-1 flex-col items-center justify-center gap-3 font-mono"
+      role="status"
+      aria-live="polite"
+    >
+      <div
+        className="h-7 w-7 border-2 border-accent border-t-transparent motion-safe:animate-spin"
+        aria-hidden="true"
+      />
+      <p className="text-xs uppercase tracking-wider text-ink-secondary">
+        Completing EVE SSO sign-in…
       </p>
     </div>
   );
@@ -76,8 +93,8 @@ export default function AuthCallbackPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex flex-1 items-center justify-center">
-          <p>Loading...</p>
+        <div className="flex flex-1 items-center justify-center font-mono text-xs text-ink-secondary">
+          <p>Completing EVE SSO sign-in…</p>
         </div>
       }
     >

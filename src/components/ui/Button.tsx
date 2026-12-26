@@ -1,13 +1,6 @@
 import React from 'react';
 
-export type ButtonVariant =
-  | 'primary'
-  | 'secondary'
-  | 'destructive'
-  | 'ghost'
-  | 'default'
-  | 'warning'
-  | 'success';
+export type ButtonVariant = 'primary' | 'secondary' | 'destructive' | 'ghost';
 
 export type ButtonSize = 'sm' | 'md';
 
@@ -28,16 +21,10 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     'bg-accent text-canvas border border-accent font-semibold hover:bg-accent-hover hover:border-accent-hover',
   secondary:
     'bg-panel text-ink-primary border border-control hover:bg-elevated hover:border-accent/70',
-  default:
-    'bg-panel text-ink-primary border border-control hover:bg-elevated hover:border-accent/70',
   destructive:
     'bg-transparent text-status-red border border-status-red/60 hover:bg-status-red/15 hover:border-status-red',
   ghost:
     'bg-transparent text-ink-secondary border border-transparent hover:text-ink-primary hover:bg-elevated',
-  warning:
-    'bg-transparent text-status-yellow border border-status-yellow/60 hover:bg-status-yellow/15 hover:border-status-yellow',
-  success:
-    'bg-accent text-canvas border border-accent font-semibold hover:bg-accent-hover hover:border-accent-hover',
 };
 
 export function Button({

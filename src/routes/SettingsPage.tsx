@@ -1,6 +1,12 @@
+import { useRef } from 'react';
 import { Button } from '../components/ui/Button';
+import { Input } from '../components/ui/Input';
+import { StatusGlyph } from '../components/ui/StatusGlyph';
+import { toast } from '../hooks/use-toast';
 import { useDataWipe } from '../hooks/useDataWipe';
+import { Link } from '../lib/navigation';
 import { type RouteMetadata, useDocumentMetadata } from '../lib/routeMetadata';
+import { formatCompactIsk } from '../utils/formatters';
 import { useSettingsForm } from './settings/useSettingsForm';
 
 export const metadata: RouteMetadata = {
@@ -13,174 +19,276 @@ export const metadata: RouteMetadata = {
   },
 };
 
+const BUILT_IN_RULES = [
+  {
+    domain: 'Skill Queue',
+    red: 'Empty queue or under 24 hours remaining',
+    yellow: '1 to 3 days remaining',
+    green: 'More than 3 days queued',
+  },
+  {
+    domain: 'Planetary Interaction',
+    red: 'Extractor stopped/expired, storage 100% full, or unrouted materials',
+    yellow: 'Extractor ending under 12 hours or storage above 85%',
+    green: 'All extractors active over 12 hours and storage nominal',
+  },
+  {
+    domain: 'Industry Jobs',
+    red: 'Job ready for delivery, paused, or empty manufacturing slot',
+    yellow: 'Active job completing in under 12 hours',
+    green: 'All manufacturing slots active over 12 hours',
+  },
+] as const;
+
 export default function SettingsPage() {
   useDocumentMetadata(metadata);
   const { handleWipeData } = useDataWipe();
-  const { mounted, draftSettings, setDraftSettings, errors, handleSave, settings } =
+  const { mounted, draftSettings, setDraftSettings, isDirty, errors, handleSave, settings } =
     useSettingsForm();
+  const yellowInputRef = useRef<HTMLInputElement>(null);
+  const redInputRef = useRef<HTMLInputElement>(null);
 
   if (!mounted) {
     return null;
   }
 
-  return (
-    <div className="w-full flex-1 font-mono text-zinc-300 bg-eve-void p-4 md:p-8">
-      <div className="flex flex-col mb-8 border-b border-eve-border pb-4">
-        <h1 className="text-2xl font-sans font-bold tracking-wider uppercase text-eve-cryo">
-          System Configuration
-        </h1>
-        <p className="text-zinc-500 mt-2 text-sm uppercase tracking-wider">
-          OpSec Clearance: Administrator
-        </p>
-      </div>
+  const onFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const outcome = handleSave();
+    if (!outcome.ok) {
+      if (outcome.firstErrorField === 'walletYellowThreshold') {
+        yellowInputRef.current?.focus();
+      } else {
+        redInputRef.current?.focus();
+      }
+      return;
+    }
+    toast({
+      type: 'success',
+      title: 'Settings Saved',
+      description: 'Global wallet alert thresholds updated locally.',
+    });
+  };
 
-      <div className="max-w-2xl space-y-8">
-        {/* Threshold Settings */}
-        <section className="space-y-4" aria-labelledby="threshold-heading">
+  const onResetDefaults = () => {
+    settings.resetToDefaults();
+    toast({
+      type: 'default',
+      title: 'Defaults Restored',
+      description: 'Wallet thresholds reset to 500M Yellow and 100M Red.',
+    });
+  };
+
+  return (
+    <div className="w-full max-w-3xl mx-auto space-y-8 text-ink-primary font-sans">
+      <header className="border-b border-line pb-4 flex flex-wrap items-baseline justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink-primary">Settings</h1>
+          <p className="mt-1 text-sm text-ink-secondary">
+            Configure global wallet alert thresholds, inspect alert rules, and manage local browser
+            storage.
+          </p>
+        </div>
+        <Link
+          href="/debug"
+          className="min-h-[36px] inline-flex items-center px-3 rounded-sm border border-control bg-panel font-mono text-xs uppercase tracking-wider text-ink-secondary hover:border-accent hover:text-accent transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          Diagnostic Logs
+        </Link>
+      </header>
+
+      <section className="space-y-3" aria-labelledby="threshold-heading">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2
             id="threshold-heading"
-            className="text-2xl font-sans font-bold tracking-wider uppercase text-status-yellow border-b border-zinc-800 pb-2"
+            className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-primary"
           >
-            Global Thresholds
+            Global Wallet Thresholds
           </h2>
-          <p className="text-sm text-zinc-400">
-            Set the ISK balances that trigger Yellow and Red wallet alerts
-            across your characters.
-          </p>
+          {isDirty && (
+            <span className="font-mono text-[11px] uppercase tracking-wider text-accent">
+              Unsaved changes
+            </span>
+          )}
+        </div>
+        <p className="text-sm text-ink-secondary max-w-[65ch]">
+          Set the default ISK balances that trigger Yellow and Red wallet alerts. Individual pilots
+          can override these values in the Pilot Drawer.
+        </p>
 
-          <div className="flex flex-col gap-6 bg-eve-tactical border border-eve-border p-4 md:p-6 shadow-glow-cyan">
-            <div className="flex flex-col gap-2 relative">
+        <form
+          onSubmit={onFormSubmit}
+          noValidate
+          className="flex flex-col gap-5 bg-panel border border-line p-5 rounded-none"
+        >
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="yellow-thresh"
-                className="text-sm tracking-wider uppercase text-eve-cryo"
+                className="font-mono text-xs uppercase tracking-wider text-status-yellow"
               >
                 Wallet ISK Warning (Yellow)
               </label>
-              <input
-                id="yellow-thresh"
-                type="number"
-                value={draftSettings.walletYellowThreshold}
-                onChange={(e) =>
-                  setDraftSettings((prev) => ({
-                    ...prev,
-                    walletYellowThreshold: Number(e.target.value),
-                  }))
-                }
-                aria-invalid={!!errors['walletYellowThreshold']}
-                aria-describedby={
-                  errors['walletYellowThreshold']
-                    ? 'yellow-thresh-error'
-                    : undefined
-                }
-                className={`bg-eve-void border rounded-none px-4 py-3 text-zinc-100 focus:outline-none focus:border-eve-cryo focus:shadow-glow-cyan transition-all ${
-                  errors['walletYellowThreshold']
-                    ? 'border-status-red focus:border-status-red focus:shadow-glow-red'
-                    : 'border-zinc-700 hover:border-zinc-500'
-                }`}
-              />
-              {errors['walletYellowThreshold'] && (
-                <p
-                  id="yellow-thresh-error"
-                  role="alert"
-                  className="text-status-red text-sm mt-1 flex items-center gap-2"
-                >
-                  <span className="w-2 h-2 bg-status-red animate-pulse" />
-                  {errors['walletYellowThreshold']}
-                </p>
-              )}
+              <span className="font-mono text-xs text-ink-secondary tabular-nums">
+                {Number.isFinite(draftSettings.walletYellowThreshold) &&
+                draftSettings.walletYellowThreshold >= 0
+                  ? `= ${formatCompactIsk(draftSettings.walletYellowThreshold)} ISK`
+                  : '--'}
+              </span>
             </div>
+            <Input
+              ref={yellowInputRef}
+              id="yellow-thresh"
+              name="walletYellowThreshold"
+              type="number"
+              inputMode="numeric"
+              autoComplete="off"
+              min="0"
+              tabularNums
+              value={draftSettings.walletYellowThreshold}
+              onChange={(e) =>
+                setDraftSettings((prev) => ({
+                  ...prev,
+                  walletYellowThreshold: Number(e.target.value),
+                }))
+              }
+              aria-invalid={Boolean(errors['walletYellowThreshold'])}
+              aria-describedby={errors['walletYellowThreshold'] ? 'yellow-thresh-error' : undefined}
+            />
+            {errors['walletYellowThreshold'] && (
+              <p
+                id="yellow-thresh-error"
+                role="alert"
+                className="text-status-red text-xs mt-1 flex items-center gap-1.5"
+              >
+                <StatusGlyph status="red" size="sm" />
+                <span>{errors['walletYellowThreshold']}</span>
+              </p>
+            )}
+          </div>
 
-            <div className="flex flex-col gap-2 relative">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="red-thresh"
-                className="text-sm tracking-wider uppercase text-eve-cryo"
+                className="font-mono text-xs uppercase tracking-wider text-status-red"
               >
                 Wallet ISK Critical (Red)
               </label>
-              <input
-                id="red-thresh"
-                type="number"
-                value={draftSettings.walletRedThreshold}
-                onChange={(e) =>
-                  setDraftSettings((prev) => ({
-                    ...prev,
-                    walletRedThreshold: Number(e.target.value),
-                  }))
-                }
-                aria-invalid={!!errors['walletRedThreshold']}
-                aria-describedby={
-                  errors['walletRedThreshold'] ? 'red-thresh-error' : undefined
-                }
-                className={`bg-eve-void border rounded-none px-4 py-3 text-zinc-100 focus:outline-none focus:border-eve-cryo focus:shadow-glow-cyan transition-all ${
-                  errors['walletRedThreshold']
-                    ? 'border-status-red focus:border-status-red focus:shadow-glow-red'
-                    : 'border-zinc-700 hover:border-zinc-500'
-                }`}
-              />
-              {errors['walletRedThreshold'] && (
-                <p
-                  id="red-thresh-error"
-                  role="alert"
-                  className="text-status-red text-sm mt-1 flex items-center gap-2"
-                >
-                  <span className="w-2 h-2 bg-status-red animate-pulse" />
-                  {errors['walletRedThreshold']}
-                </p>
-              )}
+              <span className="font-mono text-xs text-ink-secondary tabular-nums">
+                {Number.isFinite(draftSettings.walletRedThreshold) &&
+                draftSettings.walletRedThreshold >= 0
+                  ? `= ${formatCompactIsk(draftSettings.walletRedThreshold)} ISK`
+                  : '--'}
+              </span>
             </div>
-
-            <div className="pt-4 flex flex-col sm:flex-row justify-between items-center gap-4 border-t border-eve-border/50">
-              <Button
-                onClick={handleSave}
-                variant="default"
-                className="w-full sm:w-auto text-sm font-bold rounded-none border border-eve-cryo/50 hover:bg-eve-cryo/10 hover:border-eve-cryo focus:ring-0 uppercase tracking-widest"
-              >
-                Save Settings
-              </Button>
-              <Button
-                onClick={() => settings.resetToDefaults()}
-                variant="ghost"
-                className="w-full sm:w-auto text-xs rounded-none text-zinc-500 hover:text-zinc-300 uppercase tracking-widest"
-              >
-                Reset to Defaults
-              </Button>
-            </div>
-          </div>
-        </section>
-
-        {/* Data Management */}
-        <section
-          className="space-y-4 pt-4"
-          aria-labelledby="data-management-heading"
-        >
-          <h2
-            id="data-management-heading"
-            className="text-2xl font-sans font-bold tracking-wider uppercase text-status-red border-b border-zinc-800 pb-2 flex items-center gap-3"
-          >
-            <span className="w-3 h-3 bg-status-red border border-status-red/50 animate-pulse" />
-            Data Management
-          </h2>
-          <p className="text-sm text-zinc-400">
-            Clone Bay has no backend, so your SSO tokens, cached ESI responses,
-            and settings live only in this browser. You can clear all of them
-            here.
-          </p>
-
-          <div className="bg-eve-tactical border border-status-red/50 p-4 md:p-6 shadow-glow-red">
-            <Button
-              onClick={() =>
-                handleWipeData(
-                  'WARNING: This will wipe all SSO tokens and ESI cache. You will need to log back in. Continue?'
-                )
+            <Input
+              ref={redInputRef}
+              id="red-thresh"
+              name="walletRedThreshold"
+              type="number"
+              inputMode="numeric"
+              autoComplete="off"
+              min="0"
+              tabularNums
+              value={draftSettings.walletRedThreshold}
+              onChange={(e) =>
+                setDraftSettings((prev) => ({
+                  ...prev,
+                  walletRedThreshold: Number(e.target.value),
+                }))
               }
-              variant="destructive"
-              className="w-full py-4 rounded-none border border-status-red hover:bg-status-red/20 focus:ring-0 uppercase tracking-[0.2em] font-bold shadow-glow-red hover:shadow-glow-red transition-all"
-            >
-              Initiate Total Local Data Wipe
+              aria-invalid={Boolean(errors['walletRedThreshold'])}
+              aria-describedby={errors['walletRedThreshold'] ? 'red-thresh-error' : undefined}
+            />
+            {errors['walletRedThreshold'] && (
+              <p
+                id="red-thresh-error"
+                role="alert"
+                className="text-status-red text-xs mt-1 flex items-center gap-1.5"
+              >
+                <StatusGlyph status="red" size="sm" />
+                <span>{errors['walletRedThreshold']}</span>
+              </p>
+            )}
+          </div>
+
+          <div className="pt-4 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 border-t border-line">
+            <Button type="submit" variant="primary">
+              Save Settings
+            </Button>
+            <Button type="button" variant="ghost" onClick={onResetDefaults}>
+              Reset to Defaults
             </Button>
           </div>
-        </section>
-      </div>
+        </form>
+      </section>
+
+      <section className="space-y-3" aria-labelledby="alert-rules-heading">
+        <h2
+          id="alert-rules-heading"
+          className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-primary"
+        >
+          Built-In Alert Rules
+        </h2>
+        <div className="border border-line bg-panel divide-y divide-line rounded-none">
+          {BUILT_IN_RULES.map((rule) => (
+            <div key={rule.domain} className="p-4 space-y-2">
+              <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-primary">
+                {rule.domain}
+              </h3>
+              <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                <div className="border border-line bg-canvas p-2.5 rounded-sm space-y-1">
+                  <dt className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase text-status-red">
+                    <StatusGlyph status="red" size="sm" />
+                    <span>Red</span>
+                  </dt>
+                  <dd className="text-ink-secondary leading-relaxed">{rule.red}</dd>
+                </div>
+                <div className="border border-line bg-canvas p-2.5 rounded-sm space-y-1">
+                  <dt className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase text-status-yellow">
+                    <StatusGlyph status="yellow" size="sm" />
+                    <span>Yellow</span>
+                  </dt>
+                  <dd className="text-ink-secondary leading-relaxed">{rule.yellow}</dd>
+                </div>
+                <div className="border border-line bg-canvas p-2.5 rounded-sm space-y-1">
+                  <dt className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase text-status-green">
+                    <StatusGlyph status="green" size="sm" />
+                    <span>Green</span>
+                  </dt>
+                  <dd className="text-ink-secondary leading-relaxed">{rule.green}</dd>
+                </div>
+              </dl>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-3" aria-labelledby="data-management-heading">
+        <h2
+          id="data-management-heading"
+          className="font-mono text-xs font-semibold uppercase tracking-wider text-status-red"
+        >
+          Data Management
+        </h2>
+        <div className="bg-panel border border-status-red/50 p-5 space-y-4 rounded-none">
+          <p className="text-sm text-ink-secondary max-w-[65ch] leading-relaxed">
+            Clone Bay has no backend server. Your EVE SSO tokens, cached ESI responses, per-pilot
+            overrides, and diagnostic logs live only inside this browser.
+          </p>
+          <Button
+            variant="destructive"
+            onClick={() =>
+              void handleWipeData(
+                'WARNING: This will wipe all SSO tokens and ESI cache. You will need to log back in. Continue?'
+              )
+            }
+          >
+            Wipe All Local Browser Data
+          </Button>
+        </div>
+      </section>
     </div>
   );
 }

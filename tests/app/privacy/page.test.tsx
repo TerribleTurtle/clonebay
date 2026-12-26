@@ -51,9 +51,8 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/oauth_state/)).toBeInTheDocument();
     expect(screen.getByText(/code_verifier/)).toBeInTheDocument();
 
-    // Wipe mechanics: debounce cancellation + all 4 Zustand stores + action labels
-    expect(screen.getByText(/Execute Terminal Wipe/i)).toBeInTheDocument();
-    expect(screen.getByText(/Initiate Total Local Data Wipe/i)).toBeInTheDocument();
+    // Wipe mechanics: debounce cancellation + all 4 Zustand stores + standardized wipe label
+    expect(screen.getAllByText(/Wipe All Local Browser Data/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/debounced persistence timers/i)).toBeInTheDocument();
     expect(screen.getByText(/useBoundStore/)).toBeInTheDocument();
     expect(screen.getByText(/useCharacterConfigStore/)).toBeInTheDocument();

@@ -14,19 +14,24 @@ export default function NotFoundPage() {
   useDocumentMetadata(metadata);
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center font-mono text-zinc-300 p-6">
-      <h1 className="mb-3 text-2xl font-sans font-bold uppercase tracking-wider text-status-yellow border-b border-eve-border pb-2">
-        404 // Signal Lost
-      </h1>
-      <p className="mb-6 text-xs text-zinc-400 uppercase tracking-wider text-center">
-        Requested navigation vector does not exist on this terminal.
-      </p>
-      <Link
-        href="/"
-        className="border border-status-cyan bg-status-cyan/10 hover:bg-status-cyan/20 text-status-cyan px-6 py-2 uppercase tracking-widest text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-cyan"
-      >
-        Return to Terminal
-      </Link>
+    <div className="flex flex-1 flex-col items-center justify-center text-ink-primary py-12 text-center space-y-4">
+      <div className="max-w-md w-full border border-line bg-panel p-6 sm:p-8 space-y-4 rounded-none">
+        <h1 className="text-2xl font-sans font-semibold tracking-tight text-ink-primary">
+          404: Page Not Found
+        </h1>
+        <p className="text-sm text-ink-secondary leading-relaxed">
+          The requested page does not exist in Clone Bay. Return to the fleet dashboard to monitor
+          your pilots.
+        </p>
+        <div className="pt-2">
+          <Link
+            href="/"
+            className="min-h-[44px] inline-flex items-center justify-center px-5 py-2 rounded-sm bg-accent text-canvas font-mono text-xs font-semibold uppercase tracking-wider hover:bg-accent-hover transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+          >
+            Return to Fleet
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }
