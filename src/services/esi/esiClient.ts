@@ -224,7 +224,11 @@ async function refreshAndRetry(
     if (!req.context.characterId) {
       throw new Error("Missing characterId for token refresh");
     }
-    refreshed = await refreshAccessTokenWithMetadata(req.context.characterId, req.context.accessToken);
+    refreshed = await refreshAccessTokenWithMetadata(
+      req.context.characterId,
+      req.context.accessToken,
+      getAdjustedNow()
+    );
   } catch (refreshError) {
     logger.error('Failed to refresh token:', refreshError);
     throw refreshError;

@@ -1,4 +1,9 @@
-import { addOrUpdateCharacter, getAuthDictionary } from "@/auth/AuthRepository";
+import {
+  addOrUpdateCharacter,
+  clearAuthDictionary,
+  getAuthDictionary,
+  StorageError,
+} from "@/auth/AuthRepository";
 import { withCharacterRefreshLock } from "@/auth/tokenRefresh";
 import {
   getPkceState,
@@ -83,6 +88,9 @@ async function resolveExistingCharacterContext(
     return { scopes, ...(resolvedName ? { characterName: resolvedName } : {}) };
   } catch (err) {
     logger.error(`Failed to read existing scopes for character ${characterId}`, err);
+    if (err instanceof StorageError) {
+      throw err;
+    }
     return { scopes: [], ...(storeName ? { characterName: storeName } : {}) };
   }
 }
@@ -93,6 +101,27 @@ function scrubCallbackUrl(): void {
 }
 
 export class AuthService {
+  static isStorageError(error: unknown): boolean {
+    return error instanceof StorageError;
+  }
+
+  static async resetCorruptedAuthStorage(): Promise<void> {
+    StatePersistenceService.bumpWipeEpoch();
+    WorkerService.getManager().stop();
+    clearPkceData();
+    await clearAuthDictionary();
+    if (!useSettingsStore.getState().isMockMode) {
+      const boundState = useBoundStore.getState();
+      const charIds = Object.keys(boundState.characters);
+      for (const charId of charIds) {
+        boundState.updateCharacterStatus(charId, { authExpired: true });
+      }
+      if (charIds.length > 0) {
+        StatePersistenceService.flush();
+      }
+    }
+  }
+
   /**
    * Exchanges an authorization code for an access token, verifying PKCE.
    * Throws AuthErrors on failure.
@@ -161,6 +190,11 @@ export class AuthService {
           characterName,
           ...(scopes !== undefined ? { scopes } : {}),
         });
+
+        if (StatePersistenceService.getWipeEpoch() !== wipeEpochAtStart) {
+          await clearAuthDictionary();
+          throw new SessionDataError("Session was wiped during authentication. Please sign in again.");
+        }
 
         if (!useSettingsStore.getState().isMockMode) {
           useBoundStore.getState().updateCharacterStatus(characterId, {
@@ -260,6 +294,12 @@ export class AuthService {
     clearPkceData();
     setPkceState(state);
     setCodeVerifier(codeVerifier);
+    if (getPkceState() !== state || getCodeVerifier() !== codeVerifier) {
+      clearPkceData();
+      throw new SessionDataError(
+        "Browser blocked sessionStorage required for EVE SSO PKCE verification. Enable site storage and try again."
+      );
+    }
     if (resolvedOptions.characterId && existingContext.characterName) {
       setPendingAuthTarget({
         characterId: resolvedOptions.characterId,

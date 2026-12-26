@@ -1,5 +1,9 @@
 import { type CharacterAuth, getAuthDictionary, StorageError, updateExistingCharacter } from './AuthRepository';
-import { fetchNewToken } from './esiAuth';
+import {
+  ExpiredAccessTokenWithRotatedRefreshError,
+  fetchNewToken,
+  JwtExpiredError,
+} from './esiAuth';
 import { OAuthExpiredError } from '../errors/AuthErrors';
 
 const REFRESH_TIMEOUT_MS = 15000;
@@ -102,19 +106,72 @@ async function persistRefreshedTokens(
   return { accessToken: updated.accessToken, fromNetwork: casMatched };
 }
 
+async function persistRotatedRefreshTokenOnly(
+  characterId: string,
+  expectedRefreshToken: string,
+  rotatedRefreshToken: string,
+  signal?: AbortSignal
+): Promise<void> {
+  assertNotAborted(signal);
+  try {
+    await updateExistingCharacter(characterId, (current) => {
+      assertNotAborted(signal);
+      if (current.refreshToken !== expectedRefreshToken) {
+        return current;
+      }
+      return {
+        ...current,
+        refreshToken: rotatedRefreshToken,
+      };
+    });
+  } catch (error) {
+    if (error instanceof StorageError && error.originalError instanceof RefreshAbortedError) {
+      throw error.originalError;
+    }
+    throw error;
+  }
+}
+
 async function fetchAndPersistRefresh(
   characterId: string,
   refreshTokenToUse: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  referenceNowMs?: number
 ): Promise<RefreshAccessTokenResult> {
-  const { accessToken, refreshToken, scopes } = await fetchNewToken(characterId, refreshTokenToUse, signal);
-  return await persistRefreshedTokens(characterId, refreshTokenToUse, accessToken, refreshToken, scopes, signal);
+  try {
+    const { accessToken, refreshToken, scopes } = await fetchNewToken(
+      characterId,
+      refreshTokenToUse,
+      signal,
+      referenceNowMs
+    );
+    return await persistRefreshedTokens(
+      characterId,
+      refreshTokenToUse,
+      accessToken,
+      refreshToken,
+      scopes,
+      signal
+    );
+  } catch (error) {
+    if (error instanceof ExpiredAccessTokenWithRotatedRefreshError) {
+      await persistRotatedRefreshTokenOnly(
+        characterId,
+        refreshTokenToUse,
+        error.rotatedRefreshToken,
+        signal
+      );
+      throw new JwtExpiredError(error.message);
+    }
+    throw error;
+  }
 }
 
 async function executeRefresh(
   characterId: string,
   entry: InFlightRefresh,
-  signal: AbortSignal
+  signal: AbortSignal,
+  referenceNowMs?: number
 ): Promise<RefreshAccessTokenResult> {
   const auth = await readCharacterAuth(characterId, signal);
   if (!entry.forceRefresh && !entry.failedTokens.has(auth.accessToken)) {
@@ -126,7 +183,7 @@ async function executeRefresh(
   entry.didFetchNetwork = true;
 
   try {
-    return await fetchAndPersistRefresh(characterId, usedRefreshToken, signal);
+    return await fetchAndPersistRefresh(characterId, usedRefreshToken, signal, referenceNowMs);
   } catch (error) {
     assertNotAborted(signal);
     const isRotationCandidate =
@@ -138,7 +195,12 @@ async function executeRefresh(
         if (latestAuth.accessToken !== initialAccessToken && !entry.failedTokens.has(latestAuth.accessToken)) {
           return { accessToken: latestAuth.accessToken, fromNetwork: false };
         }
-        return await fetchAndPersistRefresh(characterId, latestAuth.refreshToken, signal);
+        return await fetchAndPersistRefresh(
+          characterId,
+          latestAuth.refreshToken,
+          signal,
+          referenceNowMs
+        );
       }
     }
     throw error;
@@ -147,7 +209,8 @@ async function executeRefresh(
 
 export async function refreshAccessTokenWithMetadata(
   characterId: string,
-  failedAccessToken?: string
+  failedAccessToken?: string,
+  referenceNowMs?: number
 ): Promise<RefreshAccessTokenResult> {
   const existing = refreshPromises[characterId];
   if (existing) {
@@ -161,7 +224,7 @@ export async function refreshAccessTokenWithMetadata(
       (failedAccessToken === undefined && !existing.didFetchNetwork) ||
       (failedAccessToken !== undefined && sharedResult.accessToken === failedAccessToken)
     ) {
-      return refreshAccessTokenWithMetadata(characterId, failedAccessToken);
+      return refreshAccessTokenWithMetadata(characterId, failedAccessToken, referenceNowMs);
     }
     return sharedResult;
   }
@@ -185,7 +248,7 @@ export async function refreshAccessTokenWithMetadata(
 
   const lockTask = withCharacterRefreshLock(
     characterId,
-    () => executeRefresh(characterId, entry, abortController.signal),
+    () => executeRefresh(characterId, entry, abortController.signal, referenceNowMs),
     abortController.signal
   );
 
@@ -205,8 +268,13 @@ export async function refreshAccessTokenWithMetadata(
 
 export async function refreshAccessToken(
   characterId: string,
-  failedAccessToken?: string
+  failedAccessToken?: string,
+  referenceNowMs?: number
 ): Promise<string> {
-  const result = await refreshAccessTokenWithMetadata(characterId, failedAccessToken);
+  const result = await refreshAccessTokenWithMetadata(
+    characterId,
+    failedAccessToken,
+    referenceNowMs
+  );
   return result.accessToken;
 }

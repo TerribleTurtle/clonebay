@@ -799,6 +799,153 @@ describe('esiAuth', () => {
         OAuthExpiredError
       );
     });
+
+    it('accepts fresh refresh JWT under +25m fast client clock using server Date header or referenceNowMs', async () => {
+      const realServerNowSec = 1800000000;
+      const fastClientNowSec = realServerNowSec + 25 * 60;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(fastClientNowSec * 1000));
+
+      try {
+        await addOrUpdateCharacter('char-skew', {
+          accessToken: 'old-access',
+          refreshToken: 'refresh-r1',
+          characterName: 'Skew Pilot',
+        });
+
+        // 1. Server Date header calibrates exp check even when local clock is +25m fast
+        const serverJwt = buildValidRefreshJwt('char-skew', 'skew-date-jwt', {
+          exp: realServerNowSec + 1200,
+        });
+        vi.mocked(global.fetch).mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              ...mockOauth,
+              access_token: serverJwt,
+              refresh_token: 'refresh-r2',
+            }),
+            {
+              status: 200,
+              headers: { Date: new Date(realServerNowSec * 1000).toUTCString() },
+            }
+          )
+        );
+
+        const refreshedViaHeader = await refreshAccessToken('char-skew', 'old-access');
+        expect(refreshedViaHeader).toBe(serverJwt);
+        expect((await getAuthDictionary())['char-skew']?.refreshToken).toBe('refresh-r2');
+
+        // 2. Explicit referenceNowMs (from ESI getAdjustedNow()) calibrates exp check when Date header is absent
+        const adjustedJwt = buildValidRefreshJwt('char-skew', 'skew-adjusted-jwt', {
+          exp: realServerNowSec + 1200,
+        });
+        vi.mocked(global.fetch).mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              ...mockOauth,
+              access_token: adjustedJwt,
+              refresh_token: 'refresh-r3',
+            }),
+            { status: 200 }
+          )
+        );
+
+        const refreshedViaArg = await refreshAccessToken(
+          'char-skew',
+          serverJwt,
+          realServerNowSec * 1000
+        );
+        expect(refreshedViaArg).toBe(adjustedJwt);
+        expect((await getAuthDictionary())['char-skew']?.refreshToken).toBe('refresh-r3');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('persists rotated single-use refresh_token R2 before rejecting an expired access_token when iss/aud/sub are valid, and never persists on invalid claims', async () => {
+      const realServerNowSec = 1800000000;
+      const fastClientNowSec = realServerNowSec + 25 * 60;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(fastClientNowSec * 1000));
+
+      try {
+        await addOrUpdateCharacter('char-rot', {
+          accessToken: 'old-access',
+          refreshToken: 'refresh-r1',
+          characterName: 'Rotating Pilot',
+        });
+
+        // Invalid sub must NEVER persist rotated refresh_token even when exp is also expired
+        vi.mocked(global.fetch).mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              ...mockOauth,
+              access_token: buildValidRefreshJwt('char-other', 'wrong-sub-expired', {
+                exp: realServerNowSec + 1200,
+              }),
+              refresh_token: 'attacker-refresh',
+            }),
+            { status: 200 }
+          )
+        );
+        await expect(refreshAccessToken('char-rot', 'old-access')).rejects.toThrow('sub');
+        expect((await getAuthDictionary())['char-rot']?.refreshToken).toBe('refresh-r1');
+
+        // Valid iss/aud/azp/sub with exp <= local clock (no Date header / no referenceNowMs):
+        // must persist R2 while keeping accessToken unchanged, and still reject with expired error
+        const expiredByFastClockJwt = buildValidRefreshJwt('char-rot', 'expired-by-skew', {
+          exp: realServerNowSec + 1200,
+        });
+        vi.mocked(global.fetch).mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              ...mockOauth,
+              access_token: expiredByFastClockJwt,
+              refresh_token: 'refresh-r2',
+            }),
+            { status: 200 }
+          )
+        );
+
+        const expiredErr = await refreshAccessToken('char-rot', 'old-access').catch(
+          (e: unknown) => e
+        );
+        assertIsError(expiredErr);
+        expect(expiredErr.message).toContain('expired');
+        expect('rotatedRefreshToken' in expiredErr).toBe(false);
+        expect((await getAuthDictionary())['char-rot']).toEqual({
+          accessToken: 'old-access',
+          refreshToken: 'refresh-r2',
+          characterName: 'Rotating Pilot',
+        });
+
+        // Subsequent retry uses persisted R2 (not consumed R1) and succeeds once server Date arrives
+        const recoveredJwt = buildValidRefreshJwt('char-rot', 'recovered-after-r2', {
+          exp: realServerNowSec + 1200,
+        });
+        vi.mocked(global.fetch).mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              ...mockOauth,
+              access_token: recoveredJwt,
+              refresh_token: 'refresh-r3',
+            }),
+            {
+              status: 200,
+              headers: { Date: new Date(realServerNowSec * 1000).toUTCString() },
+            }
+          )
+        );
+
+        const recovered = await refreshAccessToken('char-rot', 'old-access');
+        expect(recovered).toBe(recoveredJwt);
+        const lastFetchInit = vi.mocked(global.fetch).mock.calls.at(-1)?.[1];
+        expect(String(lastFetchInit?.body)).toContain('refresh_token=refresh-r2');
+        expect((await getAuthDictionary())['char-rot']?.refreshToken).toBe('refresh-r3');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });
 

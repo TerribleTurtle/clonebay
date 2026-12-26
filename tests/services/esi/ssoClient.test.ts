@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { exchangeCodeForToken } from '../../../src/services/esi/ssoClient';
+import { resetGlobalPauseForTests, updateClockDrift } from '../../../src/services/esi/esiRateLimit';
 import { EveSsoJwtPayloadSchema } from '../../../src/schemas/auth';
 import mockOauth from '../../fixtures/mockOauth.json';
 
@@ -12,12 +13,14 @@ describe('ssoClient', () => {
   const NOW_SEC = 1717424000;
 
   beforeEach(() => {
+    resetGlobalPauseForTests();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(NOW_SEC * 1000));
     vi.stubGlobal('fetch', vi.fn());
   });
 
   afterEach(() => {
+    resetGlobalPauseForTests();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -200,6 +203,61 @@ describe('ssoClient', () => {
       'https://login.eveonline.com/v2/oauth/token',
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
+  });
+
+  it('validates JWT exp against server Date header and getAdjustedNow() under +25m fast client clock', async () => {
+    const serverNowSec = NOW_SEC;
+    const fastClientNowSec = serverNowSec + 25 * 60;
+    vi.setSystemTime(new Date(fastClientNowSec * 1000));
+
+    // 1. Fresh sign-in with CCP Date header succeeds despite +25m fast local clock
+    const validResponse = {
+      ...mockOauth,
+      access_token: createMockToken(buildValidPayload({ exp: serverNowSec + 1200 })),
+    };
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify(validResponse), {
+        status: 200,
+        headers: { Date: new Date(serverNowSec * 1000).toUTCString() },
+      })
+    );
+
+    const resultWithDate = await exchangeCodeForToken(
+      mockCode,
+      mockCodeVerifier,
+      mockClientId,
+      mockRedirectUri
+    );
+    expect(resultWithDate.characterId).toBe('123456');
+
+    // 2. Exact Zero Boundary still rejects when exp === serverNowSec
+    const zeroExpResponse = {
+      ...mockOauth,
+      access_token: createMockToken(buildValidPayload({ exp: serverNowSec })),
+    };
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify(zeroExpResponse), {
+        status: 200,
+        headers: { Date: new Date(serverNowSec * 1000).toUTCString() },
+      })
+    );
+    await expect(
+      exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri)
+    ).rejects.toThrow('expired');
+
+    // 3. Without Date header, pre-calibrated getAdjustedNow() still allows valid token under +25m skew
+    resetGlobalPauseForTests();
+    updateClockDrift(new Date(serverNowSec * 1000).toUTCString());
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify(validResponse), { status: 200 })
+    );
+    const resultViaAdjustedNow = await exchangeCodeForToken(
+      mockCode,
+      mockCodeVerifier,
+      mockClientId,
+      mockRedirectUri
+    );
+    expect(resultViaAdjustedNow.characterId).toBe('123456');
   });
 });
 
