@@ -41,7 +41,7 @@ describe('App SPA client routing, trailing slashes, metadata & zodCspConfig boot
     }> = [
       {
         url: '/',
-        heading: /Track skill queues, PI, and industry/i,
+        heading: /^Ops Desk$/i,
         expectedTitle: 'Clone Bay | Unofficial Multibox Command Center',
         expectedRobots: null,
       },

@@ -192,6 +192,20 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!isWorkbenchRoute(pathname)) return;
+    const nextParams = new URLSearchParams();
+    if (statusFilter !== 'all') nextParams.set('filter', statusFilter);
+    if (explicitPilotId && explicitPilotId in characters) {
+      nextParams.set('pilot', explicitPilotId);
+    }
+    const nextSearch = nextParams.toString();
+    const currentSearch = queryParams.toString();
+    if (nextSearch !== currentSearch) {
+      router.replace(nextSearch ? `${pathname}?${nextSearch}` : pathname);
+    }
+  }, [pathname, statusFilter, explicitPilotId, characters, queryParams, router]);
+
+  useEffect(() => {
     if (!isWorkbenchRoute(pathname) || isPreviewMode) return;
     document.title =
       totals.urgentCount > 0 ? `(${totals.urgentCount}!) Clone Bay` : DEFAULT_DASHBOARD_TITLE;
