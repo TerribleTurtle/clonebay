@@ -51,7 +51,7 @@ function CallbackLogic() {
     const confirmed = await requestConfirm({
       title: 'Reset Corrupted Auth Storage',
       description:
-        'This clears all stored EVE OAuth tokens from this browser so you can sign in again. You will need to re-authenticate your pilots with CCP.',
+        'This clears all stored EVE OAuth tokens and cached ESI game data from this browser so you can sign in again. You will need to re-authenticate your pilots with CCP.',
       confirmLabel: 'Reset Auth Storage',
       cancelLabel: 'Cancel',
       variant: 'destructive',

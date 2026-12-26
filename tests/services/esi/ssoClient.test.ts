@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { decodeAndValidateEveSsoJwt } from '../../../src/auth/esiAuth';
 import { exchangeCodeForToken } from '../../../src/services/esi/ssoClient';
-import { resetGlobalPauseForTests, updateClockDrift } from '../../../src/services/esi/esiRateLimit';
+import { getAdjustedNow, resetGlobalPauseForTests } from '../../../src/services/esi/esiRateLimit';
 import { EveSsoJwtPayloadSchema } from '../../../src/schemas/auth';
 import mockOauth from '../../fixtures/mockOauth.json';
 
@@ -135,13 +136,17 @@ describe('ssoClient', () => {
     ).rejects.toThrow('azp or aud');
   });
 
-  it('enforces Exact Zero Boundary on JWT exp claim (exp <= nowSec rejects, exp > nowSec passes)', async () => {
-    mockTokenResponse(buildValidPayload({ exp: NOW_SEC }));
+  it('enforces Exact Zero Boundary on JWT exp claim (exp <= iat/nowSec rejects, exp > iat/nowSec passes)', async () => {
+    mockTokenResponse(buildValidPayload({ iat: NOW_SEC, exp: NOW_SEC }));
     await expect(
       exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri)
     ).rejects.toThrow('expired');
 
-    mockTokenResponse(buildValidPayload({ exp: NOW_SEC + 1 }));
+    await expect(
+      decodeAndValidateEveSsoJwt(createMockToken(buildValidPayload({ exp: NOW_SEC })), mockClientId)
+    ).rejects.toThrow('expired');
+
+    mockTokenResponse(buildValidPayload({ iat: NOW_SEC, exp: NOW_SEC + 1 }));
     const validAtPlusOne = await exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri);
     expect(validAtPlusOne.characterId).toBe('123456');
   });
@@ -205,59 +210,44 @@ describe('ssoClient', () => {
     );
   });
 
-  it('validates JWT exp against server Date header and getAdjustedNow() under +25m fast client clock', async () => {
+  it('accepts fresh sign-in JWT under +25m fast client clock without Date header by deriving CCP time from exp - expires_in', async () => {
     const serverNowSec = NOW_SEC;
     const fastClientNowSec = serverNowSec + 25 * 60;
     vi.setSystemTime(new Date(fastClientNowSec * 1000));
 
-    // 1. Fresh sign-in with CCP Date header succeeds despite +25m fast local clock
+    // Fresh sign-in with NO Date header (real browser CORS behavior) succeeds via exp - expires_in
     const validResponse = {
       ...mockOauth,
-      access_token: createMockToken(buildValidPayload({ exp: serverNowSec + 1200 })),
+      expires_in: 1200,
+      access_token: createMockToken(
+        buildValidPayload({ iat: serverNowSec, exp: serverNowSec + 1200 })
+      ),
     };
     vi.mocked(fetch).mockResolvedValueOnce(
-      new Response(JSON.stringify(validResponse), {
-        status: 200,
-        headers: { Date: new Date(serverNowSec * 1000).toUTCString() },
-      })
+      new Response(JSON.stringify(validResponse), { status: 200 })
     );
 
-    const resultWithDate = await exchangeCodeForToken(
+    const result = await exchangeCodeForToken(
       mockCode,
       mockCodeVerifier,
       mockClientId,
       mockRedirectUri
     );
-    expect(resultWithDate.characterId).toBe('123456');
+    expect(result.characterId).toBe('123456');
+    expect(Math.floor(getAdjustedNow() / 1000)).toBe(serverNowSec);
 
-    // 2. Exact Zero Boundary still rejects when exp === serverNowSec
+    // Exact Zero Boundary still rejects when exp === iat even with expires_in > 0 and no Date header
     const zeroExpResponse = {
       ...mockOauth,
-      access_token: createMockToken(buildValidPayload({ exp: serverNowSec })),
+      expires_in: 1200,
+      access_token: createMockToken(buildValidPayload({ iat: serverNowSec, exp: serverNowSec })),
     };
     vi.mocked(fetch).mockResolvedValueOnce(
-      new Response(JSON.stringify(zeroExpResponse), {
-        status: 200,
-        headers: { Date: new Date(serverNowSec * 1000).toUTCString() },
-      })
+      new Response(JSON.stringify(zeroExpResponse), { status: 200 })
     );
     await expect(
       exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri)
     ).rejects.toThrow('expired');
-
-    // 3. Without Date header, pre-calibrated getAdjustedNow() still allows valid token under +25m skew
-    resetGlobalPauseForTests();
-    updateClockDrift(new Date(serverNowSec * 1000).toUTCString());
-    vi.mocked(fetch).mockResolvedValueOnce(
-      new Response(JSON.stringify(validResponse), { status: 200 })
-    );
-    const resultViaAdjustedNow = await exchangeCodeForToken(
-      mockCode,
-      mockCodeVerifier,
-      mockClientId,
-      mockRedirectUri
-    );
-    expect(resultViaAdjustedNow.characterId).toBe('123456');
   });
 });
 

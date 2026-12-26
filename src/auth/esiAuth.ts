@@ -53,18 +53,27 @@ export class ExpiredAccessTokenWithRotatedRefreshError extends Error {
   }
 }
 
-function parseServerDateMs(dateHeader: string | null): number | undefined {
+export interface ValidatedEveSsoJwt {
+  characterId: string;
+  characterName: string;
+  scopes: string[];
+  exp: number;
+  derivedServerNowMs?: number;
+}
+
+export interface ValidateEveSsoJwtOptions {
+  expectedCharacterId?: string;
+  referenceNowMs?: number;
+  tokenResponseExpiresInSec?: number;
+  trustFreshTokenClock?: boolean;
+}
+
+export function parseServerDateMs(dateHeader: string | null): number | undefined {
   if (!dateHeader) {
     return undefined;
   }
   const parsedMs = new Date(dateHeader).getTime();
   return Number.isFinite(parsedMs) ? parsedMs : undefined;
-}
-
-export interface ValidatedEveSsoJwt {
-  characterId: string;
-  characterName: string;
-  scopes: string[];
 }
 
 export function normalizeJwtScopes(scp: string | readonly string[] | undefined): string[] {
@@ -136,8 +145,7 @@ export function extractJwtScopes(accessToken: string): string[] | null {
 export async function decodeAndValidateEveSsoJwt(
   accessToken: string,
   clientId: string,
-  expectedCharacterId?: string,
-  referenceNowMs?: number
+  options: ValidateEveSsoJwtOptions = {}
 ): Promise<ValidatedEveSsoJwt> {
   const payloadUnparsed = decodeJwtPayloadObject(accessToken);
   const payload = await EveSsoJwtPayloadSchema.parseAsync(payloadUnparsed);
@@ -164,27 +172,54 @@ export async function decodeAndValidateEveSsoJwt(
   const characterId = payload.sub.slice(CHARACTER_SUB_PREFIX.length);
   const characterName = payload.name;
 
-  if (expectedCharacterId !== undefined) {
-    if (!expectedCharacterId || characterId !== expectedCharacterId || !characterName) {
+  if (options.expectedCharacterId !== undefined) {
+    if (!options.expectedCharacterId || characterId !== options.expectedCharacterId || !characterName) {
       throw new Error('JWT sub claim does not match expected character ID.');
     }
   } else if (!characterId || !/^\d+$/.test(characterId) || !characterName) {
     throw new Error("Missing 'sub' or 'name' claims in token payload.");
   }
 
-  const effectiveNowMs =
-    referenceNowMs !== undefined && Number.isFinite(referenceNowMs)
-      ? referenceNowMs
-      : Date.now();
-  const referenceNowSec = Math.floor(effectiveNowMs / MS_PER_SECOND);
-  if (payload.exp <= referenceNowSec) {
+  if (payload.iat !== undefined && payload.exp <= payload.iat) {
     throw new JwtExpiredError('JWT token has expired.');
+  }
+
+  let derivedServerNowMs: number | undefined;
+  if (options.referenceNowMs !== undefined && Number.isFinite(options.referenceNowMs)) {
+    const referenceNowSec = Math.floor(options.referenceNowMs / MS_PER_SECOND);
+    if (payload.exp <= referenceNowSec) {
+      throw new JwtExpiredError('JWT token has expired.');
+    }
+    derivedServerNowMs = options.referenceNowMs;
+  } else if (
+    options.tokenResponseExpiresInSec !== undefined &&
+    Number.isFinite(options.tokenResponseExpiresInSec) &&
+    options.tokenResponseExpiresInSec > 0
+  ) {
+    const serverNowSec = payload.exp - options.tokenResponseExpiresInSec;
+    if (payload.exp <= serverNowSec) {
+      throw new JwtExpiredError('JWT token has expired.');
+    }
+    if (serverNowSec > 0) {
+      derivedServerNowMs = serverNowSec * MS_PER_SECOND;
+    }
+  } else if (options.trustFreshTokenClock) {
+    if (payload.iat !== undefined) {
+      derivedServerNowMs = payload.iat * MS_PER_SECOND;
+    }
+  } else {
+    const localNowSec = Math.floor(Date.now() / MS_PER_SECOND);
+    if (payload.exp <= localNowSec) {
+      throw new JwtExpiredError('JWT token has expired.');
+    }
   }
 
   return {
     characterId,
     characterName,
     scopes: normalizeJwtScopes(payload.scp),
+    exp: payload.exp,
+    ...(derivedServerNowMs !== undefined ? { derivedServerNowMs } : {}),
   };
 }
 
@@ -221,8 +256,7 @@ async function parseOAuthErrorBody(response: Response): Promise<EsiOAuthErrorRes
 export async function fetchNewToken(
   characterId: string,
   currentRefreshToken: string,
-  signal?: AbortSignal,
-  referenceNowMs?: number
+  signal?: AbortSignal
 ): Promise<{ accessToken: string; refreshToken?: string; scopes: string[] }> {
   if (signal?.aborted) {
     throw new Error('Refresh token request timed out');
@@ -255,14 +289,20 @@ export async function fetchNewToken(
     }
     const refreshData: EsiTokenRefreshResponse = await EsiTokenRefreshResponseSchema.parseAsync(rawData);
     const serverDateMs = parseServerDateMs(refreshResponse.headers.get('date'));
-    const effectiveReferenceNowMs = serverDateMs ?? referenceNowMs;
+    const jwtOptions: ValidateEveSsoJwtOptions = {
+      expectedCharacterId: characterId,
+      ...(serverDateMs !== undefined
+        ? { referenceNowMs: serverDateMs }
+        : refreshData.expires_in !== undefined
+          ? { tokenResponseExpiresInSec: refreshData.expires_in }
+          : { trustFreshTokenClock: true }),
+    };
     let scopes: string[];
     try {
       ({ scopes } = await decodeAndValidateEveSsoJwt(
         refreshData.access_token,
         clientId,
-        characterId,
-        effectiveReferenceNowMs
+        jwtOptions
       ));
     } catch (jwtErr) {
       if (jwtErr instanceof JwtClientIdMismatchError) {

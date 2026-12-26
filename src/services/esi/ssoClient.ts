@@ -1,8 +1,8 @@
 import { EveSsoTokenResponseSchema } from "@/schemas/auth";
-import { decodeAndValidateEveSsoJwt } from "../../auth/esiAuth";
+import { decodeAndValidateEveSsoJwt, parseServerDateMs } from "../../auth/esiAuth";
 import { logger } from "../../utils/logger";
 import { HttpClient } from "../../utils/http/httpClient";
-import { getAdjustedNow, updateClockDrift } from "./esiRateLimit";
+import { updateClockDrift } from "./esiRateLimit";
 
 const HTTP_STATUS_OK = 200;
 const SSO_TOKEN_EXCHANGE_TIMEOUT_MS = 15_000;
@@ -60,16 +60,16 @@ export async function exchangeCodeForToken(
   }
 
   const tokenData = await EveSsoTokenResponseSchema.parseAsync(response.data);
-  const serverDateHeader = response.headers.get("date");
-  updateClockDrift(serverDateHeader);
-  const serverDateMs = serverDateHeader ? new Date(serverDateHeader).getTime() : Number.NaN;
-  const referenceNowMs = Number.isFinite(serverDateMs) ? serverDateMs : getAdjustedNow();
-  const { characterId, characterName, scopes } = await decodeAndValidateEveSsoJwt(
-    tokenData.access_token,
-    clientId,
-    undefined,
-    referenceNowMs
-  );
+  const serverDateMs = parseServerDateMs(response.headers.get("date"));
+  const { characterId, characterName, scopes, derivedServerNowMs } =
+    await decodeAndValidateEveSsoJwt(tokenData.access_token, clientId, {
+      ...(serverDateMs !== undefined
+        ? { referenceNowMs: serverDateMs }
+        : { tokenResponseExpiresInSec: tokenData.expires_in }),
+    });
+  if (derivedServerNowMs !== undefined) {
+    updateClockDrift(new Date(derivedServerNowMs).toUTCString());
+  }
 
   return {
     accessToken: tokenData.access_token,

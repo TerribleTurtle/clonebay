@@ -1,6 +1,12 @@
 /* eslint-disable max-lines */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { buildEsiAuthUrl, ESI_SCOPES, ALL_ESI_SCOPES, extractJwtScopes } from '../src/auth/esiAuth';
+import {
+  buildEsiAuthUrl,
+  decodeAndValidateEveSsoJwt,
+  ESI_SCOPES,
+  ALL_ESI_SCOPES,
+  extractJwtScopes,
+} from '../src/auth/esiAuth';
 import {
   CORE_CHORES_SCOPES,
   CORP_DIRECTOR_SCOPES,
@@ -758,11 +764,24 @@ describe('esiAuth', () => {
         respondWithJwt(buildValidRefreshJwt('char-2', 'wrong-sub'));
         await expect(refreshAccessToken('char-1', 'old-access')).rejects.toThrow('sub');
 
-        // 5. Exact Zero Boundary on exp: exp === nowSec rejects, exp === nowSec + 1 succeeds
-        respondWithJwt(buildValidRefreshJwt('char-1', 'zero-exp', { exp: fixedNowSec }));
+        // 5. Exact Zero Boundary on exp: exp === iat rejects, exp === iat + 1 succeeds; direct decode enforces exp === nowSec
+        respondWithJwt(
+          buildValidRefreshJwt('char-1', 'zero-exp', { iat: fixedNowSec, exp: fixedNowSec })
+        );
         await expect(refreshAccessToken('char-1', 'old-access')).rejects.toThrow('expired');
 
-        const validAtPlusOne = buildValidRefreshJwt('char-1', 'plus-one-exp', { exp: fixedNowSec + 1 });
+        await expect(
+          decodeAndValidateEveSsoJwt(
+            buildValidRefreshJwt('char-1', 'direct-zero-exp', { exp: fixedNowSec }),
+            'test-client-id',
+            { expectedCharacterId: 'char-1' }
+          )
+        ).rejects.toThrow('expired');
+
+        const validAtPlusOne = buildValidRefreshJwt('char-1', 'plus-one-exp', {
+          iat: fixedNowSec,
+          exp: fixedNowSec + 1,
+        });
         respondWithJwt(validAtPlusOne);
         const refreshed = await refreshAccessToken('char-1', 'old-access');
         expect(refreshed).toBe(validAtPlusOne);
@@ -800,7 +819,7 @@ describe('esiAuth', () => {
       );
     });
 
-    it('accepts fresh refresh JWT under +25m fast client clock using server Date header or referenceNowMs', async () => {
+    it('accepts fresh refresh JWT under +25m fast client clock without Date header (both with and without expires_in)', async () => {
       const realServerNowSec = 1800000000;
       const fastClientNowSec = realServerNowSec + 25 * 60;
       vi.useFakeTimers({ toFake: ['Date'] });
@@ -813,49 +832,44 @@ describe('esiAuth', () => {
           characterName: 'Skew Pilot',
         });
 
-        // 1. Server Date header calibrates exp check even when local clock is +25m fast
-        const serverJwt = buildValidRefreshJwt('char-skew', 'skew-date-jwt', {
+        // 1. Browser CORS hides Date header; derives CCP server time from exp - expires_in
+        const expiresInJwt = buildValidRefreshJwt('char-skew', 'skew-expires-in-jwt', {
+          iat: realServerNowSec,
           exp: realServerNowSec + 1200,
         });
         vi.mocked(global.fetch).mockResolvedValueOnce(
           new Response(
             JSON.stringify({
               ...mockOauth,
-              access_token: serverJwt,
+              expires_in: 1199,
+              access_token: expiresInJwt,
               refresh_token: 'refresh-r2',
-            }),
-            {
-              status: 200,
-              headers: { Date: new Date(realServerNowSec * 1000).toUTCString() },
-            }
-          )
-        );
-
-        const refreshedViaHeader = await refreshAccessToken('char-skew', 'old-access');
-        expect(refreshedViaHeader).toBe(serverJwt);
-        expect((await getAuthDictionary())['char-skew']?.refreshToken).toBe('refresh-r2');
-
-        // 2. Explicit referenceNowMs (from ESI getAdjustedNow()) calibrates exp check when Date header is absent
-        const adjustedJwt = buildValidRefreshJwt('char-skew', 'skew-adjusted-jwt', {
-          exp: realServerNowSec + 1200,
-        });
-        vi.mocked(global.fetch).mockResolvedValueOnce(
-          new Response(
-            JSON.stringify({
-              ...mockOauth,
-              access_token: adjustedJwt,
-              refresh_token: 'refresh-r3',
             }),
             { status: 200 }
           )
         );
 
-        const refreshedViaArg = await refreshAccessToken(
-          'char-skew',
-          serverJwt,
-          realServerNowSec * 1000
+        const refreshedWithExpiresIn = await refreshAccessToken('char-skew', 'old-access');
+        expect(refreshedWithExpiresIn).toBe(expiresInJwt);
+        expect((await getAuthDictionary())['char-skew']?.refreshToken).toBe('refresh-r2');
+
+        // 2. When expires_in is omitted on refresh and Date header is hidden by CORS, does not reject on fast local clock
+        const noExpiresInJwt = buildValidRefreshJwt('char-skew', 'skew-no-expires-in-jwt', {
+          exp: realServerNowSec + 1200,
+        });
+        vi.mocked(global.fetch).mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              access_token: noExpiresInJwt,
+              refresh_token: 'refresh-r3',
+              token_type: 'Bearer',
+            }),
+            { status: 200 }
+          )
         );
-        expect(refreshedViaArg).toBe(adjustedJwt);
+
+        const refreshedWithoutExpiresIn = await refreshAccessToken('char-skew', expiresInJwt);
+        expect(refreshedWithoutExpiresIn).toBe(noExpiresInJwt);
         expect((await getAuthDictionary())['char-skew']?.refreshToken).toBe('refresh-r3');
       } finally {
         vi.useRealTimers();
@@ -875,13 +889,14 @@ describe('esiAuth', () => {
           characterName: 'Rotating Pilot',
         });
 
-        // Invalid sub must NEVER persist rotated refresh_token even when exp is also expired
+        // Invalid sub must NEVER persist rotated refresh_token even when exp <= iat
         vi.mocked(global.fetch).mockResolvedValueOnce(
           new Response(
             JSON.stringify({
               ...mockOauth,
               access_token: buildValidRefreshJwt('char-other', 'wrong-sub-expired', {
-                exp: realServerNowSec + 1200,
+                iat: realServerNowSec,
+                exp: realServerNowSec,
               }),
               refresh_token: 'attacker-refresh',
             }),
@@ -891,16 +906,17 @@ describe('esiAuth', () => {
         await expect(refreshAccessToken('char-rot', 'old-access')).rejects.toThrow('sub');
         expect((await getAuthDictionary())['char-rot']?.refreshToken).toBe('refresh-r1');
 
-        // Valid iss/aud/azp/sub with exp <= local clock (no Date header / no referenceNowMs):
-        // must persist R2 while keeping accessToken unchanged, and still reject with expired error
-        const expiredByFastClockJwt = buildValidRefreshJwt('char-rot', 'expired-by-skew', {
-          exp: realServerNowSec + 1200,
+        // Valid iss/aud/azp/sub with genuinely expired JWT (exp <= iat, no Date header):
+        // must persist R2 while keeping accessToken unchanged, and throw clean JwtExpiredError without exposing R2
+        const genuinelyExpiredJwt = buildValidRefreshJwt('char-rot', 'expired-jwt', {
+          iat: realServerNowSec,
+          exp: realServerNowSec,
         });
         vi.mocked(global.fetch).mockResolvedValueOnce(
           new Response(
             JSON.stringify({
               ...mockOauth,
-              access_token: expiredByFastClockJwt,
+              access_token: genuinelyExpiredJwt,
               refresh_token: 'refresh-r2',
             }),
             { status: 200 }
@@ -919,8 +935,9 @@ describe('esiAuth', () => {
           characterName: 'Rotating Pilot',
         });
 
-        // Subsequent retry uses persisted R2 (not consumed R1) and succeeds once server Date arrives
+        // Subsequent retry uses persisted R2 (not consumed R1) and succeeds without any Date header
         const recoveredJwt = buildValidRefreshJwt('char-rot', 'recovered-after-r2', {
+          iat: realServerNowSec,
           exp: realServerNowSec + 1200,
         });
         vi.mocked(global.fetch).mockResolvedValueOnce(
@@ -930,10 +947,7 @@ describe('esiAuth', () => {
               access_token: recoveredJwt,
               refresh_token: 'refresh-r3',
             }),
-            {
-              status: 200,
-              headers: { Date: new Date(realServerNowSec * 1000).toUTCString() },
-            }
+            { status: 200 }
           )
         );
 
