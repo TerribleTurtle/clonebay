@@ -25,6 +25,8 @@ const OAUTH_CANDIDATE_EXPIRED_STATUSES = new Set([
 const CONFIRMED_OAUTH_EXPIRED_ERRORS = new Set([
   'invalid_grant',
   'invalid_token',
+  'invalid_client',
+  'unauthorized_client',
 ]);
 
 export interface ValidatedEveSsoJwt {
@@ -214,7 +216,16 @@ export async function fetchNewToken(
       throw new Error('Invalid JSON response from EVE SSO token endpoint.');
     }
     const refreshData: EsiTokenRefreshResponse = await EsiTokenRefreshResponseSchema.parseAsync(rawData);
-    const { scopes } = await decodeAndValidateEveSsoJwt(refreshData.access_token, clientId, characterId);
+    let scopes: string[];
+    try {
+      ({ scopes } = await decodeAndValidateEveSsoJwt(refreshData.access_token, clientId, characterId));
+    } catch (jwtErr) {
+      const jwtMsg = jwtErr instanceof Error ? jwtErr.message : String(jwtErr);
+      if (jwtMsg.includes('client ID')) {
+        throw new OAuthExpiredError(characterId, jwtMsg);
+      }
+      throw jwtErr;
+    }
     
     return {
       accessToken: refreshData.access_token,

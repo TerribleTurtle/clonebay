@@ -201,7 +201,8 @@ export function CharacterCard({ characterId, onInspect, onRemove }: CharacterCar
             </p>
           </div>
           <Link
-            href="/auth/login"
+            href={`/auth/login?characterId=${encodeURIComponent(characterId)}`}
+            aria-label={`Re-Auth ${presenter.displayName}`}
             className="shrink-0 border border-status-yellow bg-status-yellow/20 hover:bg-status-yellow/30 text-status-yellow px-3 py-1.5 uppercase tracking-wider font-bold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-yellow"
           >
             Re-Auth

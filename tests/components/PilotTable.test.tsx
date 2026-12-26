@@ -75,6 +75,30 @@ describe('PilotTable', () => {
     expect(onRemove).toHaveBeenCalledWith('char-green');
   });
 
+  it('renders a per-pilot Re-Auth link in Actions when a pilot OAuth session is expired', () => {
+    const characters: Record<string, CharacterStatus> = {
+      'char-exp': {
+        ...DEFAULT_OFFLINE_STATUS,
+        name: 'Expired Alt',
+        authExpired: true,
+      },
+    };
+    const { pilots } = summarizeFleet(characters, {}, 100_000_000, 500_000_000, 'alerts');
+
+    render(
+      <PilotTable
+        pilots={pilots}
+        characters={characters}
+        nowMs={BASE_NOW}
+        onInspect={vi.fn()}
+        onRemove={vi.fn()}
+      />
+    );
+
+    const reauthLink = screen.getByRole('link', { name: /Re-Auth Expired Alt/i });
+    expect(reauthLink).toHaveAttribute('href', '/auth/login?characterId=char-exp');
+  });
+
   it('catches async onRemove rejections and logs via logger.error without unhandled rejection', async () => {
     const removalError = new Error('IDB delete failed');
     const rejectingRemove = vi.fn().mockRejectedValue(removalError);

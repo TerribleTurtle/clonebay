@@ -34,14 +34,14 @@ export async function fetchAndProcessMetrics(
 
     const settledResults = await Promise.allSettled([
       cache.getCharacterSkills(), cache.getWallet(), cache.getLocation(), cache.getShip(), cache.getSkillQueue(),
-      cache.getClones(), cache.getFatigue(), cache.getTransactions(), cache.getMailLabels(), cache.getContracts(), cache.getMarketOrders()
+      cache.getClones(), cache.getFatigue(), cache.getMailLabels(), cache.getContracts(), cache.getMarketOrders()
     ]);
 
     throwIfCharacterAuthExpired(charId, settledResults);
 
     const [
       charSkillsSettled, walletSettled, locationSettled, shipSettled, skillsSettled,
-      clonesSettled, fatigueSettled, transactionsSettled, mailLabelsSettled, contractsSettled, marketOrdersSettled
+      clonesSettled, fatigueSettled, mailLabelsSettled, contractsSettled, marketOrdersSettled
     ] = settledResults;
 
     await processMetrics({
@@ -53,7 +53,7 @@ export async function fetchAndProcessMetrics(
       skillsResult: getVal(skillsSettled),
       clonesResult: getVal(clonesSettled), 
       fatigueResult: getVal(fatigueSettled), 
-      transactionsResult: getVal(transactionsSettled), 
+      transactionsResult: undefined,
       mailLabelsResult: getVal(mailLabelsSettled), 
       contractsResult: getVal(contractsSettled), 
       marketOrdersResult: getVal(marketOrdersSettled),

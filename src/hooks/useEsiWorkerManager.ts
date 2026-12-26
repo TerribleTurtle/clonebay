@@ -100,10 +100,22 @@ export const useEsiWorkerManager = () => {
           queueUpdate(characterId, metrics);
         } else if (message.type === 'AUTH_SYNC') {
           const authenticatedSet = new Set<string>(message.payload.authenticatedIds);
-          const existingIds = Object.keys(useBoundStore.getState().characters);
+          const currentCharacters = useBoundStore.getState().characters;
+          const existingIds = Object.keys(currentCharacters);
           for (const charId of existingIds) {
             if (!authenticatedSet.has(charId)) {
               queueUpdate(charId, { ...DEFAULT_OFFLINE_STATUS, authExpired: true });
+            }
+          }
+          for (const synced of message.payload.characters ?? []) {
+            const existing = currentCharacters[synced.characterId];
+            if (!existing) {
+              queueUpdate(synced.characterId, {
+                name: synced.characterName,
+                ...(synced.scopes !== undefined ? { grantedScopes: synced.scopes } : {}),
+              });
+            } else if (!existing.name) {
+              queueUpdate(synced.characterId, { name: synced.characterName });
             }
           }
         } else if (message.type === 'POLL_COMPLETE') {

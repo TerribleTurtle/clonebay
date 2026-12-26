@@ -87,6 +87,53 @@ describe('useEsiWorkerManager', () => {
     expect(updated?.skills).toBe('Offline');
   });
 
+  it('seeds missing IndexedDB pilots from AUTH_SYNC characters metadata immediately without clobbering existing pilots', () => {
+    let capturedHandler: WorkerMessageHandler | undefined;
+    const mockSubscribe = vi.fn((handler: WorkerMessageHandler) => {
+      capturedHandler = handler;
+      return vi.fn();
+    });
+    // @ts-expect-error Mocking for test
+    vi.mocked(WorkerManager.getInstance).mockReturnValue({
+      subscribe: mockSubscribe,
+      start: vi.fn(),
+      stop: vi.fn(),
+    });
+
+    useBoundStore.getState().updateCharacterStatus('char-existing', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Existing Main',
+      isk: 500_000_000,
+      skills: 'Green',
+    });
+
+    renderHook(() => useEsiWorkerManager());
+
+    act(() => {
+      capturedHandler?.({
+        type: 'AUTH_SYNC',
+        payload: {
+          authenticatedIds: ['char-existing', 'char-new'],
+          characters: [
+            { characterId: 'char-existing', characterName: 'Existing Main' },
+            {
+              characterId: 'char-new',
+              characterName: 'Fresh Alt',
+              scopes: ['esi-skills.read_skillqueue.v1'],
+            },
+          ],
+        },
+      });
+      vi.advanceTimersByTime(100);
+    });
+
+    expect(useBoundStore.getState().characters['char-existing']?.isk).toBe(500_000_000);
+    expect(useBoundStore.getState().characters['char-new']).toMatchObject({
+      name: 'Fresh Alt',
+      grantedScopes: ['esi-skills.read_skillqueue.v1'],
+    });
+  });
+
   it('maps structures ESI_DATA_UPDATE to structureStatus while preserving cached structures array on error', () => {
     let capturedHandler: WorkerMessageHandler | undefined;
     const mockSubscribe = vi.fn((handler: WorkerMessageHandler) => {

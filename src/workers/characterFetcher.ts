@@ -9,7 +9,6 @@ import { fetchAndProcessSkills } from "./fetchers/skillsFetcher";
 import { fetchAndProcessIndustry } from "./fetchers/industryFetcher";
 import { fetchAndProcessPi } from "./fetchers/piFetcher";
 import { fetchAndProcessNotifications } from "./fetchers/notificationsFetcher";
-import { fetchAndProcessWalletJournal } from "./fetchers/journalFetcher";
 import { EsiRequestCache } from "./fetchers/EsiRequestCache";
 import { deleteCharacterNotifications } from "../repositories/NotificationRepository";
 import { deleteCharacterWalletJournal } from "../repositories/WalletJournalRepository";
@@ -197,7 +196,6 @@ export async function fetchCharacterData(
       isMockMode
         ? fetchMockNotificationsWithoutIdb(charId, interceptorContext, esiService, cache, grantedScopes)
         : fetchAndProcessNotifications(charId, interceptorContext, esiService, cache, grantedScopes),
-      isMockMode ? Promise.resolve() : fetchAndProcessWalletJournal(charId, cache, grantedScopes),
       processStructures(charId, esiService, accessToken, structuresCache, (msg) => interceptorContext.postMessage(msg), grantedScopes)
     ]);
 

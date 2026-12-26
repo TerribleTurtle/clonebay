@@ -1,6 +1,15 @@
 import { addOrUpdateCharacter, getAuthDictionary } from "@/auth/AuthRepository";
 import { withCharacterRefreshLock } from "@/auth/tokenRefresh";
-import { getPkceState, getCodeVerifier, clearPkceData } from "@/utils/PkceStorage";
+import {
+  getPkceState,
+  getCodeVerifier,
+  clearPkceData,
+  getPendingAuthTarget,
+  setPendingAuthTarget,
+  setAuthFeedback,
+  setPkceState,
+  setCodeVerifier,
+} from "@/utils/PkceStorage";
 import { exchangeCodeForToken } from "@/services/esi/ssoClient";
 import { CsrfError, SessionDataError, SsoError } from "@/errors/AuthErrors";
 import { ENV } from "@/config/env";
@@ -13,8 +22,8 @@ import {
 } from "@/config/scopePacks";
 import { generateRandomString, generateCodeChallenge } from "@/auth/pkce";
 import { buildEsiAuthUrl, extractJwtScopes } from "@/auth/esiAuth";
-import { setPkceState, setCodeVerifier } from "@/utils/PkceStorage";
 import { useBoundStore } from "@/store/useBoundStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { StatePersistenceService } from "@/services/StatePersistenceService";
 import { logger } from "@/utils/logger";
 
@@ -37,18 +46,25 @@ function readStartLoginOptionsFromLocation(): StartLoginOptions {
   };
 }
 
-async function resolveExistingCharacterScopes(characterId: string): Promise<string[]> {
+async function resolveExistingCharacterContext(
+  characterId: string
+): Promise<{ scopes: string[]; characterName?: string }> {
+  const storeName = useBoundStore.getState().characters[characterId]?.name;
   try {
     const authDict = await getAuthDictionary();
     const existing = authDict[characterId];
-    if (!existing) return [];
-    if (existing.scopes !== undefined) {
-      return existing.scopes;
+    if (!existing) {
+      return { scopes: [], ...(storeName ? { characterName: storeName } : {}) };
     }
-    return extractJwtScopes(existing.accessToken) ?? [];
+    const resolvedName = existing.characterName || storeName;
+    const scopes =
+      existing.scopes !== undefined
+        ? existing.scopes
+        : (extractJwtScopes(existing.accessToken) ?? []);
+    return { scopes, ...(resolvedName ? { characterName: resolvedName } : {}) };
   } catch (err) {
     logger.error(`Failed to read existing scopes for character ${characterId}`, err);
-    return [];
+    return { scopes: [], ...(storeName ? { characterName: storeName } : {}) };
   }
 }
 function scrubCallbackUrl(): void {
@@ -72,6 +88,7 @@ export class AuthService {
     try {
       const savedState = getPkceState();
       const codeVerifier = getCodeVerifier();
+      const pendingTarget = getPendingAuthTarget();
 
       if (!state || !savedState || !codeVerifier) {
         throw new SessionDataError();
@@ -126,10 +143,32 @@ export class AuthService {
           ...(scopes !== undefined ? { scopes } : {}),
         });
 
-        if (useBoundStore.getState().characters[characterId]) {
+        if (!useSettingsStore.getState().isMockMode) {
           useBoundStore.getState().updateCharacterStatus(characterId, {
+            name: characterName,
             authExpired: false,
             ...(scopes !== undefined ? { grantedScopes: scopes } : {}),
+          });
+          StatePersistenceService.flush();
+        }
+
+        if (pendingTarget && pendingTarget.characterId !== characterId) {
+          setAuthFeedback({
+            type: 'warning',
+            title: `Authorized ${characterName}`,
+            description: `${pendingTarget.characterName} still needs Re-Auth. Click Switch Account on CCP's login screen if it is on another EVE account.`,
+          });
+        } else if (pendingTarget) {
+          setAuthFeedback({
+            type: 'success',
+            title: pendingTarget.hasRequestedPacks
+              ? `Updated scopes for ${characterName}`
+              : `Re-authenticated ${characterName}`,
+          });
+        } else {
+          setAuthFeedback({
+            type: 'success',
+            title: `Connected ${characterName}`,
           });
         }
       });
@@ -143,16 +182,16 @@ export class AuthService {
     const redirectUri = ENV.NEXT_PUBLIC_EVE_CALLBACK_URL || `${window.location.origin}/auth/callback`;
     const resolvedOptions = options ?? readStartLoginOptionsFromLocation();
 
-    const existingScopes = resolvedOptions.characterId
-      ? await resolveExistingCharacterScopes(resolvedOptions.characterId)
-      : [];
+    const existingContext = resolvedOptions.characterId
+      ? await resolveExistingCharacterContext(resolvedOptions.characterId)
+      : { scopes: [] };
     const requestedPackScopes =
       resolvedOptions.packs && resolvedOptions.packs.length > 0
         ? resolveScopesForPacks(resolvedOptions.packs)
         : [];
     const requestedScopes = mergeScopes(
       DEFAULT_ESI_SCOPES,
-      existingScopes,
+      existingContext.scopes,
       requestedPackScopes,
       resolvedOptions.additionalScopes
     );
@@ -163,8 +202,17 @@ export class AuthService {
     const codeVerifier = generateRandomString(CODE_VERIFIER_LENGTH);
     const codeChallenge = await generateCodeChallenge(codeVerifier);
 
+    clearPkceData();
     setPkceState(state);
     setCodeVerifier(codeVerifier);
+    if (resolvedOptions.characterId) {
+      setPendingAuthTarget({
+        characterId: resolvedOptions.characterId,
+        characterName: existingContext.characterName ?? resolvedOptions.characterId,
+        hasRequestedPacks: requestedPackScopes.length > 0,
+      });
+    }
+    StatePersistenceService.flush();
 
     const authUrl = buildEsiAuthUrl(redirectUri, clientId, state, codeChallenge, requestedScopes);
     window.location.href = authUrl;

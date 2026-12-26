@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { esiQueueInterceptor, resetQueueForTests } from '../../src/utils/esiQueue';
+import {
+  esiQueueInterceptor,
+  MAX_CONCURRENT_REQUESTS,
+  resetQueueForTests,
+} from '../../src/utils/esiQueue';
 import { HttpRequest, HttpResponse } from '../../src/utils/http/httpClient';
 
 describe('esiQueueInterceptor', () => {
@@ -16,7 +20,8 @@ describe('esiQueueInterceptor', () => {
 
   const dummyReq = {} as HttpRequest;
 
-  it('allows up to 5 concurrent requests without queueing', async () => {
+  it(`allows up to ${MAX_CONCURRENT_REQUESTS} concurrent requests without queueing`, async () => {
+    expect(MAX_CONCURRENT_REQUESTS).toBe(12);
     let active = 0;
     const nextMock = async () => {
       active++;
@@ -26,17 +31,17 @@ describe('esiQueueInterceptor', () => {
     };
 
     const promises = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < MAX_CONCURRENT_REQUESTS; i++) {
       promises.push(esiQueueInterceptor(dummyReq, nextMock));
     }
     
     await vi.advanceTimersByTimeAsync(0);
-    expect(active).toBe(5);
+    expect(active).toBe(MAX_CONCURRENT_REQUESTS);
     await vi.advanceTimersByTimeAsync(50);
     await Promise.all(promises);
   });
 
-  it('queues the 6th request until one finishes', async () => {
+  it(`queues request #${MAX_CONCURRENT_REQUESTS + 1} until one finishes`, async () => {
     const nextResolvers: Array<() => void> = [];
     let active = 0;
     const nextMock = async () => {
@@ -46,27 +51,27 @@ describe('esiQueueInterceptor', () => {
       });
     };
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < MAX_CONCURRENT_REQUESTS; i++) {
       esiQueueInterceptor(dummyReq, nextMock);
     }
     
     await vi.advanceTimersByTimeAsync(0);
-    expect(active).toBe(5);
+    expect(active).toBe(MAX_CONCURRENT_REQUESTS);
 
-    let sixthResolved = false;
+    let overflowResolved = false;
     esiQueueInterceptor(dummyReq, nextMock).then(() => {
-      sixthResolved = true;
+      overflowResolved = true;
     }).catch(() => {});
 
     await vi.advanceTimersByTimeAsync(0);
-    expect(active).toBe(5); // Still 5 active, 6th is queued
-    expect(sixthResolved).toBe(false);
+    expect(active).toBe(MAX_CONCURRENT_REQUESTS);
+    expect(overflowResolved).toBe(false);
 
     // Complete the first one
     const resolver = nextResolvers[0];
     if (resolver) resolver();
     
     await vi.advanceTimersByTimeAsync(5);
-    expect(active).toBe(6); // Total times nextMock was called
+    expect(active).toBe(MAX_CONCURRENT_REQUESTS + 1);
   });
 });
