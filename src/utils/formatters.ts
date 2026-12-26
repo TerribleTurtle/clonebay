@@ -15,6 +15,7 @@ const ISK_THOUSAND = 1_000;
 const COMPACT_DECIMALS = 2;
 const COMPACT_MILLION_DECIMALS = 1;
 const JUST_NOW_SECONDS = 5;
+const ZERO_ROUNDING_EPSILON = 0.5;
 
 const INDUSTRY_ACTIVITY_NAMES: Readonly<Record<number, string>> = {
   1: 'Manufacturing',
@@ -28,7 +29,7 @@ const INDUSTRY_ACTIVITY_NAMES: Readonly<Record<number, string>> = {
 };
 
 export function formatDuration(ms: number): string {
-  if (ms <= 0) return '0s';
+  if (!Number.isFinite(ms) || ms <= 0) return '0s';
   const minutes = Math.floor((ms / MS_PER_MINUTE) % SECONDS_PER_MINUTE);
   const hours = Math.floor((ms / MS_PER_HOUR) % HOURS_PER_DAY);
   const days = Math.floor(ms / MS_PER_DAY);
@@ -42,7 +43,12 @@ export function formatDuration(ms: number): string {
 }
 
 export function formatLiveCountdown(targetMs: number | null | undefined, nowMs: number): string {
-  if (targetMs === null || targetMs === undefined || !Number.isFinite(targetMs)) {
+  if (
+    targetMs === null ||
+    targetMs === undefined ||
+    !Number.isFinite(targetMs) ||
+    !Number.isFinite(nowMs)
+  ) {
     return '--:--:--';
   }
   const remainingMs = targetMs - nowMs;
@@ -63,27 +69,45 @@ export function formatLiveCountdown(targetMs: number | null | undefined, nowMs: 
 }
 
 export function formatFatigueTimer(expireDateIso: string | undefined, nowMs: number): string {
-  if (!expireDateIso) return '00:00:00';
+  if (!expireDateIso || !Number.isFinite(nowMs)) return '00:00:00';
   const expireMs = new Date(expireDateIso).getTime();
-  if (Number.isNaN(expireMs) || expireMs <= nowMs) {
+  if (!Number.isFinite(expireMs) || expireMs <= nowMs) {
     return '00:00:00';
   }
   return formatLiveCountdown(expireMs, nowMs);
 }
 
-export function formatCompactIsk(isk: number): string {
-  if (!Number.isFinite(isk)) return '0';
-  const abs = Math.abs(isk);
-  const sign = isk < 0 ? '-' : '';
-  if (abs >= ISK_TRILLION) return `${sign}${(abs / ISK_TRILLION).toFixed(COMPACT_DECIMALS)}T`;
-  if (abs >= ISK_BILLION) return `${sign}${(abs / ISK_BILLION).toFixed(COMPACT_DECIMALS)}B`;
-  if (abs >= ISK_MILLION) return `${sign}${(abs / ISK_MILLION).toFixed(COMPACT_MILLION_DECIMALS)}M`;
-  if (abs >= ISK_THOUSAND) return `${sign}${Math.round(abs / ISK_THOUSAND)}K`;
+function formatCompactMagnitude(abs: number, sign: string): string {
+  if (abs >= ISK_TRILLION || Number((abs / ISK_BILLION).toFixed(COMPACT_DECIMALS)) >= ISK_THOUSAND) {
+    return `${sign}${(abs / ISK_TRILLION).toFixed(COMPACT_DECIMALS)}T`;
+  }
+  if (
+    abs >= ISK_BILLION ||
+    Number((abs / ISK_MILLION).toFixed(COMPACT_MILLION_DECIMALS)) >= ISK_THOUSAND
+  ) {
+    return `${sign}${(abs / ISK_BILLION).toFixed(COMPACT_DECIMALS)}B`;
+  }
+  if (abs >= ISK_MILLION || Math.round(abs / ISK_THOUSAND) >= ISK_THOUSAND) {
+    return `${sign}${(abs / ISK_MILLION).toFixed(COMPACT_MILLION_DECIMALS)}M`;
+  }
+  if (abs >= ISK_THOUSAND || Math.round(abs) >= ISK_THOUSAND) {
+    return `${sign}${Math.round(abs / ISK_THOUSAND)}K`;
+  }
   return `${sign}${Math.round(abs).toLocaleString()}`;
 }
 
+export function formatCompactIsk(isk: number): string {
+  if (!Number.isFinite(isk)) return '0';
+  const abs = Math.abs(isk);
+  if (Object.is(isk, -0) || abs < ZERO_ROUNDING_EPSILON) return '0';
+  const sign = isk < 0 ? '-' : '';
+  return formatCompactMagnitude(abs, sign);
+}
+
 export function formatRelativeTime(timestampMs: number | null, nowMs: number): string {
-  if (timestampMs === null || !Number.isFinite(timestampMs)) return 'Pending';
+  if (timestampMs === null || !Number.isFinite(timestampMs) || !Number.isFinite(nowMs)) {
+    return 'Pending';
+  }
   const elapsedSeconds = Math.max(0, Math.floor((nowMs - timestampMs) / MS_PER_SECOND));
   if (elapsedSeconds < JUST_NOW_SECONDS) return 'Just now';
   if (elapsedSeconds < SECONDS_PER_MINUTE) return `${elapsedSeconds}s ago`;
@@ -95,9 +119,15 @@ export function formatRelativeTime(timestampMs: number | null, nowMs: number): s
 
 export function formatCompactSp(sp: number): string {
   if (!Number.isFinite(sp) || sp <= 0) return '0';
-  if (sp >= ISK_BILLION) return `${(sp / ISK_BILLION).toFixed(COMPACT_DECIMALS)}B`;
-  if (sp >= ISK_MILLION) return `${(sp / ISK_MILLION).toFixed(COMPACT_MILLION_DECIMALS)}M`;
-  if (sp >= ISK_THOUSAND) return `${Math.round(sp / ISK_THOUSAND)}K`;
+  if (sp >= ISK_BILLION || Number((sp / ISK_MILLION).toFixed(COMPACT_MILLION_DECIMALS)) >= ISK_THOUSAND) {
+    return `${(sp / ISK_BILLION).toFixed(COMPACT_DECIMALS)}B`;
+  }
+  if (sp >= ISK_MILLION || Math.round(sp / ISK_THOUSAND) >= ISK_THOUSAND) {
+    return `${(sp / ISK_MILLION).toFixed(COMPACT_MILLION_DECIMALS)}M`;
+  }
+  if (sp >= ISK_THOUSAND || Math.round(sp) >= ISK_THOUSAND) {
+    return `${Math.round(sp / ISK_THOUSAND)}K`;
+  }
   return Math.round(sp).toLocaleString();
 }
 

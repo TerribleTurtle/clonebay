@@ -207,7 +207,7 @@ describe('industryProcessor', () => {
       payload: expect.objectContaining({
         characterId: 'char-1',
         dataType: 'industry',
-        status: 'Green',
+        status: 'Yellow',
         indyTimers: [
           expect.objectContaining({
             jobId: 202,
@@ -231,6 +231,107 @@ describe('industryProcessor', () => {
             status: 'Green',
           }),
         ],
+      }),
+    });
+  });
+
+  it('uses Mass Production (3387) and Adv. Mass Production (24625) and ignores 3388/24630', async () => {
+    const now = new Date('2026-06-03T10:00:00Z').getTime();
+    vi.setSystemTime(now);
+
+    const baseJob = EsiIndustryJobSchema.parse(mockIndustryJobsRaw[0]);
+    const charSkills = EsiCharacterSkillsResponseSchema.parse({
+      ...characterSkillsRaw,
+      skills: [
+        ...characterSkillsRaw.skills,
+        { skill_id: 3388, active_skill_level: 5, trained_skill_level: 5, skillpoints_in_skill: 256000 },
+        { skill_id: 24630, active_skill_level: 5, trained_skill_level: 5, skillpoints_in_skill: 1280000 },
+      ],
+    });
+    const activeJob: EsiIndustryJob = {
+      ...baseJob,
+      status: 'active',
+      start_date: new Date(now - 100000).toISOString(),
+      end_date: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
+    };
+
+    // Without 3387/24625, maxJobs === 1 -> 1 active manufacturing job is Green
+    await processIndustry('char-1', { status: 'Green', cached: false, data: [activeJob] }, { status: 'Green', cached: false, data: charSkills }, mockNameCache, mockPostMessage);
+    expect(mockPostMessage).toHaveBeenLastCalledWith({
+      type: 'ESI_DATA_UPDATE',
+      payload: expect.objectContaining({
+        status: 'Green',
+        indyContext: { alerts: ['1 / 1 Manufacturing Jobs Active'] },
+      }),
+    });
+
+    // With 3387 level 2 and 24625 level 1, maxJobs === 4 -> 1 active job leaves 3 Empty Slots (Red)
+    const charSkillsWithMassProd = EsiCharacterSkillsResponseSchema.parse({
+      ...characterSkillsRaw,
+      skills: [
+        ...characterSkillsRaw.skills,
+        { skill_id: 3387, active_skill_level: 2, trained_skill_level: 2, skillpoints_in_skill: 1415 },
+        { skill_id: 24625, active_skill_level: 1, trained_skill_level: 1, skillpoints_in_skill: 250 },
+      ],
+    });
+    await processIndustry('char-1', { status: 'Green', cached: false, data: [activeJob] }, { status: 'Green', cached: false, data: charSkillsWithMassProd }, mockNameCache, mockPostMessage);
+    expect(mockPostMessage).toHaveBeenLastCalledWith({
+      type: 'ESI_DATA_UPDATE',
+      payload: expect.objectContaining({
+        status: 'Red',
+        indyContext: { alerts: ['Empty Slot', 'Empty Slot', 'Empty Slot'] },
+      }),
+    });
+  });
+
+  it('escalates status for ready/paused Reaction/Science jobs and excludes delivered jobs from nominal summary', async () => {
+    const now = new Date('2026-06-03T10:00:00Z').getTime();
+    vi.setSystemTime(now);
+
+    const baseJob = EsiIndustryJobSchema.parse(mockIndustryJobsRaw[0]);
+    const charSkills = EsiCharacterSkillsResponseSchema.parse(characterSkillsRaw);
+    const activeMfg: EsiIndustryJob = {
+      ...baseJob,
+      job_id: 301,
+      activity_id: 1,
+      status: 'active',
+      start_date: new Date(now - 100000).toISOString(),
+      end_date: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
+    };
+    const deliveredMfg: EsiIndustryJob = {
+      ...baseJob,
+      job_id: 302,
+      activity_id: 1,
+      status: 'delivered',
+      start_date: new Date(now - 500000).toISOString(),
+      end_date: new Date(now - 100000).toISOString(),
+    };
+
+    // Delivered manufacturing job must not inflate nominal count ("1 / 1", not "2 / 1")
+    await processIndustry('char-1', { status: 'Green', cached: false, data: [activeMfg, deliveredMfg] }, { status: 'Green', cached: false, data: charSkills }, mockNameCache, mockPostMessage);
+    expect(mockPostMessage).toHaveBeenLastCalledWith({
+      type: 'ESI_DATA_UPDATE',
+      payload: expect.objectContaining({
+        status: 'Green',
+        indyContext: { alerts: ['1 / 1 Manufacturing Jobs Active'] },
+      }),
+    });
+
+    // Ready reaction job (activity_id 11) must escalate top-level status to Red
+    const readyReaction: EsiIndustryJob = {
+      ...baseJob,
+      job_id: 303,
+      activity_id: 11,
+      status: 'ready',
+      start_date: new Date(now - 500000).toISOString(),
+      end_date: new Date(now - 1000).toISOString(),
+    };
+    await processIndustry('char-1', { status: 'Green', cached: false, data: [activeMfg, readyReaction] }, { status: 'Green', cached: false, data: charSkills }, mockNameCache, mockPostMessage);
+    expect(mockPostMessage).toHaveBeenLastCalledWith({
+      type: 'ESI_DATA_UPDATE',
+      payload: expect.objectContaining({
+        status: 'Red',
+        indyContext: { alerts: [expect.stringContaining('Job Finished')] },
       }),
     });
   });

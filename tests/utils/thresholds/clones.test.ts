@@ -51,4 +51,9 @@ describe('calculateCloneStatus', () => {
     expect(calculateCloneStatus(cloneData.last_jump_date, lastJumpTime + cooldownMs)).toBe('Green'); // Exact boundary
     expect(calculateCloneStatus(cloneData.last_jump_date, lastJumpTime + cooldownMs - 1)).toBe('Yellow');
   });
+
+  it('fails closed to Red on unparseable lastJumpDate or non-finite nowMs', () => {
+    expect(calculateCloneStatus('not-a-valid-date', Date.now())).toBe('Red');
+    expect(calculateCloneStatus('2026-06-13T10:00:00Z', Number.NaN)).toBe('Red');
+  });
 });

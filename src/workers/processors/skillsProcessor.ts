@@ -15,7 +15,8 @@ export async function processSkills(
   try {
     if (skillsResult && skillsResult.data) {
       const now = Date.now();
-      const status = calculateSkillQueueStatus(skillsResult.data, now);
+      const sortedQueue = [...skillsResult.data].sort((a, b) => a.queue_position - b.queue_position);
+      const status = calculateSkillQueueStatus(sortedQueue, now);
 
       let skillsContext:
         | {
@@ -28,7 +29,13 @@ export async function processSkills(
         | undefined = undefined;
 
       try {
-        const top3 = skillsResult.data.slice(0, MAX_DISPLAYED_SKILLS);
+        const remainingQueue = sortedQueue.filter((item) => {
+          if (!item.finish_date) return true;
+          const finish = new Date(item.finish_date).getTime();
+          return !Number.isFinite(finish) || finish > now;
+        });
+
+        const top3 = remainingQueue.slice(0, MAX_DISPLAYED_SKILLS);
         if (top3.length > 0) {
           const skillIds = top3.map((s) => s.skill_id);
           const resolvedNames = await nameCache.resolveIdsToNames(
@@ -56,7 +63,7 @@ export async function processSkills(
             }
 
             let queueFinishAt: number | undefined;
-            for (const item of skillsResult.data) {
+            for (const item of remainingQueue) {
               if (!item.finish_date) continue;
               const parsedFinish = new Date(item.finish_date).getTime();
               if (Number.isFinite(parsedFinish) && (queueFinishAt === undefined || parsedFinish > queueFinishAt)) {
@@ -83,7 +90,7 @@ export async function processSkills(
           skillsContext = {
             activeSkill: 'None',
             timeRemaining: 0,
-            queue: ['Skill Queue is Empty']
+            queue: [sortedQueue.length === 0 ? 'Skill Queue is Empty' : 'Skill Queue Completed']
           };
         }
       } catch (e) {

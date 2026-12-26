@@ -60,8 +60,8 @@ export const getGreenCharSkills = (totalSp = DEFAULT_GREEN_TOTAL_SP) => {
     total_sp: totalSp,
     skills: [
       ...baseCharSkills.skills,
-      { skill_id: 3388, active_skill_level: 0, trained_skill_level: 0, skillpoints_in_skill: 0 },
-      { skill_id: 24630, active_skill_level: 0, trained_skill_level: 0, skillpoints_in_skill: 0 },
+      { skill_id: 3387, active_skill_level: 0, trained_skill_level: 0, skillpoints_in_skill: 0 },
+      { skill_id: 24625, active_skill_level: 0, trained_skill_level: 0, skillpoints_in_skill: 0 },
     ],
   };
   return EsiCharacterSkillsResponseSchema.parse(greenCharSkills);
@@ -98,13 +98,23 @@ const buildLayoutsForAllPlanets = (extractorExpiryIso: string): Record<number, E
         ...basePlanetLayout.pins,
         {
           pin_id: 1001,
-          type_id: 2256, // Command Center
+          type_id: 2256, // Temperate Launchpad (group 1048, 10,000 m3)
           contents: [],
         },
         {
           pin_id: 1002,
-          type_id: 2848, // Temperate Extractor Control Unit (group 1063)
+          type_id: 2848, // Barren Extractor Control Unit (group 1063)
           expiry_time: extractorExpiryIso,
+        },
+      ],
+      routes: [
+        ...(basePlanetLayout.routes ?? []),
+        {
+          route_id: 1001,
+          source_pin_id: 1002,
+          destination_pin_id: 1001,
+          content_type_id: 2268,
+          quantity: 1000,
         },
       ],
     };
@@ -140,8 +150,8 @@ export const getRedIndustryCharSkills = (totalSp = DEFAULT_RED_INDUSTRY_TOTAL_SP
     total_sp: totalSp,
     skills: [
       ...baseCharSkills.skills,
-      { skill_id: 3388, active_skill_level: 5, trained_skill_level: 5, skillpoints_in_skill: 1280000 },
-      { skill_id: 24630, active_skill_level: 0, trained_skill_level: 0, skillpoints_in_skill: 0 },
+      { skill_id: 3387, active_skill_level: 5, trained_skill_level: 5, skillpoints_in_skill: 1280000 },
+      { skill_id: 24625, active_skill_level: 0, trained_skill_level: 0, skillpoints_in_skill: 0 },
     ],
   };
   return EsiCharacterSkillsResponseSchema.parse(redIndustryCharSkills);

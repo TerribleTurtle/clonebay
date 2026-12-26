@@ -1,7 +1,7 @@
 import type { EsiCharacterSkillsResponse } from "../schemas/esi";
 
-export const INFOMORPH_PSYCHOLOGY_SKILL_ID = 164;
-export const ADVANCED_INFOMORPH_PSYCHOLOGY_SKILL_ID = 24063;
+export const INFOMORPH_PSYCHOLOGY_SKILL_ID = 24242;
+export const ADVANCED_INFOMORPH_PSYCHOLOGY_SKILL_ID = 33407;
 export const ELITE_INFOMORPH_PSYCHOLOGY_SKILL_ID = 73910;
 
 export function calculateMaxClones(

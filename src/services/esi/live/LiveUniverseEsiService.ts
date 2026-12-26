@@ -2,7 +2,7 @@ import { EsiFetcher } from './EsiFetcher';
 import { type EsiResponse } from "../esiClient";
 import { z } from "zod";
 import { EsiCorporationStructureSchema, type EsiCorporationStructure } from "../../../schemas/esi/corporation";
-import { EsiResolvedNameSchema, type EsiResolvedName, EsiWarSchema, type EsiWar } from "../../../schemas/esi";
+import { EsiResolvedNameSchema, type EsiResolvedName, EsiSdePlanetSchema, type EsiSdePlanet, EsiWarSchema, type EsiWar } from "../../../schemas/esi";
 import type { IUniverseEsiService } from "../IEsiService";
 
 export class LiveUniverseEsiService implements IUniverseEsiService {
@@ -19,5 +19,9 @@ export class LiveUniverseEsiService implements IUniverseEsiService {
 
     getWar(warId: number): Promise<EsiResponse<EsiWar> | null> {
         return this.fetcher.safeFetch(`https://esi.evetech.net/latest/wars/${warId}/`, '', '', EsiWarSchema, 'war');
+    }
+
+    getPlanet(planetId: number): Promise<EsiResponse<EsiSdePlanet> | null> {
+        return this.fetcher.safeFetch(`https://esi.evetech.net/latest/universe/planets/${planetId}/`, '', '', EsiSdePlanetSchema, 'planet');
     }
 }

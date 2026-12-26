@@ -67,34 +67,72 @@ export function buildPiColonyRows(
     const config = configs[pilot.characterId];
     if (!getVisibility(config).trackPi) continue;
 
+    const fallbackPlanetCounts = new Map<number, number>();
     for (const timer of status.piTimers ?? []) {
       const remainingMs = timer.expiresAt === null ? null : timer.expiresAt - nowMs;
       let bucket: PiUrgencyBucket = 'healthy';
       let computedStatus: StatusLight = 'Green';
 
-      if (remainingMs === null || remainingMs <= 0) {
+      if (remainingMs === null) {
+        if (timer.status === 'Green') {
+          bucket = 'healthy';
+          computedStatus = 'Green';
+          healthy += 1;
+        } else if (timer.status === 'Yellow') {
+          bucket = 'under4h';
+          computedStatus = 'Yellow';
+          under4h += 1;
+        } else {
+          bucket = 'expired';
+          computedStatus = 'Red';
+          expired += 1;
+        }
+      } else if (remainingMs <= 0) {
         bucket = 'expired';
         computedStatus = 'Red';
         expired += 1;
       } else if (remainingMs <= FOUR_HOURS_MS) {
         bucket = 'under4h';
-        computedStatus = 'Yellow';
+        computedStatus = timer.status === 'Red' ? 'Red' : 'Yellow';
         under4h += 1;
       } else if (remainingMs <= TWENTY_FOUR_HOURS_MS) {
         bucket = 'under24h';
-        computedStatus = remainingMs < YELLOW_THRESHOLD_MS ? 'Yellow' : 'Green';
+        computedStatus =
+          timer.status === 'Red'
+            ? 'Red'
+            : timer.status === 'Yellow' || remainingMs < YELLOW_THRESHOLD_MS
+              ? 'Yellow'
+              : 'Green';
         under24h += 1;
       } else {
+        computedStatus =
+          timer.status === 'Red' ? 'Red' : timer.status === 'Yellow' ? 'Yellow' : 'Green';
         healthy += 1;
       }
 
       const depletionPct =
-        remainingMs === null || remainingMs <= 0
-          ? 0
-          : Math.min(PERCENT_MAX, Math.round((remainingMs / TWENTY_FOUR_HOURS_MS) * PERCENT_MAX));
+        remainingMs === null
+          ? computedStatus === 'Red'
+            ? 0
+            : PERCENT_MAX
+          : remainingMs <= 0
+            ? 0
+            : Math.min(PERCENT_MAX, Math.round((remainingMs / TWENTY_FOUR_HOURS_MS) * PERCENT_MAX));
+
+      let rowId: string;
+      if (timer.pinId !== undefined) {
+        rowId = `${pilot.characterId}:pi:${timer.planetId}:${timer.pinId}`;
+      } else {
+        const count = fallbackPlanetCounts.get(timer.planetId) ?? 0;
+        fallbackPlanetCounts.set(timer.planetId, count + 1);
+        rowId =
+          count === 0
+            ? `${pilot.characterId}:pi:${timer.planetId}`
+            : `${pilot.characterId}:pi:${timer.planetId}:${count}`;
+      }
 
       rows.push({
-        id: `${pilot.characterId}:pi:${timer.planetId}`,
+        id: rowId,
         characterId: pilot.characterId,
         displayName: pilot.displayName,
         roleTag: config?.roleTag,

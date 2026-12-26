@@ -2,6 +2,7 @@ import { DashboardStatus, DEFAULT_CLONE_COOLDOWN_HOURS, MS_IN_HOUR } from './cor
 
 /**
  * Calculates the status of a character's jump clone cooldown.
+ * - RED: Non-finite timestamp or invalid date string (fail closed).
  * - YELLOW: Cooldown is active (last jump < 24 hours ago).
  * - GREEN: Jump clone ready.
  *
@@ -13,15 +14,16 @@ export function calculateCloneStatus(
   lastJumpDate: string | null | undefined,
   nowMs: number
 ): DashboardStatus {
+  if (!Number.isFinite(nowMs)) return 'Red';
   if (!lastJumpDate) return 'Green';
-  
+
   const lastJumpTime = Date.parse(lastJumpDate);
+  if (!Number.isFinite(lastJumpTime)) return 'Red';
+
   const cooldownMs = DEFAULT_CLONE_COOLDOWN_HOURS * MS_IN_HOUR;
-  
   if (nowMs < lastJumpTime + cooldownMs) {
     return 'Yellow';
   }
-  
+
   return 'Green';
 }
-

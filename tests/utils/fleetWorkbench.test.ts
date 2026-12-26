@@ -97,6 +97,63 @@ describe('fleetWorkbench selectors', () => {
     expect(pi.rows[3]?.depletionPct).toBe(100);
   });
 
+  it('uses pinId for unique dual-extractor row IDs and preserves factory-only colonies without false expired status', () => {
+    const characters: Record<string, CharacterStatus> = {
+      '1': makePilot({
+        name: 'Dual PI',
+        pi: 'Yellow',
+        piTimers: [
+          {
+            planetId: 40000001,
+            pinId: 101,
+            planetName: 'Jita I',
+            systemName: 'Jita',
+            planetType: 'temperate',
+            expiresAt: BASE_NOW + 30 * MS_PER_HOUR,
+            status: 'Green',
+          },
+          {
+            planetId: 40000001,
+            pinId: 102,
+            planetName: 'Jita I',
+            systemName: 'Jita',
+            planetType: 'temperate',
+            expiresAt: BASE_NOW + 20 * MS_PER_HOUR,
+            status: 'Red', // e.g., storage full on planet
+          },
+          {
+            planetId: 40000002,
+            pinId: 201,
+            planetName: 'Jita II',
+            systemName: 'Jita',
+            planetType: 'barren',
+            expiresAt: null,
+            status: 'Green', // healthy factory colony
+          },
+        ],
+      }),
+    };
+    const { pilots } = summarizeFleet(
+      characters,
+      {},
+      DEFAULT_WALLET_MIN_THRESHOLD,
+      DEFAULT_WALLET_YELLOW_THRESHOLD
+    );
+    const pi = buildPiColonyRows(pilots, characters, {}, BASE_NOW);
+
+    expect(pi.rows.map((r) => r.id)).toEqual(
+      expect.arrayContaining(['1:pi:40000001:101', '1:pi:40000001:102', '1:pi:40000002:201'])
+    );
+    expect(new Set(pi.rows.map((r) => r.id)).size).toBe(3);
+
+    const storageFullRow = pi.rows.find((r) => r.id === '1:pi:40000001:102');
+    expect(storageFullRow?.status).toBe('Red');
+
+    const factoryRow = pi.rows.find((r) => r.id === '1:pi:40000002:201');
+    expect(factoryRow?.status).toBe('Green');
+    expect(factoryRow?.bucket).toBe('healthy');
+  });
+
   it('builds industry jobs, idle slot alerts, skill queue rows, and total SP', () => {
     const characters: Record<string, CharacterStatus> = {
       '1': makePilot({

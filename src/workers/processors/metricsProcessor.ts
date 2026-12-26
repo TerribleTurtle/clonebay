@@ -97,7 +97,12 @@ export async function processMetrics(context: EsiMetricsContext) {
       : null;
 
     const now = Date.now();
-    const totalSp = calculateTotalSp(charSkillsResult?.data?.total_sp, skillsResult?.data ?? undefined, now);
+    const totalSp = calculateTotalSp(
+      charSkillsResult?.data?.total_sp,
+      skillsResult?.data ?? undefined,
+      now,
+      charSkillsResult?.data?.skills
+    );
     const unallocatedSp = charSkillsResult?.data?.unallocated_sp || 0;
     const currentClonesCount = clonesResult?.data?.jump_clones?.length || 0;
     const maxClones = calculateMaxClones(charSkillsResult?.data?.skills, currentClonesCount);
@@ -158,7 +163,9 @@ export async function processMetrics(context: EsiMetricsContext) {
           : Promise.resolve<Record<number, string>>({}),
         canReadClones ? buildClonesContext(clones || { jump_clones: [] }, nameCache) : Promise.resolve(undefined),
         canReadMail ? buildMailContext(charId, esiService, accessToken, nameCache) : Promise.resolve(undefined),
-        canReadSkills ? buildSpContext(charId, totalSp, unallocatedSp, esiService, accessToken) : Promise.resolve(undefined),
+        canReadSkills
+          ? buildSpContext(charId, totalSp, unallocatedSp, esiService, accessToken, skillsResult?.data ?? undefined, now)
+          : Promise.resolve(undefined),
       ]);
 
     const stationName = stationId ? resolvedStationAndShip[stationId] : undefined;

@@ -105,6 +105,7 @@ export const SkillsContextSchema = z
 export const PiTimerEntrySchema = z
   .object({
     planetId: z.number().int().positive(),
+    pinId: z.number().int().positive().optional(),
     planetName: z.string().min(1),
     systemName: z.string().min(1),
     planetType: z.string().optional(),

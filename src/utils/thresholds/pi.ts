@@ -2,6 +2,7 @@ import { DashboardStatus, YELLOW_THRESHOLD_PI_PERCENT, YELLOW_THRESHOLD_HOURS, M
 
 export interface PiPinState {
   planetId: number;
+  pinId?: number;
   isExtractor: boolean;
   extractorExpiryTime?: string | null;
   isStorage: boolean;
@@ -17,6 +18,15 @@ export type PiAlert =
 export function evaluateStorage(pin: PiPinState): { status: DashboardStatus; alert?: string } {
   if (!pin.isStorage || pin.storageCapacity === undefined || pin.storageUsed === undefined) {
     return { status: 'Green' };
+  }
+
+  if (
+    !Number.isFinite(pin.storageCapacity) ||
+    !Number.isFinite(pin.storageUsed) ||
+    pin.storageCapacity < 0 ||
+    pin.storageUsed < 0
+  ) {
+    return { status: 'Red', alert: 'Invalid Storage Metrics' };
   }
 
   if (pin.storageCapacity === 0 && pin.storageUsed > 0) {
@@ -41,8 +51,12 @@ export function evaluateExtractor(pin: PiPinState, nowMs: number): { status: Das
     return { status: 'Red', alert: 'Extractor Stopped', isActive: false };
   }
 
+  if (!Number.isFinite(nowMs)) {
+    return { status: 'Red', alert: 'Extraction Program Finished', isActive: false };
+  }
+
   const expiry = Date.parse(pin.extractorExpiryTime);
-  if (expiry <= nowMs) {
+  if (!Number.isFinite(expiry) || expiry <= nowMs) {
     return { status: 'Red', alert: 'Extraction Program Finished', isActive: false };
   }
 
@@ -54,9 +68,15 @@ export function evaluateExtractor(pin: PiPinState, nowMs: number): { status: Das
   return { status: 'Green', isActive: true };
 }
 
+function escalateStatus(current: DashboardStatus, next: DashboardStatus): DashboardStatus {
+  if (current === 'Red' || next === 'Red') return 'Red';
+  if (current === 'Yellow' || next === 'Yellow') return 'Yellow';
+  return 'Green';
+}
+
 /**
- * Calculates the status of a character's Planetary Interaction (PI).
- * - RED: Extractors stopped, OR Storage 100% full, OR unrouted materials detected.
+ * Calculates the status of a character's Planetary Interaction (PI), evaluated per planet.
+ * - RED: Extractors stopped, OR Storage 100% full, OR unrouted materials detected, OR a planet is dormant.
  * - YELLOW: Extraction program ending < 12 hours, OR Storage > 85% full.
  * - GREEN: Extractors active > 12 hours remaining, Storage nominal.
  *
@@ -72,51 +92,71 @@ export function calculatePiStatus(
 
   if (!pins || pins.length === 0) {
     // If no PI is setup, default to Offline (Grey)
-    return { status: 'Offline', alerts }; 
+    return { status: 'Offline', alerts };
   }
 
-  let status: DashboardStatus = 'Green';
-  let hasActiveExtractor = false;
-  let totalStorageUsed = 0;
-  let hasStorage = false;
+  if (!Number.isFinite(nowMs)) {
+    return { status: 'Red', alerts: [{ type: 'dormant', message: 'Invalid Clock' }] };
+  }
 
+  const pinsByPlanet = new Map<number, PiPinState[]>();
   for (const pin of pins) {
-    if (pin.hasUnroutedMaterials) {
-      alerts.push({ type: 'planet', planetId: pin.planetId, message: 'Unrouted Materials' });
-      status = 'Red';
-    }
-
-    if (pin.isStorage && pin.storageCapacity !== undefined && pin.storageUsed !== undefined) {
-      hasStorage = true;
-      totalStorageUsed += pin.storageUsed;
-    }
-
-    const storageEval = evaluateStorage(pin);
-    if (storageEval.alert) {
-      alerts.push({ type: 'planet', planetId: pin.planetId, message: storageEval.alert });
-      if (storageEval.status === 'Red') status = 'Red';
-      else if (storageEval.status === 'Yellow' && status === 'Green') status = 'Yellow';
-    }
-
-    const extractorEval = evaluateExtractor(pin, nowMs);
-    if (extractorEval.isActive) {
-      hasActiveExtractor = true;
-    }
-    if (extractorEval.alert) {
-      alerts.push({ type: 'planet', planetId: pin.planetId, message: extractorEval.alert });
-      if (extractorEval.status === 'Red') status = 'Red';
-      else if (extractorEval.status === 'Yellow' && status === 'Green') status = 'Yellow';
+    const group = pinsByPlanet.get(pin.planetId);
+    if (group) {
+      group.push(pin);
+    } else {
+      pinsByPlanet.set(pin.planetId, [pin]);
     }
   }
 
-  // If there are no active extractors, AND they have storage but it's completely empty, the setup is totally dormant
-  if (!hasActiveExtractor && hasStorage && totalStorageUsed === 0) {
-    if (status !== 'Red') {
-        status = 'Red';
+  let overallStatus: DashboardStatus = 'Green';
+
+  for (const [planetId, planetPins] of pinsByPlanet.entries()) {
+    let planetStatus: DashboardStatus = 'Green';
+    let hasActiveExtractor = false;
+    let totalStorageUsed = 0;
+    let hasStorage = false;
+    let hasValidStorageMetrics = true;
+
+    for (const pin of planetPins) {
+      if (pin.hasUnroutedMaterials) {
+        alerts.push({ type: 'planet', planetId, message: 'Unrouted Materials' });
+        planetStatus = 'Red';
+      }
+
+      if (pin.isStorage && pin.storageCapacity !== undefined && pin.storageUsed !== undefined) {
+        hasStorage = true;
+        if (Number.isFinite(pin.storageUsed)) {
+          totalStorageUsed += pin.storageUsed;
+        } else {
+          hasValidStorageMetrics = false;
+        }
+      }
+
+      const storageEval = evaluateStorage(pin);
+      if (storageEval.alert) {
+        alerts.push({ type: 'planet', planetId, message: storageEval.alert });
+        planetStatus = escalateStatus(planetStatus, storageEval.status);
+      }
+
+      const extractorEval = evaluateExtractor(pin, nowMs);
+      if (extractorEval.isActive) {
+        hasActiveExtractor = true;
+      }
+      if (extractorEval.alert) {
+        alerts.push({ type: 'planet', planetId, message: extractorEval.alert });
+        planetStatus = escalateStatus(planetStatus, extractorEval.status);
+      }
     }
-    alerts.push({ type: 'dormant', message: 'Dormant' });
+
+    // Per-planet dormancy: no active extractors and all storage on this planet is empty
+    if (!hasActiveExtractor && hasStorage && hasValidStorageMetrics && totalStorageUsed === 0) {
+      planetStatus = 'Red';
+      alerts.push({ type: 'planet', planetId, message: 'Dormant' });
+    }
+
+    overallStatus = escalateStatus(overallStatus, planetStatus);
   }
 
-  return { status, alerts };
+  return { status: overallStatus, alerts };
 }
-

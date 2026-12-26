@@ -1,6 +1,7 @@
 /* eslint-disable max-lines */
 import { describe, it, expect } from 'vitest';
-import { EsiMarketOrderSchema, EsiSkillQueueSchema } from '../src/schemas/esi';
+import { EsiIndustryJobSchema, EsiMarketOrderSchema, EsiSkillQueueSchema } from '../src/schemas/esi';
+import mockIndustryJobsRaw from './fixtures/mockIndustryJobs.json';
 import {
   EsiTokenRefreshResponseSchema,
   EsiOAuthErrorResponseSchema,
@@ -143,6 +144,52 @@ describe('ESI Schema Validation', () => {
       };
       const result = EsiSkillQueueSchema.safeParse(invalid);
       expect(result.success).toBe(false);
+    });
+
+    it('should accept paused/unstarted entries omitting optional SP fields and finished_level 0 while keeping strict mode', () => {
+      expect(
+        EsiSkillQueueSchema.safeParse({
+          queue_position: 0,
+          skill_id: 3436,
+          finished_level: 0,
+        }).success
+      ).toBe(true);
+      expect(
+        EsiSkillQueueSchema.safeParse({
+          queue_position: 0,
+          skill_id: 3436,
+          finished_level: 1,
+          unknown_key: true,
+        }).success
+      ).toBe(false);
+    });
+  });
+
+  describe('EsiIndustryJobSchema', () => {
+    const baseJob = EsiIndustryJobSchema.parse(mockIndustryJobsRaw[0]);
+
+    it('accepts pause_date (ISO string or null) and activity_id 7 (Reverse Engineering) and 11 (Reactions)', () => {
+      expect(
+        EsiIndustryJobSchema.safeParse({
+          ...baseJob,
+          activity_id: 11,
+          status: 'paused',
+          pause_date: '2026-06-03T12:00:00Z',
+        }).success
+      ).toBe(true);
+      expect(
+        EsiIndustryJobSchema.safeParse({
+          ...baseJob,
+          activity_id: 7,
+          pause_date: null,
+        }).success
+      ).toBe(true);
+      expect(
+        EsiIndustryJobSchema.safeParse({
+          ...baseJob,
+          unexpected_field: 'nope',
+        }).success
+      ).toBe(false);
     });
   });
 

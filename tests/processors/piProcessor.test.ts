@@ -3,7 +3,6 @@ import { processPi } from '../../src/workers/processors/piProcessor';
 import { EsiPlanetSchema, EsiPlanetLayoutSchema, type EsiPlanetLayout } from '../../src/schemas/esi';
 import mockPlanetsRaw from '../fixtures/mockPlanets.json';
 import piLayoutRaw from '../fixtures/pi_layout.json';
-import { PI_SDE_DATA } from '../../src/utils/piSdeData';
 import { OAuthExpiredError } from '../../src/errors/AuthErrors';
 
 describe('piProcessor', () => {
@@ -22,9 +21,6 @@ describe('piProcessor', () => {
       industry: { getPlanetLayout: vi.fn() }
     };
     mockNameCache = { resolveIdsToNames: vi.fn().mockResolvedValue({}) };
-    
-    // Inject mock volume data to simulate items filling storage
-    PI_SDE_DATA[9999] = { group_id: 0, volume: 100 };
   });
 
   afterEach(() => {
@@ -50,7 +46,7 @@ describe('piProcessor', () => {
         {
           ...baseLayout.pins![1],
           contents: [
-            { type_id: 9999, amount: 10 } // 10 * 100 = 1000 used (10%)
+            { type_id: 2867, amount: 20 } // 20 * 50 m3 (Broadcast Node) = 1000 m3 used (10%)
           ]
         }
       ] as EsiPlanetLayout['pins']
@@ -134,7 +130,7 @@ describe('piProcessor', () => {
         {
           ...baseLayout.pins![1],
           contents: [
-            { type_id: 9999, amount: 100 } // 100 * 100 = 10000 used (100%)
+            { type_id: 2867, amount: 200 } // 200 * 50 m3 (Broadcast Node) = 10000 m3 used (100%)
           ]
         }
       ] as EsiPlanetLayout['pins']
@@ -238,6 +234,7 @@ describe('piProcessor', () => {
         piTimers: [
           {
             planetId: 40000002,
+            pinId: 1000000017023,
             planetName: 'Jita II',
             systemName: 'Jita',
             planetType: 'temperate',
@@ -246,6 +243,7 @@ describe('piProcessor', () => {
           },
           {
             planetId: 40000001,
+            pinId: 1000000017023,
             planetName: 'Jita I',
             systemName: 'Jita',
             planetType: 'barren',
@@ -255,6 +253,92 @@ describe('piProcessor', () => {
         ],
       }),
     });
+  });
+
+  it('detects unrouted extractor materials from routes, surfaces partial layout failures, emits dual-extractor pinIds, keeps factory colonies visible, and resolves 40M planet names', async () => {
+    const now = new Date('2026-06-03T10:00:00Z').getTime();
+    vi.setSystemTime(now);
+
+    const basePlanet = EsiPlanetSchema.parse(mockPlanetsRaw[0]);
+    const planets = [
+      { ...basePlanet, planet_id: 40009082, solar_system_id: 30000142, planet_type: 'temperate' as const },
+      { ...basePlanet, planet_id: 40009083, solar_system_id: 30000142, planet_type: 'barren' as const },
+      { ...basePlanet, planet_id: 40009084, solar_system_id: 30000142, planet_type: 'lava' as const },
+    ];
+    const baseLayout = EsiPlanetLayoutSchema.parse(piLayoutRaw);
+    const futureExpiry = new Date(now + 24 * 60 * 60 * 1000).toISOString();
+
+    mockEsiService.universe = {
+      getPlanet: vi.fn().mockImplementation(async (planetId: number) => ({
+        status: 'Green',
+        cached: false,
+        data: {
+          name: `Jita ${planetId === 40009082 ? 'I' : planetId === 40009083 ? 'II' : 'III'}`,
+          planet_id: planetId,
+          position: { x: 0, y: 0, z: 0 },
+          system_id: 30000142,
+          type_id: 11,
+        },
+      })),
+    };
+    mockNameCache.resolveIdsToNames.mockResolvedValue({ 30000142: 'Jita' });
+
+    // Planet 1: dual extractors, one routed and one unrouted
+    // Planet 2: factory-only colony with non-empty launchpad storage (Green)
+    // Planet 3: partial layout fetch failure (Red)
+    mockEsiService.industry.getPlanetLayout
+      .mockResolvedValueOnce({
+        status: 'Green',
+        cached: false,
+        data: {
+          ...baseLayout,
+          pins: [
+            { ...baseLayout.pins[0]!, pin_id: 5001, expiry_time: futureExpiry },
+            { ...baseLayout.pins[0]!, pin_id: 5002, expiry_time: futureExpiry },
+            { ...baseLayout.pins[1]!, pin_id: 5003, contents: [{ type_id: 2867, amount: 10 }] },
+          ],
+          routes: [
+            {
+              route_id: 1,
+              source_pin_id: 5001,
+              destination_pin_id: 5003,
+              content_type_id: 2268,
+              quantity: 1000,
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        status: 'Green',
+        cached: false,
+        data: {
+          links: [],
+          pins: [
+            { ...baseLayout.pins[1]!, pin_id: 6001, contents: [{ type_id: 2867, amount: 10 }] },
+          ],
+          routes: [],
+        },
+      })
+      .mockRejectedValueOnce(new Error('HTTP 502'));
+
+    await processPi('char-1', { status: 'Green', cached: false, data: planets }, mockEsiService, 'token', mockNameCache, mockPostMessage);
+
+    const payload = mockPostMessage.mock.calls[0]?.[0]?.payload;
+    expect(payload.status).toBe('Red');
+    expect(payload.piContext.alerts).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('Jita I (temperate): Unrouted Materials'),
+        expect.stringContaining('Jita III (lava): Layout Fetch Failed'),
+      ])
+    );
+    expect(payload.piTimers).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ planetId: 40009082, pinId: 5001, planetName: 'Jita I', status: 'Red' }),
+        expect.objectContaining({ planetId: 40009082, pinId: 5002, planetName: 'Jita I', status: 'Red' }),
+        expect.objectContaining({ planetId: 40009083, pinId: 6001, planetName: 'Jita II', expiresAt: null, status: 'Green' }),
+        expect.objectContaining({ planetId: 40009084, planetName: 'Jita III', expiresAt: null, status: 'Red' }),
+      ])
+    );
   });
 });
 

@@ -11,17 +11,24 @@ const RED_DAYS_THRESHOLD = 3;
 const YELLOW_DAYS_THRESHOLD = 7;
 
 export function calculateStructureStatus(structure: EsiCorporationStructure, nowMs: number): StatusLight {
+  if (!Number.isFinite(nowMs)) {
+    return 'Red';
+  }
+
   const redStates = ['armor_reinforce', 'hull_reinforce', 'armor_vulnerable', 'hull_vulnerable'];
-  
+
   if (redStates.includes(structure.state)) {
     return 'Red';
   }
 
+  let fuelDiffMs: number | undefined;
   if (structure.fuel_expires) {
     const fuelTime = new Date(structure.fuel_expires).getTime();
-    const diffMs = fuelTime - nowMs;
-    
-    if (diffMs < RED_DAYS_THRESHOLD * MS_IN_DAY) {
+    if (!Number.isFinite(fuelTime)) {
+      return 'Red';
+    }
+    fuelDiffMs = fuelTime - nowMs;
+    if (fuelDiffMs < RED_DAYS_THRESHOLD * MS_IN_DAY) {
       return 'Red';
     }
   }
@@ -30,13 +37,8 @@ export function calculateStructureStatus(structure: EsiCorporationStructure, now
     return 'Yellow';
   }
 
-  if (structure.fuel_expires) {
-    const fuelTime = new Date(structure.fuel_expires).getTime();
-    const diffMs = fuelTime - nowMs;
-    
-    if (diffMs < YELLOW_DAYS_THRESHOLD * MS_IN_DAY) {
-      return 'Yellow';
-    }
+  if (fuelDiffMs !== undefined && fuelDiffMs < YELLOW_DAYS_THRESHOLD * MS_IN_DAY) {
+    return 'Yellow';
   }
 
   return 'Green';

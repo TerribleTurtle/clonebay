@@ -2,14 +2,15 @@ import {
   calculateIndustryStatus,
   MS_IN_HOUR,
   YELLOW_THRESHOLD_HOURS,
+  type IndustryAlert,
 } from '../../utils/thresholds';
 import type { EsiIndustryJob, EsiCharacterSkillsResponse } from '../../schemas/esi';
 import type { IndyTimerEntry, StatusLight } from '../../schemas/storage';
 import type { EsiResponse } from '../../services/esi/esiClient';
 import { logger } from '../../utils/logger';
 
-const SKILL_ID_MASS_PRODUCTION = 3388;
-const SKILL_ID_ADVANCED_MASS_PRODUCTION = 24630;
+const SKILL_ID_MASS_PRODUCTION = 3387;
+const SKILL_ID_ADVANCED_MASS_PRODUCTION = 24625;
 const TRACKED_JOB_STATUSES = new Set(['active', 'paused', 'ready']);
 
 function buildIndyTimers(
@@ -52,9 +53,47 @@ function buildIndyTimers(
   return timers.sort((a, b) => a.endAt - b.endAt);
 }
 
+function evaluateNonManufacturingJobs(
+  nonMfgJobs: EsiIndustryJob[],
+  initialStatus: StatusLight,
+  now: number
+): { status: StatusLight; alerts: IndustryAlert[] } {
+  const yellowThresholdMs = YELLOW_THRESHOLD_HOURS * MS_IN_HOUR;
+  const alerts: IndustryAlert[] = [];
+  let status: StatusLight = initialStatus;
+
+  for (const job of nonMfgJobs) {
+    const alertBase = {
+      type: 'job' as const,
+      facilityId: job.facility_id,
+      stationId: job.station_id,
+      blueprintId: job.blueprint_type_id,
+    };
+
+    if (job.status === 'ready') {
+      alerts.push({ ...alertBase, message: 'Job Finished' });
+      status = 'Red';
+    } else if (job.status === 'paused') {
+      alerts.push({ ...alertBase, message: 'Job Paused' });
+      status = 'Red';
+    } else {
+      const endTime = new Date(job.end_date).getTime();
+      if (!Number.isFinite(endTime) || endTime <= now) {
+        alerts.push({ ...alertBase, message: 'Job Finished' });
+        status = 'Red';
+      } else if (endTime - now < yellowThresholdMs) {
+        alerts.push({ ...alertBase, message: 'Job Completing Soon' });
+        if (status === 'Green') status = 'Yellow';
+      }
+    }
+  }
+
+  return { status, alerts };
+}
+
 export async function processIndustry(
-  charId: string, 
-  industryResult: EsiResponse<EsiIndustryJob[]> | null, 
+  charId: string,
+  industryResult: EsiResponse<EsiIndustryJob[]> | null,
   charSkillsResult: EsiResponse<EsiCharacterSkillsResponse> | null,
   nameCache: import('../../services/NameCacheService').NameCacheService,
   postMessage: (msg: unknown) => void
@@ -71,8 +110,14 @@ export async function processIndustry(
       const maxJobs = 1 + massProd + advMassProd;
 
       const manufacturingJobs = industryResult.data.filter(job => job.activity_id === 1);
-      const { status, alerts } = calculateIndustryStatus(manufacturingJobs, maxJobs, now);
       const trackedJobs = industryResult.data.filter(job => TRACKED_JOB_STATUSES.has(job.status));
+      const activeManufacturingJobs = manufacturingJobs.filter(job => TRACKED_JOB_STATUSES.has(job.status));
+      const nonManufacturingTrackedJobs = trackedJobs.filter(job => job.activity_id !== 1);
+
+      const mfgEval = calculateIndustryStatus(manufacturingJobs, maxJobs, now);
+      const nonMfgEval = evaluateNonManufacturingJobs(nonManufacturingTrackedJobs, mfgEval.status, now);
+      const status = nonMfgEval.status;
+      const alerts: IndustryAlert[] = [...mfgEval.alerts, ...nonMfgEval.alerts];
 
       const idsToResolve = Array.from(
         new Set([
@@ -89,14 +134,14 @@ export async function processIndustry(
       const indyContext: { alerts: string[] } = { alerts: [] };
       if (alerts.length > 0) {
         indyContext.alerts = alerts.map(a => {
-          if (a.type === 'slot') return a.message; 
+          if (a.type === 'slot') return a.message;
           const bpName = resolvedNames[a.blueprintId] || `Blueprint ${a.blueprintId}`;
           const locationId = a.facilityId || a.stationId;
           const locName = locationId ? (resolvedNames[locationId] || `Location ${locationId}`) : '';
           return locName ? `${locName} - ${bpName}: ${a.message}` : `${bpName}: ${a.message}`;
         });
       } else {
-        indyContext.alerts.push(`${manufacturingJobs.length} / ${maxJobs} Manufacturing Jobs Active`);
+        indyContext.alerts.push(`${activeManufacturingJobs.length} / ${maxJobs} Manufacturing Jobs Active`);
       }
 
       postMessage({
@@ -121,7 +166,7 @@ export async function processIndustry(
         payload: { characterId: charId, dataType: 'industry', status: 'Red', data: null }
       });
     }
-   
+
   } catch (error) {
     logger.error(`ESI Worker: Error calculating industry status for ${charId}`, error);
     postMessage({ type: 'ESI_DATA_UPDATE', payload: { characterId: charId, dataType: 'industry', status: 'Red', data: null } });

@@ -22,6 +22,19 @@ export const EsiSdeSystemSchema = z.object({
 }).strict();
 export type EsiSdeSystem = z.infer<typeof EsiSdeSystemSchema>;
 
+export const EsiSdePlanetSchema = z.object({
+  name: z.string(),
+  planet_id: z.number().int().positive(),
+  position: z.object({
+    x: z.number(),
+    y: z.number(),
+    z: z.number()
+  }).strict(),
+  system_id: z.number().int().positive(),
+  type_id: z.number().int().positive()
+}).strict();
+export type EsiSdePlanet = z.infer<typeof EsiSdePlanetSchema>;
+
 export const EsiSdeTypeSchema = z.object({
   capacity: z.number().optional(),
   description: z.string().optional(),

@@ -96,8 +96,8 @@ describe('esiWorker', () => {
           ...characterSkillsRaw,
           skills: [
             ...characterSkillsRaw.skills,
-            { skill_id: 3388, active_skill_level: 4, trained_skill_level: 4, skillpoints_in_skill: 100000 },  // Mass Production
-            { skill_id: 24630, active_skill_level: 2, trained_skill_level: 2, skillpoints_in_skill: 100000 } // Advanced Mass Production
+            { skill_id: 3387, active_skill_level: 4, trained_skill_level: 4, skillpoints_in_skill: 100000 },  // Mass Production
+            { skill_id: 24625, active_skill_level: 2, trained_skill_level: 2, skillpoints_in_skill: 100000 } // Advanced Mass Production
           ]
         });
       }),
