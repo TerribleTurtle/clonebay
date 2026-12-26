@@ -38,7 +38,7 @@ export const mockFleet: MockCharacter[] = [
       return getGreenSkills();
     },
     get charSkills() {
-      return getRedIndustryCharSkills();
+      return getRedIndustryCharSkills(this.totalSp);
     },
     get industry() {
       return getGreenIndustry(); // 1 active job of 6 slots => Red empty slots
@@ -68,7 +68,7 @@ export const mockFleet: MockCharacter[] = [
       return getRedSkills(); // Empty skill queue => Red
     },
     get charSkills() {
-      return getGreenCharSkills();
+      return getGreenCharSkills(this.totalSp);
     },
     get industry() {
       return getGreenIndustry();
@@ -98,7 +98,7 @@ export const mockFleet: MockCharacter[] = [
       return getGreenSkills();
     },
     get charSkills() {
-      return getGreenCharSkills();
+      return getGreenCharSkills(this.totalSp);
     },
     get industry() {
       return getGreenIndustry();
@@ -128,7 +128,7 @@ export const mockFleet: MockCharacter[] = [
       return getGreenSkills();
     },
     get charSkills() {
-      return getGreenCharSkills();
+      return getGreenCharSkills(this.totalSp);
     },
     get industry() {
       return getYellowIndustry(); // Industry job finishing in ~2h => Yellow
@@ -158,7 +158,7 @@ export const mockFleet: MockCharacter[] = [
       return getGreenSkills();
     },
     get charSkills() {
-      return getGreenCharSkills();
+      return getGreenCharSkills(this.totalSp);
     },
     get industry() {
       return getGreenIndustry();
@@ -188,7 +188,7 @@ export const mockFleet: MockCharacter[] = [
       return getGreenSkills();
     },
     get charSkills() {
-      return getGreenCharSkills();
+      return getGreenCharSkills(this.totalSp);
     },
     get industry() {
       return getGreenIndustry();

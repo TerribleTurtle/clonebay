@@ -93,4 +93,24 @@ describe('SettingsPage', () => {
     expect(useSettingsStore.getState().walletRedThreshold).toBe(200000000);
     expect(screen.queryAllByRole('alert')).toHaveLength(0);
   });
+
+  it('preserves isMockMode and dashboard view/sort/density preferences on Reset to Defaults', () => {
+    useSettingsStore.getState().setMockMode(true);
+    useSettingsStore.getState().setViewMode('table');
+    useSettingsStore.getState().setSortBy('timer');
+    useSettingsStore.getState().setTableDensity('expanded');
+    useSettingsStore.getState().setWalletYellowThreshold(900_000_000);
+    useSettingsStore.getState().setWalletRedThreshold(250_000_000);
+
+    render(<SettingsPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Reset to Defaults/i }));
+
+    const state = useSettingsStore.getState();
+    expect(state.walletYellowThreshold).toBe(500_000_000);
+    expect(state.walletRedThreshold).toBe(100_000_000);
+    expect(state.isMockMode).toBe(true);
+    expect(state.viewMode).toBe('table');
+    expect(state.sortBy).toBe('timer');
+    expect(state.tableDensity).toBe('expanded');
+  });
 });

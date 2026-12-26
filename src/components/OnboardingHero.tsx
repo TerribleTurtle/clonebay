@@ -72,7 +72,7 @@ export const OnboardingHero: React.FC<OnboardingHeroProps> = ({
             <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-primary">
               {pillar.title}
             </h2>
-            <p className="text-sm text-ink-secondary leading-relaxed">{pillar.detail}</p>
+            <p className="text-sm text-ink-secondary leading-relaxed text-pretty">{pillar.detail}</p>
           </div>
         ))}
       </div>

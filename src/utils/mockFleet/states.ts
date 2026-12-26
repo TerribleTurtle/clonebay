@@ -20,14 +20,15 @@ import {
   shiftDate,
   nowMs,
   msPerHour,
-  msPerDay,
-  TEN_DAYS,
   TWENTY_HOURS,
   FIFTEEN_HOURS,
   FIVE_HOURS,
   FOUR_HOURS,
   TWO_HOURS,
 } from './constants';
+
+const DEFAULT_GREEN_TOTAL_SP = 50_000_000;
+const DEFAULT_RED_INDUSTRY_TOTAL_SP = 48_200_000;
 
 const memoize = <T>(fn: () => T) => {
   let val: T | null = null;
@@ -42,8 +43,8 @@ const memoize = <T>(fn: () => T) => {
 // ==========================================
 export const getGreenSkills = memoize(() => {
   const greenSkillQueue = z.array(EsiSkillQueueSchema).parse(clone(mockSkillQueueRaw));
-  const lastSkillFinish = new Date(greenSkillQueue[greenSkillQueue.length - 1]!.finish_date!).getTime();
-  const queueOffset = nowMs + TEN_DAYS * msPerDay - lastSkillFinish;
+  const firstSkillStart = new Date(greenSkillQueue[0]!.start_date!).getTime();
+  const queueOffset = nowMs - TWO_HOURS * msPerHour - firstSkillStart;
   const greenSkills = greenSkillQueue.map((sq) => ({
     ...sq,
     start_date: sq.start_date ? shiftDate(sq.start_date, queueOffset) : undefined,
@@ -52,10 +53,11 @@ export const getGreenSkills = memoize(() => {
   return z.array(EsiSkillQueueSchema).parse(greenSkills);
 });
 
-export const getGreenCharSkills = memoize(() => {
+export const getGreenCharSkills = (totalSp = DEFAULT_GREEN_TOTAL_SP) => {
   const baseCharSkills = EsiCharacterSkillsResponseSchema.parse(clone(characterSkillsRaw));
   const greenCharSkills: EsiCharacterSkillsResponse = {
     ...baseCharSkills,
+    total_sp: totalSp,
     skills: [
       ...baseCharSkills.skills,
       { skill_id: 3388, active_skill_level: 0, trained_skill_level: 0, skillpoints_in_skill: 0 },
@@ -63,7 +65,7 @@ export const getGreenCharSkills = memoize(() => {
     ],
   };
   return EsiCharacterSkillsResponseSchema.parse(greenCharSkills);
-});
+};
 
 export const getGreenIndustry = memoize(() => {
   const baseIndustry = z.array(EsiIndustryJobSchema).parse(clone(mockIndustryJobsRaw));
@@ -101,7 +103,7 @@ const buildLayoutsForAllPlanets = (extractorExpiryIso: string): Record<number, E
         },
         {
           pin_id: 1002,
-          type_id: 2544, // Extractor
+          type_id: 2848, // Temperate Extractor Control Unit (group 1063)
           expiry_time: extractorExpiryIso,
         },
       ],
@@ -131,10 +133,11 @@ export const getRedLayouts = memoize(() =>
   buildLayoutsForAllPlanets(new Date(nowMs - FIVE_HOURS * msPerHour).toISOString())
 );
 
-export const getRedIndustryCharSkills = memoize(() => {
+export const getRedIndustryCharSkills = (totalSp = DEFAULT_RED_INDUSTRY_TOTAL_SP) => {
   const baseCharSkills = EsiCharacterSkillsResponseSchema.parse(clone(characterSkillsRaw));
   const redIndustryCharSkills: EsiCharacterSkillsResponse = {
     ...baseCharSkills,
+    total_sp: totalSp,
     skills: [
       ...baseCharSkills.skills,
       { skill_id: 3388, active_skill_level: 5, trained_skill_level: 5, skillpoints_in_skill: 1280000 },
@@ -142,4 +145,4 @@ export const getRedIndustryCharSkills = memoize(() => {
     ],
   };
   return EsiCharacterSkillsResponseSchema.parse(redIndustryCharSkills);
-});
+};

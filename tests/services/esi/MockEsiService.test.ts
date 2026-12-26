@@ -141,13 +141,13 @@ describe('MockEsiService', () => {
     await expect(fn(98000001, 'char-1', 'mock-token')).resolves.toBeNull();
   });
 
-  it('resolves known Demo Fleet systems, ships, and blueprints while returning empty for unknown IDs', async () => {
+  it('resolves known Demo Fleet systems, ships, skills, and blueprints while returning empty for unknown IDs', async () => {
     const service = new MockEsiService();
-    const unknownResult = await service.universe.resolveNames([3436, 999999]);
+    const unknownResult = await service.universe.resolveNames([999998, 999999]);
     expect(unknownResult).toEqual({ data: [], status: 'Green', cached: false });
 
     const knownResult = await service.universe.resolveNames([
-      30000142, 60003760, 986665792, 689, 657, 30000142,
+      30000142, 60003760, 986665792, 689, 657, 3436, 30000142,
     ]);
     expect(knownResult).toEqual({
       data: [
@@ -156,6 +156,7 @@ describe('MockEsiService', () => {
         { category: 'corporation', id: 986665792, name: 'Goonswarm Federation' },
         { category: 'inventory_type', id: 689, name: 'Rifter Blueprint' },
         { category: 'inventory_type', id: 657, name: 'Epithal' },
+        { category: 'inventory_type', id: 3436, name: 'Drones' },
       ],
       status: 'Green',
       cached: false,

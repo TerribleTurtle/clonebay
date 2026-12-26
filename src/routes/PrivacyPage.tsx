@@ -19,7 +19,7 @@ export default function PrivacyPage() {
         <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-ink-primary">
           Privacy Protocol
         </h1>
-        <p className="text-sm text-ink-secondary max-w-[68ch] text-pretty leading-relaxed">
+        <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
           Clone Bay runs entirely in your browser with zero user database, zero analytics scripts,
           and zero tracking cookies.
         </p>
@@ -29,12 +29,12 @@ export default function PrivacyPage() {
         <h2 className="font-mono text-xs font-semibold text-status-green uppercase tracking-wider">
           1. Client-Only Browser Storage
         </h2>
-        <p className="text-sm text-ink-secondary max-w-[68ch] text-pretty leading-relaxed">
+        <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
           All persistent data stays inside your own browser on this origin. Access and refresh
           tokens are stored in IndexedDB as plain JSON records without application-level encryption,
           isolated to the Clone Bay origin by your browser&apos;s Same-Origin Policy.
         </p>
-        <p className="text-sm text-ink-secondary max-w-[68ch] text-pretty leading-relaxed">
+        <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
           Short-lived PKCE login checks stay in sessionStorage and are cleared as soon as login
           completes or fails. Demo Mode runs offline without touching live IndexedDB tokens or
           requesting live portraits.
@@ -138,7 +138,7 @@ export default function PrivacyPage() {
         <h2 className="font-mono text-xs font-semibold text-accent uppercase tracking-wider">
           2. Direct Network Requests to CCP
         </h2>
-        <p className="text-sm text-ink-secondary max-w-[68ch] text-pretty leading-relaxed">
+        <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
           Your browser requests all character data, token exchanges, and portraits directly from
           official CCP endpoints:
         </p>
@@ -162,7 +162,7 @@ export default function PrivacyPage() {
         <h2 className="font-mono text-xs font-semibold text-status-yellow uppercase tracking-wider">
           3. Static Hosting &amp; Third-Party Policies
         </h2>
-        <p className="text-sm text-ink-secondary max-w-[68ch] text-pretty leading-relaxed">
+        <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
           Clone Bay is hosted as a static single-page application on Cloudflare Pages. Cloudflare
           serves only static HTML, JS, CSS, and font files. Review the{' '}
           <a
@@ -190,7 +190,7 @@ export default function PrivacyPage() {
         <h2 className="font-mono text-xs font-semibold text-status-red uppercase tracking-wider">
           4. Data Wipe &amp; Token Revocation
         </h2>
-        <p className="text-sm text-ink-secondary max-w-[68ch] text-pretty leading-relaxed">
+        <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
           Removing a single pilot from its Pilot Drawer clears that pilot&apos;s tokens, ESI cache,
           config, and logs. To purge all browser data at once, use{' '}
           <strong className="text-ink-primary font-semibold">Wipe All Local Browser Data</strong> on{' '}

@@ -209,6 +209,8 @@ export const CommandBar: React.FC<CommandBarProps> = ({
           <div className="relative flex-1 min-w-[200px] max-w-xs">
             <Input
               {...(searchInputRef ? { ref: searchInputRef } : {})}
+              id="pilot-search"
+              name="pilotSearch"
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
@@ -219,9 +221,11 @@ export const CommandBar: React.FC<CommandBarProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1.5 font-mono text-xs text-ink-secondary">
+            <label htmlFor="pilot-sort" className="flex items-center gap-1.5 font-mono text-xs text-ink-secondary">
               <span className="sr-only">Sort pilots</span>
               <select
+                id="pilot-sort"
+                name="pilotSort"
                 aria-label="Sort pilots"
                 value={sortBy}
                 onChange={(event) => {

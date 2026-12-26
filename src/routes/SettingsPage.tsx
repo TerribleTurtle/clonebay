@@ -243,21 +243,21 @@ export default function SettingsPage() {
                     <StatusGlyph status="red" size="sm" />
                     <span>Red</span>
                   </dt>
-                  <dd className="text-ink-secondary leading-relaxed">{rule.red}</dd>
+                  <dd className="text-ink-secondary leading-relaxed text-pretty">{rule.red}</dd>
                 </div>
                 <div className="border border-line bg-canvas p-2.5 rounded-sm space-y-1">
                   <dt className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase text-status-yellow">
                     <StatusGlyph status="yellow" size="sm" />
                     <span>Yellow</span>
                   </dt>
-                  <dd className="text-ink-secondary leading-relaxed">{rule.yellow}</dd>
+                  <dd className="text-ink-secondary leading-relaxed text-pretty">{rule.yellow}</dd>
                 </div>
                 <div className="border border-line bg-canvas p-2.5 rounded-sm space-y-1">
                   <dt className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase text-status-green">
                     <StatusGlyph status="green" size="sm" />
                     <span>Green</span>
                   </dt>
-                  <dd className="text-ink-secondary leading-relaxed">{rule.green}</dd>
+                  <dd className="text-ink-secondary leading-relaxed text-pretty">{rule.green}</dd>
                 </div>
               </dl>
             </div>

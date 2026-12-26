@@ -235,7 +235,7 @@ export const PilotTable: React.FC<PilotTableProps> = ({
                               : glyph === 'yellow'
                                 ? 'text-status-yellow font-semibold'
                                 : glyph === 'offline'
-                                  ? 'text-ink-muted opacity-70'
+                                  ? 'text-ink-muted'
                                   : 'text-ink-muted'
                           }`}
                         >
@@ -253,8 +253,8 @@ export const PilotTable: React.FC<PilotTableProps> = ({
                       <span
                         className={`shrink-0 px-1.5 py-0.5 text-[10px] border rounded-sm font-semibold ${
                           topAlert.severity === 'red'
-                            ? 'border-status-red/60 bg-status-red/10 text-status-red'
-                            : 'border-status-yellow/60 bg-status-yellow/10 text-status-yellow'
+                            ? 'border-status-red/70 bg-canvas text-status-red'
+                            : 'border-status-yellow/70 bg-canvas text-status-yellow'
                         }`}
                       >
                         {topAlert.domain}

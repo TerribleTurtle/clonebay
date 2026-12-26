@@ -218,4 +218,37 @@ describe('PilotDetailDrawer', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('resets ThresholdsTab draft and validation error when stepping between pilots', () => {
+    vi.useRealTimers();
+    useBoundStore.getState().updateCharacterStatus('p1', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Pilot One',
+      skills: 'Green',
+    });
+    useBoundStore.getState().updateCharacterStatus('p2', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Pilot Two',
+      skills: 'Green',
+    });
+    useCharacterConfigStore.getState().setOverride('p1', 'walletYellow', 600_000_000);
+    useCharacterConfigStore.getState().setOverride('p1', 'walletRed', 200_000_000);
+    useCharacterConfigStore.getState().setOverride('p2', 'walletYellow', 900_000_000);
+    useCharacterConfigStore.getState().setOverride('p2', 'walletRed', 300_000_000);
+
+    const { rerender } = render(
+      <PilotDetailDrawer characterId="p1" pilotIds={['p1', 'p2']} onClose={vi.fn()} />
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    const redInput = screen.getByLabelText(/Red Critical \(ISK\)/i);
+    fireEvent.change(redInput, { target: { value: '750000000' } });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    rerender(<PilotDetailDrawer characterId="p2" pilotIds={['p1', 'p2']} onClose={vi.fn()} />);
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Yellow Warning \(ISK\)/i)).toHaveValue(900_000_000);
+    expect(screen.getByLabelText(/Red Critical \(ISK\)/i)).toHaveValue(300_000_000);
+  });
 });

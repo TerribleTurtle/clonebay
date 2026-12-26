@@ -415,8 +415,8 @@ export const PilotDetailDrawer: React.FC<PilotDetailDrawerProps> = ({
         >
           {activeTab === 'settings' && (
             <div className="space-y-6">
-              <VisibilityTab characterId={characterId} />
-              <ThresholdsTab characterId={characterId} />
+              <VisibilityTab key={`vis-${characterId}`} characterId={characterId} />
+              <ThresholdsTab key={`thresh-${characterId}`} characterId={characterId} />
 
               {onRemovePilot && !isMockMode && (
                 <section aria-labelledby="danger-zone-heading" className="border border-status-red/50 bg-status-red/5 p-4 rounded-sm space-y-3">

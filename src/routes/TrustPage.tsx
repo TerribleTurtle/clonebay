@@ -56,7 +56,7 @@ export default function TrustPage() {
         <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-ink-primary">
           Trust &amp; Legal Protocol
         </h1>
-        <p className="text-sm text-ink-secondary max-w-[68ch] text-pretty leading-relaxed">
+        <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
           Clone Bay runs inside your browser tab. Every security boundary below can be checked
           directly in browser DevTools before you connect a character.
         </p>
@@ -67,7 +67,7 @@ export default function TrustPage() {
           <h2 className="font-mono text-xs font-semibold text-status-green uppercase tracking-wider">
             Zero-Backend OpSec Architecture
           </h2>
-          <p className="text-sm text-ink-secondary max-w-[68ch] text-pretty leading-relaxed">
+          <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
             Clone Bay has no user accounts, no backend database, and no server-side relays. If this
             static host goes offline, your credentials remain stored only on your own device.
           </p>
@@ -107,14 +107,14 @@ export default function TrustPage() {
                     {pack.defaultEnabled ? 'Default' : 'Opt-in'} ({pack.scopes.length} scopes)
                   </span>
                 </div>
-                <p className="text-sm text-ink-secondary max-w-[68ch] leading-relaxed">
+                <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
                   {pack.description}
                 </p>
                 {pack.scopeNotes &&
                   Object.entries(pack.scopeNotes).map(([scope, note]) => (
                     <p
                       key={scope}
-                      className="border-l-2 border-status-yellow/70 pl-2.5 text-xs text-ink-secondary max-w-[68ch]"
+                      className="border-l-2 border-status-yellow/70 pl-2.5 text-xs text-ink-secondary max-w-[56ch]"
                     >
                       <code className="font-mono text-ink-primary">{scope}</code>: {note}
                     </p>
@@ -134,7 +134,7 @@ export default function TrustPage() {
             <strong className="font-mono text-xs text-ink-primary uppercase tracking-wider">
               1. Network Tab (Direct-to-CCP Only)
             </strong>
-            <p className="max-w-[68ch] text-pretty leading-relaxed">
+            <p className="max-w-[56ch] text-pretty leading-relaxed">
               Open DevTools (F12) and check the Network tab. Requests to{' '}
               <code className="font-mono text-ink-primary">{siteHost}</code> load static HTML, CSS,
               JS, and self-hosted fonts only. EVE traffic goes straight to CCP:
@@ -151,7 +151,7 @@ export default function TrustPage() {
             <strong className="font-mono text-xs text-ink-primary uppercase tracking-wider">
               2. Browser-Enforced Static CSP Header
             </strong>
-            <p className="max-w-[68ch] text-pretty leading-relaxed">
+            <p className="max-w-[56ch] text-pretty leading-relaxed">
               Every route sends Strict-Transport-Security, Cross-Origin-Opener-Policy, and a static{' '}
               <code className="font-mono text-ink-primary">script-src &apos;self&apos;</code>{' '}
               Content Security Policy that blocks inline scripts, form submissions, and outbound
@@ -165,7 +165,7 @@ export default function TrustPage() {
             <strong className="font-mono text-xs text-ink-primary uppercase tracking-wider">
               3. Application Tab &amp; Open Source
             </strong>
-            <p className="max-w-[68ch] text-pretty leading-relaxed">
+            <p className="max-w-[56ch] text-pretty leading-relaxed">
               Inspect DevTools Application storage (IndexedDB and localStorage) to view every saved
               record, or audit the MIT-licensed source code and CI workflow on{' '}
               <a
@@ -186,11 +186,11 @@ export default function TrustPage() {
         <h2 className="font-mono text-xs font-semibold text-accent uppercase tracking-wider">
           How Clone Bay Is Built (AI Transparency)
         </h2>
-        <p className="text-sm text-ink-secondary max-w-[68ch] text-pretty leading-relaxed">
+        <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
           AI coding tools write most of the implementation. I own the product design, EVE domain
           decisions, security boundaries, testing, and ongoing maintenance.
         </p>
-        <p className="text-sm text-ink-secondary max-w-[68ch] text-pretty leading-relaxed">
+        <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
           No browser application is immune to bugs or a compromised local machine, so the security
           model stays small and inspectable: zero backend server collecting tokens, a static CSP
           locking outbound traffic to CCP, opt-in OAuth scopes, public source on GitHub, and
@@ -202,7 +202,7 @@ export default function TrustPage() {
         <h2 className="font-mono text-xs font-semibold text-ink-primary uppercase tracking-wider">
           Privacy &amp; CCP Games Legal Notice
         </h2>
-        <p className="text-sm text-ink-secondary max-w-[68ch] text-pretty leading-relaxed">
+        <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
           Clone Bay includes zero analytics, error trackers, ad scripts, or tracking cookies.
           Browser storage holds only your local dashboard state, ESI caches, and SSO tokens. Read
           the full storage breakdown on the{' '}
@@ -214,7 +214,7 @@ export default function TrustPage() {
           </Link>{' '}
           page.
         </p>
-        <div className="bg-canvas border border-line border-l-2 border-l-control p-4 rounded-sm">
+        <div className="bg-canvas border border-line border-l-2 border-l-control p-4 rounded-none">
           <p className="text-xs font-mono text-ink-muted leading-relaxed max-w-[75ch]">
             {CCP_LEGAL_NOTICE}
           </p>
@@ -225,7 +225,7 @@ export default function TrustPage() {
         <h2 className="font-mono text-xs font-semibold text-status-red uppercase tracking-wider">
           Local Data Wipe &amp; Token Revocation
         </h2>
-        <p className="text-sm text-ink-secondary max-w-[68ch] text-pretty leading-relaxed">
+        <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
           Using a shared machine or finished with Clone Bay? Wiping local browser data stops
           background polling, cancels pending persistence timers, resets in-memory stores, and clears
           IndexedDB, localStorage, and sessionStorage across open tabs.

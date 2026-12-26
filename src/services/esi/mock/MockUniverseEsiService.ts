@@ -23,6 +23,7 @@ import {
   MOCK_TYPE_ID_TENGU,
   MOCK_TYPE_ID_HULK,
   MOCK_TYPE_ID_PROWLER,
+  MOCK_SKILL_ID_DRONES,
   MOCK_WAR_ID,
   MOCK_WAR_STARTED_DELAY_HOURS,
   MOCK_WAR_DECLARED_DELAY_HOURS,
@@ -97,6 +98,11 @@ const MOCK_RESOLVED_NAMES: Readonly<Record<number, EsiResolvedName>> = {
     category: 'inventory_type',
     id: MOCK_TYPE_ID_PROWLER,
     name: 'Prowler',
+  },
+  [MOCK_SKILL_ID_DRONES]: {
+    category: 'inventory_type',
+    id: MOCK_SKILL_ID_DRONES,
+    name: 'Drones',
   },
 };
 

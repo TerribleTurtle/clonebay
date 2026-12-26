@@ -16,6 +16,7 @@ export const MOCK_TYPE_ID_BUSTARD = 12729;
 export const MOCK_TYPE_ID_TENGU = 29984;
 export const MOCK_TYPE_ID_HULK = 22544;
 export const MOCK_TYPE_ID_PROWLER = 12733;
+export const MOCK_SKILL_ID_DRONES = 3436;
 export const MOCK_WAR_ID = 1941;
 export const MOCK_NOTIFICATION_DELAY_HOURS = 1;
 export const MOCK_JOURNAL_DELAY_HOURS_1 = 1;

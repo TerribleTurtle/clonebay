@@ -97,7 +97,7 @@ export function useSettingsForm() {
     ...settings,
     resetToDefaults: () => {
       setOverride(null);
-      settings.resetToDefaults();
+      settings.resetWalletThresholds();
     },
   };
 

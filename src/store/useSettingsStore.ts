@@ -17,6 +17,7 @@ export interface SettingsState {
   setViewMode: (mode: DashboardViewMode) => void;
   setSortBy: (sort: FleetSortPreference) => void;
   setTableDensity: (density: TableDensityMode) => void;
+  resetWalletThresholds: () => void;
   resetToDefaults: () => void;
 }
 
@@ -37,5 +38,10 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
   setViewMode: (viewMode) => set({ viewMode }),
   setSortBy: (sortBy) => set({ sortBy }),
   setTableDensity: (tableDensity) => set({ tableDensity }),
+  resetWalletThresholds: () =>
+    set({
+      walletYellowThreshold: DEFAULT_SETTINGS.walletYellowThreshold,
+      walletRedThreshold: DEFAULT_SETTINGS.walletRedThreshold,
+    }),
   resetToDefaults: () => set(DEFAULT_SETTINGS),
 }));

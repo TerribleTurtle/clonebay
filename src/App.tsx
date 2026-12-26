@@ -23,7 +23,7 @@ export function App() {
     <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-4 focus:bg-panel focus:text-accent focus:border-accent focus:border"
+        className="fixed left-3 top-3 z-50 -translate-y-24 opacity-0 pointer-events-none focus:translate-y-0 focus:opacity-100 focus:pointer-events-auto px-4 py-2 bg-panel text-accent border border-accent font-mono text-xs uppercase tracking-wider rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         Skip to main content
       </a>
