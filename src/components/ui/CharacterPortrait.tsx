@@ -6,7 +6,7 @@ interface CharacterPortraitProps {
   characterId: string | number;
   characterName: string;
   isMockMode?: boolean;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'card' | 'md';
 }
 
 function getInitials(name: string): string {
@@ -35,7 +35,12 @@ export function CharacterPortrait({
 }: CharacterPortraitProps) {
   const normalizedId = String(characterId).trim();
   const isNumericId = NUMERIC_CHARACTER_ID_REGEX.test(normalizedId);
-  const boxClass = size === 'sm' ? 'w-11 h-11 text-sm' : 'w-16 h-16 sm:w-20 sm:h-20 text-lg sm:text-xl';
+  const boxClass =
+    size === 'sm'
+      ? 'w-11 h-11 text-sm'
+      : size === 'card'
+        ? 'w-14 h-14 text-base'
+        : 'w-16 h-16 sm:w-20 sm:h-20 text-lg sm:text-xl';
 
   if (isMockMode || !isNumericId) {
     return (

@@ -35,6 +35,7 @@ export interface StartLoginOptions {
   characterId?: string;
   additionalScopes?: readonly string[];
   replaceScopes?: boolean;
+  isScopeUpdate?: boolean;
 }
 
 export interface PendingReauthContext {
@@ -196,12 +197,15 @@ export class AuthService {
       clearPkceData();
     }
   }
-  static async getPendingReauthContext(): Promise<PendingReauthContext | null> {
+  static async getTargetCharacterContext(
+    explicitCharacterId?: string
+  ): Promise<PendingReauthContext | null> {
     const queryOptions = readStartLoginOptionsFromLocation();
-    if (!queryOptions.characterId || (queryOptions.packs && queryOptions.packs.length > 0)) {
+    const rawId = explicitCharacterId?.trim() || queryOptions.characterId;
+    if (!rawId || !NUMERIC_CHARACTER_ID_REGEX.test(rawId)) {
       return null;
     }
-    const existingContext = await resolveExistingCharacterContext(queryOptions.characterId);
+    const existingContext = await resolveExistingCharacterContext(rawId);
     if (!existingContext.characterName) {
       return null;
     }
@@ -212,10 +216,18 @@ export class AuthService {
       }
     }
     return {
-      characterId: queryOptions.characterId,
+      characterId: rawId,
       characterName: existingContext.characterName,
       grantedPacks,
     };
+  }
+
+  static async getPendingReauthContext(): Promise<PendingReauthContext | null> {
+    const queryOptions = readStartLoginOptionsFromLocation();
+    if (!queryOptions.characterId || (queryOptions.packs && queryOptions.packs.length > 0)) {
+      return null;
+    }
+    return this.getTargetCharacterContext(queryOptions.characterId);
   }
 
   static async startLogin(options?: StartLoginOptions): Promise<void> {
@@ -252,7 +264,9 @@ export class AuthService {
       setPendingAuthTarget({
         characterId: resolvedOptions.characterId,
         characterName: existingContext.characterName,
-        hasRequestedPacks: !resolvedOptions.replaceScopes && requestedPackScopes.length > 0,
+        hasRequestedPacks:
+          resolvedOptions.isScopeUpdate ??
+          (!resolvedOptions.replaceScopes && requestedPackScopes.length > 0),
       });
     }
     StatePersistenceService.flush();

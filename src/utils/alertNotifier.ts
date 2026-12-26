@@ -82,6 +82,26 @@ export function playAlertChime(): boolean {
   }
 }
 
+export function sendTestDesktopNotification(): boolean {
+  if (
+    typeof window === 'undefined' ||
+    typeof Notification === 'undefined' ||
+    Notification.permission !== 'granted'
+  ) {
+    return false;
+  }
+  try {
+    new Notification('Clone Bay: Test Notification', {
+      body: 'Desktop Red alerts are working in this browser.',
+      tag: 'clonebay-test-alert',
+    });
+    return true;
+  } catch (error) {
+    logger.devWarn('[Alerts] Unable to display test desktop notification', error);
+    return false;
+  }
+}
+
 export function sendDesktopRedAlert(newlyRedPilots: readonly PilotSummary[]): boolean {
   if (
     newlyRedPilots.length === 0 ||

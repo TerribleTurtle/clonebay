@@ -131,5 +131,8 @@ describe('SettingsPage', () => {
     const audioCheckbox = screen.getByLabelText(/Audio chime on Red alert/i);
     fireEvent.click(audioCheckbox);
     expect(useSettingsStore.getState().audioAlertsEnabled).toBe(true);
+
+    expect(screen.getByRole('button', { name: /^Test sound$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Test notification$/i })).toBeInTheDocument();
   });
 });

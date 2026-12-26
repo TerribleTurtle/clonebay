@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { CharacterPortrait } from '@/components/ui/CharacterPortrait';
 import {
   DEFAULT_ESI_SCOPES,
   ESI_SCOPE,
@@ -22,12 +23,20 @@ export const metadata: RouteMetadata = {
   },
 };
 
+function mergePackSelection(
+  grantedPacks: readonly ScopePackId[],
+  requestedPacks: readonly ScopePackId[]
+): ScopePackId[] {
+  const unique = new Set<ScopePackId>(['core', ...grantedPacks, ...requestedPacks]);
+  return Array.from(unique);
+}
+
 export default function AuthLoginPage() {
   useDocumentMetadata(metadata);
   const router = useAppRouter();
   const queryParams = useQueryParams();
   const [error, setError] = useState<string | null>(null);
-  const [reauthContext, setReauthContext] = useState<PendingReauthContext | null>(null);
+  const [targetContext, setTargetContext] = useState<PendingReauthContext | null>(null);
   const [selectedPacks, setSelectedPacks] = useState<ScopePackId[]>(() => {
     const requested = parseScopePackIds(queryParams.get('packs'));
     return requested.includes('core') ? requested : ['core', ...requested];
@@ -36,18 +45,25 @@ export default function AuthLoginPage() {
   const [isRedirecting, setIsRedirecting] = useState(false);
 
   const requestedCharId = queryParams.get('characterId')?.trim() || undefined;
-  const requestedPacksFromUrl = parseScopePackIds(queryParams.get('packs'));
+  const requestedPacksRaw = queryParams.get('packs');
+  const requestedPacksFromUrl = parseScopePackIds(requestedPacksRaw);
+  const hasRequestedPacks = requestedPacksFromUrl.length > 0;
 
   useEffect(() => {
     let cancelled = false;
 
     async function initContext() {
       try {
-        const pendingReauth = await AuthService.getPendingReauthContext();
+        const target = await AuthService.getTargetCharacterContext(requestedCharId);
         if (cancelled) return;
-        if (pendingReauth) {
-          setReauthContext(pendingReauth);
-          setSelectedPacks(pendingReauth.grantedPacks);
+        if (target) {
+          setTargetContext(target);
+          setSelectedPacks(
+            mergePackSelection(target.grantedPacks, parseScopePackIds(requestedPacksRaw))
+          );
+        } else {
+          setTargetContext(null);
+          setSelectedPacks(mergePackSelection([], parseScopePackIds(requestedPacksRaw)));
         }
       } catch (err) {
         if (cancelled) return;
@@ -64,7 +80,7 @@ export default function AuthLoginPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [requestedCharId, requestedPacksRaw]);
 
   const toggleOptionalPack = (packId: ScopePackId) => {
     if (packId === 'core') return;
@@ -78,11 +94,16 @@ export default function AuthLoginPage() {
     setError(null);
     setIsRedirecting(true);
     try {
-      if (reauthContext) {
+      if (targetContext) {
+        const grantedSet = new Set(targetContext.grantedPacks);
+        const packsChanged =
+          packsToRequest.length !== grantedSet.size ||
+          packsToRequest.some((packId) => !grantedSet.has(packId));
         await AuthService.startLogin({
-          characterId: reauthContext.characterId,
+          characterId: targetContext.characterId,
           packs: packsToRequest,
           replaceScopes: true,
+          isScopeUpdate: hasRequestedPacks || packsChanged,
         });
       } else {
         await AuthService.startLogin({
@@ -116,7 +137,7 @@ export default function AuthLoginPage() {
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <Button
               variant="primary"
-              onClick={() => void launchSso(selectedPacks, Boolean(reauthContext))}
+              onClick={() => void launchSso(selectedPacks, Boolean(targetContext))}
             >
               Try Again
             </Button>
@@ -147,32 +168,58 @@ export default function AuthLoginPage() {
 
   const selectedScopeCount = resolveScopesForPacks(selectedPacks).length;
   const hasOptionalSelected = selectedPacks.some((packId) => packId !== 'core');
-  const isReauth = reauthContext !== null;
-  const isPackUpgrade = !isReauth && Boolean(requestedCharId && requestedPacksFromUrl.length > 0);
+  const isReauth = targetContext !== null && !hasRequestedPacks;
+  const isPackUpgrade = targetContext !== null && hasRequestedPacks;
 
   return (
     <div className="w-full max-w-xl mx-auto py-2 space-y-6 text-ink-primary font-sans">
       <header className="border-b border-line/70 pb-4 space-y-1.5">
-        <h1 id="auth-preflight-heading" className="text-2xl font-semibold tracking-tight text-ink-primary">
+        <h1
+          id="auth-preflight-heading"
+          className="text-2xl font-semibold tracking-tight text-ink-primary"
+        >
           {isReauth
-            ? `Re-authenticate ${reauthContext.characterName}`
+            ? `Re-authenticate ${targetContext.characterName}`
             : isPackUpgrade
-              ? 'Enable Optional Scope Pack'
-              : 'Connect EVE Character'}
+              ? `Update Scopes for ${targetContext.characterName}`
+              : hasRequestedPacks && requestedCharId
+                ? 'Enable Optional Scope Pack'
+                : 'Connect EVE Character'}
         </h1>
         <p className="text-sm text-ink-secondary leading-relaxed text-pretty">
-          {isReauth
-            ? 'Choose which scope packs to request from CCP. Uncheck optional packs to stay on Core Chores only.'
+          {targetContext
+            ? 'Check or uncheck scope packs below before authorizing with CCP.'
             : 'Sign in directly with CCP. Your OAuth tokens stay strictly in this browser.'}
         </p>
       </header>
 
-      {isReauth && (
-        <div className="border border-status-yellow/40 bg-status-yellow/10 px-4 py-3 rounded-none text-xs text-ink-primary leading-relaxed text-pretty">
-          CCP remembers your last signed-in EVE account. Click{' '}
-          <strong className="font-semibold">Switch Account</strong> on CCP&apos;s login page if{' '}
-          {reauthContext.characterName} belongs to another account.
-        </div>
+      {targetContext && (
+        <section
+          aria-label="Target EVE character"
+          className="border border-accent/60 bg-panel p-4 rounded-none space-y-3"
+        >
+          <div className="flex items-center gap-3.5">
+            <CharacterPortrait
+              characterId={targetContext.characterId}
+              characterName={targetContext.characterName}
+              isMockMode={false}
+              size="sm"
+            />
+            <div className="min-w-0">
+              <p className="text-xs text-ink-muted">
+                {isPackUpgrade ? 'Changing scopes for' : 'Re-authenticating'}
+              </p>
+              <p className="text-base font-semibold text-ink-primary truncate">
+                {targetContext.characterName}
+              </p>
+            </div>
+          </div>
+          <p className="text-xs text-status-yellow leading-relaxed text-pretty border-t border-line/60 pt-2.5">
+            Select <strong className="font-semibold">{targetContext.characterName}</strong> on
+            CCP&apos;s screen. Click <strong className="font-semibold">Switch Account</strong> if
+            this pilot is on a different EVE account.
+          </p>
+        </section>
       )}
 
       <fieldset className="space-y-3">
@@ -202,7 +249,7 @@ export default function AuthLoginPage() {
                     checked={checked}
                     disabled={isCore}
                     onChange={() => toggleOptionalPack(pack.id)}
-                    className="mt-0.5 h-4 w-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className={`mt-0.5 h-4 w-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${isCore ? '' : 'cursor-pointer'}`}
                   />
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -241,7 +288,7 @@ export default function AuthLoginPage() {
         <Button variant="primary" onClick={() => void launchSso(selectedPacks)}>
           Continue to CCP ({selectedScopeCount} scopes)
         </Button>
-        {isReauth && hasOptionalSelected && (
+        {targetContext && hasOptionalSelected && (
           <Button variant="secondary" onClick={() => void launchSso(['core'], true)}>
             Core Chores Only ({DEFAULT_ESI_SCOPES.length} scopes)
           </Button>

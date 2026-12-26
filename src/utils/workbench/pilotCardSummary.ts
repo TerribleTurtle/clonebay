@@ -2,6 +2,7 @@ import type { CharacterConfig, CharacterStatus, StatusLight } from '../../schema
 import type { PilotSummary, UrgentAlert } from '../fleetSummary';
 import {
   formatCompactIsk,
+  formatCompactSp,
   MS_PER_DAY,
   MS_PER_HOUR,
   MS_PER_MINUTE,
@@ -17,26 +18,27 @@ export interface CardMetricCell {
   readonly showDot: boolean;
 }
 
+export interface CardSecondaryAlert {
+  readonly domain: 'AUTH' | 'WAR' | 'MAIL';
+  readonly severity: 'red' | 'yellow';
+  readonly label: string;
+}
+
 export interface PilotCardSummary {
-  readonly subtitle: string;
+  readonly subtitle: string | null;
   readonly metrics: {
     readonly skill: CardMetricCell;
     readonly pi: CardMetricCell;
     readonly indy: CardMetricCell;
     readonly isk: CardMetricCell;
   };
-  readonly footer: {
-    readonly tone: 'red' | 'yellow' | 'green' | 'offline';
-    readonly text: string;
-    readonly extraAlertCount: number;
-  };
+  readonly secondaryAlerts: readonly CardSecondaryAlert[];
 }
 
 const HOURS_SHORT_WINDOW = 4;
 const SHORT_WINDOW_MS = HOURS_SHORT_WINDOW * MS_PER_HOUR;
 const DAYS_COMPACT_THRESHOLD = 2;
 const MINUTES_PER_HOUR = 60;
-const SHORT_MESSAGE_MAX_CHARS = 34;
 
 function lightToTone(light: StatusLight): CardMetricTone {
   if (light === 'Red') return 'red';
@@ -158,27 +160,18 @@ function resolveIskCell(pilot: PilotSummary, status: CharacterStatus): CardMetri
   };
 }
 
-function formatShortAlertHeadline(
-  alert: UrgentAlert,
-  cells: PilotCardSummary['metrics']
-): string {
-  if (alert.domain === 'AUTH') return 'OAuth session expired';
-  if (alert.domain === 'SKILL') {
-    return alert.severity === 'red' ? 'Skill queue empty' : `Skill queue ${cells.skill.value}`;
+function extractSecondaryAlerts(alerts: readonly UrgentAlert[]): CardSecondaryAlert[] {
+  const secondary: CardSecondaryAlert[] = [];
+  for (const alert of alerts) {
+    if (alert.domain === 'AUTH') {
+      secondary.push({ domain: 'AUTH', severity: alert.severity, label: 'OAuth expired' });
+    } else if (alert.domain === 'WAR') {
+      secondary.push({ domain: 'WAR', severity: alert.severity, label: 'Active war' });
+    } else if (alert.domain === 'MAIL') {
+      secondary.push({ domain: 'MAIL', severity: alert.severity, label: 'Unread mail' });
+    }
   }
-  if (alert.domain === 'PI') {
-    if (alert.severity === 'red' || cells.pi.value === 'DUE') return 'PI extractor expired';
-    return `PI expires in ${cells.pi.value}`;
-  }
-  if (alert.domain === 'INDY') {
-    if (cells.indy.value === 'READY') return 'Industry job ready';
-    if (cells.indy.value === 'Idle') return 'Industry slots idle';
-    return `Indy ready in ${cells.indy.value}`;
-  }
-  if (alert.domain === 'WALLET') return `Wallet low (${cells.isk.value})`;
-  if (alert.domain === 'WAR') return 'Active war declaration';
-  if (alert.message.length <= SHORT_MESSAGE_MAX_CHARS) return alert.message;
-  return `${alert.message.slice(0, SHORT_MESSAGE_MAX_CHARS - 1).trimEnd()}…`;
+  return secondary;
 }
 
 export function buildPilotCardSummary(
@@ -191,7 +184,11 @@ export function buildPilotCardSummary(
   const fallbackParts = [status.shipTypeName, status.locationName].filter(
     (part): part is string => Boolean(part && part.trim().length > 0)
   );
-  const subtitle = role || fallbackParts.join(' · ') || 'Pilot';
+  const spFallback =
+    typeof status.totalSp === 'number' && Number.isFinite(status.totalSp) && status.totalSp > 0
+      ? `${formatCompactSp(status.totalSp)} SP`
+      : null;
+  const subtitle = role || (fallbackParts.length > 0 ? fallbackParts.join(' · ') : spFallback);
 
   const metrics: PilotCardSummary['metrics'] = {
     skill: resolveSkillCell(status, nowMs),
@@ -200,26 +197,9 @@ export function buildPilotCardSummary(
     isk: resolveIskCell(pilot, status),
   };
 
-  const primaryAlert = pilot.urgentAlerts[0];
-  if (primaryAlert) {
-    return {
-      subtitle,
-      metrics,
-      footer: {
-        tone: primaryAlert.severity,
-        text: formatShortAlertHeadline(primaryAlert, metrics),
-        extraAlertCount: Math.max(0, pilot.urgentAlerts.length - 1),
-      },
-    };
-  }
-
   return {
     subtitle,
     metrics,
-    footer: {
-      tone: pilot.severity === 'offline' ? 'offline' : 'green',
-      text: pilot.severity === 'offline' ? 'Telemetry offline' : 'All systems nominal',
-      extraAlertCount: 0,
-    },
+    secondaryAlerts: extractSecondaryAlerts(pilot.urgentAlerts),
   };
 }
