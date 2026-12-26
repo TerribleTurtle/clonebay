@@ -1,4 +1,9 @@
-import { addOrUpdateCharacter, getAuthDictionary } from "@/auth/AuthRepository";
+import {
+  addOrUpdateCharacter,
+  clearAuthDictionary,
+  getAuthDictionary,
+  StorageError,
+} from "@/auth/AuthRepository";
 import { withCharacterRefreshLock } from "@/auth/tokenRefresh";
 import {
   getPkceState,
@@ -28,6 +33,7 @@ import { useBoundStore } from "@/store/useBoundStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { StatePersistenceService } from "@/services/StatePersistenceService";
 import { WorkerService } from "@/services/WorkerService";
+import { safeLocalStorage } from "@/utils/storageAdapter";
 import { logger } from "@/utils/logger";
 
 export interface StartLoginOptions {
@@ -83,6 +89,9 @@ async function resolveExistingCharacterContext(
     return { scopes, ...(resolvedName ? { characterName: resolvedName } : {}) };
   } catch (err) {
     logger.error(`Failed to read existing scopes for character ${characterId}`, err);
+    if (err instanceof StorageError) {
+      throw err;
+    }
     return { scopes: [], ...(storeName ? { characterName: storeName } : {}) };
   }
 }
@@ -93,6 +102,27 @@ function scrubCallbackUrl(): void {
 }
 
 export class AuthService {
+  static isStorageError(error: unknown): boolean {
+    return error instanceof StorageError;
+  }
+
+  static async resetCorruptedAuthStorage(): Promise<void> {
+    StatePersistenceService.bumpWipeEpoch();
+    WorkerService.getManager().stop();
+    clearPkceData();
+    await clearAuthDictionary();
+    if (!useSettingsStore.getState().isMockMode) {
+      const boundState = useBoundStore.getState();
+      const charIds = Object.keys(boundState.characters);
+      for (const charId of charIds) {
+        boundState.updateCharacterStatus(charId, { authExpired: true });
+      }
+      if (charIds.length > 0) {
+        StatePersistenceService.flush();
+      }
+    }
+  }
+
   /**
    * Exchanges an authorization code for an access token, verifying PKCE.
    * Throws AuthErrors on failure.
@@ -137,61 +167,80 @@ export class AuthService {
       const clientId = ENV.NEXT_PUBLIC_EVE_CLIENT_ID;
       const redirectUri = ENV.NEXT_PUBLIC_EVE_CALLBACK_URL || `${window.location.origin}/auth/callback`;
       const wipeEpochAtStart = StatePersistenceService.getWipeEpoch();
+      const wipeGuardKey = `clonebay-auth-inflight-${crypto.randomUUID()}`;
+      const wipeGuardToken = crypto.randomUUID();
+      safeLocalStorage.setItem(wipeGuardKey, wipeGuardToken);
+      const hasWipeGuard = safeLocalStorage.getItem(wipeGuardKey) === wipeGuardToken;
 
-      const { accessToken, refreshToken, characterId, characterName, scopes } = await exchangeCodeForToken(
-        code,
-        codeVerifier,
-        clientId,
-        redirectUri
-      );
+      const isWipedSinceStart = () =>
+        StatePersistenceService.getWipeEpoch() !== wipeEpochAtStart ||
+        (hasWipeGuard && safeLocalStorage.getItem(wipeGuardKey) !== wipeGuardToken);
 
-      if (StatePersistenceService.getWipeEpoch() !== wipeEpochAtStart) {
-        throw new SessionDataError("Session was wiped during authentication. Please sign in again.");
-      }
+      try {
+        const { accessToken, refreshToken, characterId, characterName, scopes } = await exchangeCodeForToken(
+          code,
+          codeVerifier,
+          clientId,
+          redirectUri
+        );
 
-      // Store in IndexedDB dictionary under per-character refresh lock
-      await withCharacterRefreshLock(characterId, async () => {
-        if (StatePersistenceService.getWipeEpoch() !== wipeEpochAtStart) {
+        if (isWipedSinceStart()) {
           throw new SessionDataError("Session was wiped during authentication. Please sign in again.");
         }
 
-        await addOrUpdateCharacter(characterId, {
-          accessToken,
-          refreshToken,
-          characterName,
-          ...(scopes !== undefined ? { scopes } : {}),
+        // Coordinate with per-character refresh lock and cross-tab full wipes
+        await withCharacterRefreshLock(characterId, async () => {
+          await StatePersistenceService.withWipeLock('shared', async () => {
+            if (isWipedSinceStart()) {
+              throw new SessionDataError("Session was wiped during authentication. Please sign in again.");
+            }
+
+            await addOrUpdateCharacter(characterId, {
+              accessToken,
+              refreshToken,
+              characterName,
+              ...(scopes !== undefined ? { scopes } : {}),
+            });
+
+            if (isWipedSinceStart()) {
+              await clearAuthDictionary();
+              throw new SessionDataError("Session was wiped during authentication. Please sign in again.");
+            }
+
+            if (!useSettingsStore.getState().isMockMode) {
+              useBoundStore.getState().updateCharacterStatus(characterId, {
+                name: characterName,
+                authExpired: false,
+                ...(scopes !== undefined ? { grantedScopes: scopes } : {}),
+              });
+              StatePersistenceService.flush();
+              WorkerService.getManager().restartIfRunning();
+            }
+
+            if (pendingTarget && pendingTarget.characterId !== characterId) {
+              setAuthFeedback({
+                type: 'warning',
+                title: `Authorized ${characterName}`,
+                description: `${pendingTarget.characterName} still needs Re-Auth. Click Switch Account on CCP's login screen if it is on another EVE account.`,
+              });
+            } else if (pendingTarget) {
+              setAuthFeedback({
+                type: 'success',
+                title: pendingTarget.hasRequestedPacks
+                  ? `Updated scopes for ${characterName}`
+                  : `Re-authenticated ${characterName}`,
+              });
+            } else {
+              setAuthFeedback({
+                type: 'success',
+                title: `Connected ${characterName}`,
+              });
+            }
+          });
         });
-
-        if (!useSettingsStore.getState().isMockMode) {
-          useBoundStore.getState().updateCharacterStatus(characterId, {
-            name: characterName,
-            authExpired: false,
-            ...(scopes !== undefined ? { grantedScopes: scopes } : {}),
-          });
-          StatePersistenceService.flush();
-          WorkerService.getManager().restartIfRunning();
-        }
-
-        if (pendingTarget && pendingTarget.characterId !== characterId) {
-          setAuthFeedback({
-            type: 'warning',
-            title: `Authorized ${characterName}`,
-            description: `${pendingTarget.characterName} still needs Re-Auth. Click Switch Account on CCP's login screen if it is on another EVE account.`,
-          });
-        } else if (pendingTarget) {
-          setAuthFeedback({
-            type: 'success',
-            title: pendingTarget.hasRequestedPacks
-              ? `Updated scopes for ${characterName}`
-              : `Re-authenticated ${characterName}`,
-          });
-        } else {
-          setAuthFeedback({
-            type: 'success',
-            title: `Connected ${characterName}`,
-          });
-        }
-      });
+      } finally {
+        safeLocalStorage.removeItem(wipeGuardKey);
+      }
     } finally {
       // Clean up session storage regardless of success or failure
       clearPkceData();
@@ -260,6 +309,12 @@ export class AuthService {
     clearPkceData();
     setPkceState(state);
     setCodeVerifier(codeVerifier);
+    if (getPkceState() !== state || getCodeVerifier() !== codeVerifier) {
+      clearPkceData();
+      throw new SessionDataError(
+        "Browser blocked sessionStorage required for EVE SSO PKCE verification. Enable site storage and try again."
+      );
+    }
     if (resolvedOptions.characterId && existingContext.characterName) {
       setPendingAuthTarget({
         characterId: resolvedOptions.characterId,

@@ -81,8 +81,10 @@ function createJob(overrides: Partial<EsiIndustryJob> = {}): EsiIndustryJob {
 
 describe('Threshold Calculations', () => {
   describe('calculateSkillQueueStatus', () => {
-    it('should return Red when queue is empty', () => {
+    it('should return Red when queue is empty or nowMs is non-finite', () => {
       expect(calculateSkillQueueStatus([], NOW)).toBe('Red');
+      const activeQueue = [createQueueItem({ finish_date: new Date(NOW + 5 * DAYS_IN_MS).toISOString() })];
+      expect(calculateSkillQueueStatus(activeQueue, Number.NaN)).toBe('Red');
     });
 
     it('should return Red when items have no finish_date', () => {
@@ -233,6 +235,51 @@ describe('Threshold Calculations', () => {
       }];
       expect(calculatePiStatus(pins, NOW).status).toBe('Green');
     });
+
+    it('evaluates dormant status per planet so an active planet cannot mask a dormant sibling', () => {
+      const pins: PiPinState[] = [
+        {
+          planetId: 1,
+          isExtractor: true,
+          extractorExpiryTime: new Date(NOW + 24 * HOURS_IN_MS).toISOString(),
+          isStorage: false,
+          hasUnroutedMaterials: false,
+        },
+        {
+          planetId: 2,
+          isExtractor: false,
+          isStorage: true,
+          storageCapacity: 10000,
+          storageUsed: 0,
+          hasUnroutedMaterials: false,
+        },
+      ];
+      const result = calculatePiStatus(pins, NOW);
+      expect(result.status).toBe('Red');
+      expect(result.alerts).toContainEqual({ type: 'planet', planetId: 2, message: 'Dormant' });
+    });
+
+    it('fails closed to Red on NaN timestamps or non-finite storage metrics', () => {
+      const badExtractor: PiPinState[] = [{
+        planetId: 1,
+        isExtractor: true,
+        extractorExpiryTime: 'not-a-date',
+        isStorage: false,
+        hasUnroutedMaterials: false,
+      }];
+      expect(calculatePiStatus(badExtractor, NOW).status).toBe('Red');
+      expect(calculatePiStatus(badExtractor, Number.NaN).status).toBe('Red');
+
+      const badStorage: PiPinState[] = [{
+        planetId: 1,
+        isExtractor: false,
+        isStorage: true,
+        storageCapacity: 1000,
+        storageUsed: Number.NaN,
+        hasUnroutedMaterials: false,
+      }];
+      expect(calculatePiStatus(badStorage, NOW).status).toBe('Red');
+    });
   });
 
   describe('calculateIndustryStatus', () => {
@@ -287,6 +334,15 @@ describe('Threshold Calculations', () => {
         createJob({ status: 'active', end_date: new Date(NOW + HOURS_IN_DAY * HOURS_IN_MS).toISOString() })
       ];
       expect(calculateIndustryStatus(jobs, MAX_TEST_JOBS, NOW).status).toBe('Green');
+    });
+
+    it('fails closed to Red on NaN nowMs or unparseable end_date', () => {
+      const jobs = [
+        createJob({ status: 'active', end_date: 'invalid-date' }),
+        createJob({ status: 'active', end_date: new Date(NOW + HOURS_IN_DAY * HOURS_IN_MS).toISOString() })
+      ];
+      expect(calculateIndustryStatus(jobs, MAX_TEST_JOBS, NOW).status).toBe('Red');
+      expect(calculateIndustryStatus(jobs, MAX_TEST_JOBS, Number.NaN).status).toBe('Red');
     });
   });
 });

@@ -177,5 +177,99 @@ describe('logger', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it('tracks active cycles as [Circular], memoizes redacted DAG clones, coerces BigInt, and serializes nested Errors with cause/originalError', () => {
+    const shared = {
+      access_token: 'shared-access-secret',
+      state: 'vulnerable',
+      code: 'invalid_type',
+    };
+    const cyclic: Record<string, unknown> = {
+      refresh_token: 'cyclic-refresh-secret',
+      bigAmount: 9007199254740993n,
+      firstRef: shared,
+      secondRef: shared,
+    };
+    cyclic['self'] = cyclic;
+    cyclic['child'] = { parent: cyclic, authorization: 'Bearer child-secret' };
+
+    const innerError = new Error('Inner failure refresh_token=inner-secret-val');
+    const storageError = Object.assign(new Error('Storage failed', { cause: innerError }), {
+      name: 'StorageError',
+      originalError: new Error('IDB detail access_token: idb-secret-val'),
+    });
+
+    logger.error(
+      'Callback #code=frag-code-1&state=frag-state-2 and text oauth_state=txt-state-3 refresh_token: txt-ref-4',
+      {
+        cyclic,
+        error: storageError,
+        componentStack: 'at VolatileComponent',
+      }
+    );
+
+    const entry = useLogStore.getState().logs[0]!;
+    expect(entry.message).not.toContain('frag-code-1');
+    expect(entry.message).not.toContain('frag-state-2');
+    expect(entry.message).not.toContain('txt-state-3');
+    expect(entry.message).not.toContain('txt-ref-4');
+    expect(entry.message).toContain('#code=[REDACTED]&state=[REDACTED]');
+
+    // Must serialize cleanly with JSON.stringify (no circular or BigInt TypeError)
+    const serialized = JSON.stringify(entry.data);
+    expect(serialized).not.toContain('shared-access-secret');
+    expect(serialized).not.toContain('cyclic-refresh-secret');
+    expect(serialized).not.toContain('child-secret');
+    expect(serialized).not.toContain('inner-secret-val');
+    expect(serialized).not.toContain('idb-secret-val');
+    expect(serialized).toContain('9007199254740993');
+    expect(serialized).toContain('"[Circular]"');
+    // Legitimate .state and .code fields must NOT be over-redacted
+    expect(serialized).toContain('"state":"vulnerable"');
+    expect(serialized).toContain('"code":"invalid_type"');
+    // Nested Error, cause, and StorageError.originalError must be serialized
+    expect(serialized).toContain('"name":"StorageError"');
+    expect(serialized).toContain('"message":"Storage failed"');
+    expect(serialized).toContain('Inner failure');
+    expect(serialized).toContain('IDB detail');
+    expect(serialized).toContain('VolatileComponent');
+
+    // Non-cyclic shared references must both be redacted objects, not [Circular]
+    const data = entry.data as {
+      cyclic: {
+        self: unknown;
+        firstRef: { access_token: string; state: string };
+        secondRef: { access_token: string; state: string };
+      };
+    };
+    expect(data.cyclic.self).toBe('[Circular]');
+    expect(data.cyclic.firstRef).toEqual({
+      access_token: '[REDACTED]',
+      state: 'vulnerable',
+      code: 'invalid_type',
+    });
+    expect(data.cyclic.secondRef).toEqual({
+      access_token: '[REDACTED]',
+      state: 'vulnerable',
+      code: 'invalid_type',
+    });
+
+    // Caller object must never be mutated
+    expect(shared.access_token).toBe('shared-access-secret');
+    expect(cyclic['refresh_token']).toBe('cyclic-refresh-secret');
+  });
+
+  it('redacts leading code= and state= parameters when logging URLSearchParams', () => {
+    const params = new URLSearchParams({ code: 'leading-code-secret', state: 'leading-state-secret', foo: 'bar' });
+    logger.warn('OAuth params', { params });
+
+    const entry = useLogStore.getState().logs[0]!;
+    const serialized = JSON.stringify(entry.data);
+    expect(serialized).not.toContain('leading-code-secret');
+    expect(serialized).not.toContain('leading-state-secret');
+    expect(serialized).toContain('code=[REDACTED]');
+    expect(serialized).toContain('state=[REDACTED]');
+    expect(serialized).toContain('foo=bar');
+  });
 });
 

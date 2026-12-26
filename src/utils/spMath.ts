@@ -1,31 +1,74 @@
-import type { EsiSkillQueue } from "../schemas/esi";
+import type { EsiCharacterSkillsResponse, EsiSkillQueue } from "../schemas/esi";
 
 export function calculateTotalSp(
   totalSp: number | undefined,
   skillsData: EsiSkillQueue[] | undefined,
-  nowMs: number
+  nowMs: number,
+  characterSkills?: EsiCharacterSkillsResponse['skills']
 ): number | undefined {
-  if (totalSp === undefined || !skillsData) return totalSp;
+  if (totalSp === undefined || !skillsData || !Number.isFinite(nowMs)) return totalSp;
 
-  let computedSp = totalSp;
-  const activeSkill = skillsData.find((s) => {
-    if (!s.start_date || !s.finish_date) return false;
-    const start = new Date(s.start_date).getTime();
-    const finish = new Date(s.finish_date).getTime();
-    return nowMs >= start && nowMs <= finish;
-  });
-
-  if (activeSkill && activeSkill.start_date && activeSkill.finish_date) {
-    const start = new Date(activeSkill.start_date).getTime();
-    const finish = new Date(activeSkill.finish_date).getTime();
-    const durationMs = finish - start;
-    const elapsedMs = nowMs - start;
-    if (durationMs > 0 && elapsedMs > 0) {
-      const spToTrain = activeSkill.level_end_sp - activeSkill.training_start_sp;
-      const spPerMs = spToTrain / durationMs;
-      computedSp += Math.floor(elapsedMs * spPerMs);
+  const recordedSkillSp = new Map<number, number>();
+  if (characterSkills) {
+    for (const skill of characterSkills) {
+      if (skill.skillpoints_in_skill !== undefined && Number.isFinite(skill.skillpoints_in_skill)) {
+        recordedSkillSp.set(skill.skill_id, skill.skillpoints_in_skill);
+      }
     }
   }
 
-  return computedSp;
+  const maxProjectedBySkill = new Map<number, number>();
+  const fallbackBaselineBySkill = new Map<number, number>();
+
+  for (const entry of skillsData) {
+    if (
+      !entry.start_date ||
+      !entry.finish_date ||
+      entry.training_start_sp === undefined ||
+      entry.level_end_sp === undefined
+    ) {
+      continue;
+    }
+
+    const start = new Date(entry.start_date).getTime();
+    const finish = new Date(entry.finish_date).getTime();
+    const durationMs = finish - start;
+    if (!Number.isFinite(start) || !Number.isFinite(finish) || durationMs <= 0) {
+      continue;
+    }
+
+    if (nowMs < start) {
+      continue;
+    }
+
+    let projectedSp: number;
+    if (nowMs >= finish) {
+      projectedSp = entry.level_end_sp;
+    } else {
+      const elapsedMs = nowMs - start;
+      const spToTrain = Math.max(0, entry.level_end_sp - entry.training_start_sp);
+      projectedSp = entry.training_start_sp + Math.floor((elapsedMs * spToTrain) / durationMs);
+    }
+
+    const prevProjected = maxProjectedBySkill.get(entry.skill_id);
+    if (prevProjected === undefined || projectedSp > prevProjected) {
+      maxProjectedBySkill.set(entry.skill_id, projectedSp);
+    }
+
+    const prevFallback = fallbackBaselineBySkill.get(entry.skill_id);
+    if (prevFallback === undefined || entry.training_start_sp < prevFallback) {
+      fallbackBaselineBySkill.set(entry.skill_id, entry.training_start_sp);
+    }
+  }
+
+  let additionalSp = 0;
+  for (const [skillId, maxProjectedSp] of maxProjectedBySkill.entries()) {
+    const baselineSp =
+      characterSkills !== undefined
+        ? (recordedSkillSp.get(skillId) ?? 0)
+        : (fallbackBaselineBySkill.get(skillId) ?? 0);
+    additionalSp += Math.max(0, maxProjectedSp - baselineSp);
+  }
+
+  return totalSp + additionalSp;
 }

@@ -91,4 +91,10 @@ describe('calculateStructureStatus', () => {
     const structure = { ...baseStructure, state: 'online', fuel_expires: undefined };
     expect(calculateStructureStatus(structure, nowMs)).toBe('Green');
   });
+
+  it('fails closed to Red on invalid fuel_expires or non-finite nowMs', () => {
+    const nowMs = Date.now();
+    expect(calculateStructureStatus({ ...baseStructure, state: 'online', fuel_expires: 'invalid-date' }, nowMs)).toBe('Red');
+    expect(calculateStructureStatus({ ...baseStructure, state: 'online', fuel_expires: new Date(nowMs + 10 * MS_IN_DAY).toISOString() }, Number.NaN)).toBe('Red');
+  });
 });

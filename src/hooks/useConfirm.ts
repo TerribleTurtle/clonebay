@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 
+const RESET_UI_STORES_EVENT = 'clonebay:reset-ui-stores';
+
 export interface ConfirmOptions {
   title: string;
   description: string;
@@ -16,6 +18,7 @@ interface ConfirmStore {
   pending: PendingConfirm | null;
   openConfirm: (options: ConfirmOptions) => Promise<boolean>;
   respond: (confirmed: boolean) => void;
+  reset: () => void;
 }
 
 export const useConfirmStore = create<ConfirmStore>((set, get) => ({
@@ -40,7 +43,19 @@ export const useConfirmStore = create<ConfirmStore>((set, get) => ({
     set({ pending: null });
     current.resolve(confirmed);
   },
+  reset: () => {
+    const current = get().pending;
+    if (!current) return;
+    set({ pending: null });
+    current.resolve(false);
+  },
 }));
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(RESET_UI_STORES_EVENT, () => {
+    useConfirmStore.getState().reset();
+  });
+}
 
 export const requestConfirm = (options: ConfirmOptions): Promise<boolean> =>
   useConfirmStore.getState().openConfirm(options);

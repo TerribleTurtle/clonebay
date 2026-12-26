@@ -36,10 +36,44 @@ class JwtClientIdMismatchError extends Error {
   }
 }
 
+export class JwtExpiredError extends Error {
+  constructor(message: string = 'JWT token has expired.') {
+    super(message);
+    this.name = 'JwtExpiredError';
+  }
+}
+
+export class ExpiredAccessTokenWithRotatedRefreshError extends Error {
+  constructor(
+    message: string,
+    public readonly rotatedRefreshToken: string
+  ) {
+    super(message);
+    this.name = 'ExpiredAccessTokenWithRotatedRefreshError';
+  }
+}
+
 export interface ValidatedEveSsoJwt {
   characterId: string;
   characterName: string;
   scopes: string[];
+  exp: number;
+  derivedServerNowMs?: number;
+}
+
+export interface ValidateEveSsoJwtOptions {
+  expectedCharacterId?: string;
+  referenceNowMs?: number;
+  tokenResponseExpiresInSec?: number;
+  trustFreshTokenClock?: boolean;
+}
+
+export function parseServerDateMs(dateHeader: string | null): number | undefined {
+  if (!dateHeader) {
+    return undefined;
+  }
+  const parsedMs = new Date(dateHeader).getTime();
+  return Number.isFinite(parsedMs) ? parsedMs : undefined;
 }
 
 export function normalizeJwtScopes(scp: string | readonly string[] | undefined): string[] {
@@ -111,7 +145,7 @@ export function extractJwtScopes(accessToken: string): string[] | null {
 export async function decodeAndValidateEveSsoJwt(
   accessToken: string,
   clientId: string,
-  expectedCharacterId?: string
+  options: ValidateEveSsoJwtOptions = {}
 ): Promise<ValidatedEveSsoJwt> {
   const payloadUnparsed = decodeJwtPayloadObject(accessToken);
   const payload = await EveSsoJwtPayloadSchema.parseAsync(payloadUnparsed);
@@ -131,11 +165,6 @@ export async function decodeAndValidateEveSsoJwt(
     throw new Error('Missing azp or aud claim in JWT payload.');
   }
 
-  const nowSec = Math.floor(Date.now() / MS_PER_SECOND);
-  if (payload.exp <= nowSec) {
-    throw new Error('JWT token has expired.');
-  }
-
   if (!payload.sub.startsWith(CHARACTER_SUB_PREFIX)) {
     throw new Error("Invalid 'sub' claim in token payload.");
   }
@@ -143,18 +172,52 @@ export async function decodeAndValidateEveSsoJwt(
   const characterId = payload.sub.slice(CHARACTER_SUB_PREFIX.length);
   const characterName = payload.name;
 
-  if (expectedCharacterId !== undefined) {
-    if (!expectedCharacterId || characterId !== expectedCharacterId || !characterName) {
+  if (options.expectedCharacterId !== undefined) {
+    if (!options.expectedCharacterId || characterId !== options.expectedCharacterId || !characterName) {
       throw new Error('JWT sub claim does not match expected character ID.');
     }
   } else if (!characterId || !/^\d+$/.test(characterId) || !characterName) {
     throw new Error("Missing 'sub' or 'name' claims in token payload.");
   }
 
+  if (payload.iat !== undefined && (payload.iat <= 0 || payload.exp <= payload.iat)) {
+    throw new JwtExpiredError('JWT token has expired.');
+  }
+
+  let derivedServerNowMs: number | undefined;
+  if (options.referenceNowMs !== undefined && Number.isFinite(options.referenceNowMs)) {
+    const referenceNowSec = Math.floor(options.referenceNowMs / MS_PER_SECOND);
+    if (payload.exp <= referenceNowSec) {
+      throw new JwtExpiredError('JWT token has expired.');
+    }
+    derivedServerNowMs = options.referenceNowMs;
+  } else if (
+    options.tokenResponseExpiresInSec !== undefined &&
+    Number.isFinite(options.tokenResponseExpiresInSec) &&
+    options.tokenResponseExpiresInSec > 0
+  ) {
+    const serverNowSec = payload.exp - options.tokenResponseExpiresInSec;
+    if (serverNowSec <= 0) {
+      throw new JwtExpiredError('JWT token has expired.');
+    }
+    derivedServerNowMs = (payload.iat !== undefined ? payload.iat : serverNowSec) * MS_PER_SECOND;
+  } else if (options.trustFreshTokenClock) {
+    if (payload.iat !== undefined) {
+      derivedServerNowMs = payload.iat * MS_PER_SECOND;
+    }
+  } else {
+    const localNowSec = Math.floor(Date.now() / MS_PER_SECOND);
+    if (payload.exp <= localNowSec) {
+      throw new JwtExpiredError('JWT token has expired.');
+    }
+  }
+
   return {
     characterId,
     characterName,
     scopes: normalizeJwtScopes(payload.scp),
+    exp: payload.exp,
+    ...(derivedServerNowMs !== undefined ? { derivedServerNowMs } : {}),
   };
 }
 
@@ -223,12 +286,35 @@ export async function fetchNewToken(
       throw new Error('Invalid JSON response from EVE SSO token endpoint.');
     }
     const refreshData: EsiTokenRefreshResponse = await EsiTokenRefreshResponseSchema.parseAsync(rawData);
+    const serverDateMs = parseServerDateMs(refreshResponse.headers.get('date'));
+    const jwtOptions: ValidateEveSsoJwtOptions = {
+      expectedCharacterId: characterId,
+      ...(serverDateMs !== undefined
+        ? { referenceNowMs: serverDateMs }
+        : refreshData.expires_in !== undefined
+          ? { tokenResponseExpiresInSec: refreshData.expires_in }
+          : { trustFreshTokenClock: true }),
+    };
     let scopes: string[];
     try {
-      ({ scopes } = await decodeAndValidateEveSsoJwt(refreshData.access_token, clientId, characterId));
+      ({ scopes } = await decodeAndValidateEveSsoJwt(
+        refreshData.access_token,
+        clientId,
+        jwtOptions
+      ));
     } catch (jwtErr) {
       if (jwtErr instanceof JwtClientIdMismatchError) {
         throw new OAuthExpiredError(characterId, jwtErr.message);
+      }
+      if (
+        jwtErr instanceof JwtExpiredError &&
+        refreshData.refresh_token !== undefined &&
+        refreshData.refresh_token !== currentRefreshToken
+      ) {
+        throw new ExpiredAccessTokenWithRotatedRefreshError(
+          jwtErr.message,
+          refreshData.refresh_token
+        );
       }
       throw jwtErr;
     }

@@ -1,0 +1,10 @@
+{
+  "charisma": 17,
+  "intelligence": 27,
+  "memory": 21,
+  "perception": 17,
+  "willpower": 17,
+  "bonus_remaps": 2,
+  "last_remap_date": "2024-01-15T12:00:00Z",
+  "accrued_remap_cooldown_date": "2025-01-15T12:00:00Z"
+}

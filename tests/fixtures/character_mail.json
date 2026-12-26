@@ -1,0 +1,16 @@
+[
+  {
+    "mail_id": 456789012,
+    "subject": "Welcome to New Eden",
+    "from": 1000167,
+    "timestamp": "2026-06-03T10:00:00Z",
+    "is_read": false,
+    "labels": [1],
+    "recipients": [
+      {
+        "recipient_id": 2112345678,
+        "recipient_type": "character"
+      }
+    ]
+  }
+]

@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { requestConfirm } from '@/hooks/useConfirm';
 import { useAppRouter, useQueryParams } from '@/lib/navigation';
 import { type RouteMetadata, useDocumentMetadata } from '@/lib/routeMetadata';
 import { AuthService } from '@/services/AuthService';
@@ -18,6 +19,8 @@ function CallbackLogic() {
   const router = useAppRouter();
   const searchParams = useQueryParams();
   const [error, setError] = useState<string | null>(null);
+  const [isStorageError, setIsStorageError] = useState(false);
+  const [isResettingStorage, setIsResettingStorage] = useState(false);
   const hasProcessedRef = useRef(false);
 
   useEffect(() => {
@@ -38,9 +41,37 @@ function CallbackLogic() {
 
     processCallback().catch((err: unknown) => {
       logger.error('SSO Callback Critical Error', err);
+      setIsStorageError(AuthService.isStorageError(err));
       setError(err instanceof Error ? err.message : 'Unknown error');
     });
   }, [router, searchParams]);
+
+  const handleResetAuthStorage = async () => {
+    if (isResettingStorage) return;
+    const confirmed = await requestConfirm({
+      title: 'Reset Corrupted Auth Storage',
+      description:
+        'This clears all stored EVE OAuth tokens and cached ESI game data from this browser so you can sign in again. You will need to re-authenticate your pilots with CCP.',
+      confirmLabel: 'Reset Auth Storage',
+      cancelLabel: 'Cancel',
+      variant: 'destructive',
+    });
+    if (!confirmed) return;
+
+    setIsResettingStorage(true);
+    try {
+      await AuthService.resetCorruptedAuthStorage();
+      setIsStorageError(false);
+      setError(null);
+      router.replace('/auth/login');
+    } catch (err) {
+      logger.error('Failed to reset corrupted auth storage', err);
+      setIsStorageError(AuthService.isStorageError(err));
+      setError(err instanceof Error ? err.message : 'Unknown error');
+    } finally {
+      setIsResettingStorage(false);
+    }
+  };
 
   if (error) {
     return (
@@ -54,10 +85,20 @@ function CallbackLogic() {
           </h1>
           <p className="font-mono text-xs text-ink-primary break-words">{error}</p>
           <p className="font-sans text-xs text-ink-secondary leading-relaxed">
-            Start a fresh sign-in from Clone Bay so a new PKCE challenge is generated. If CCP SSO is
-            unreachable, check whether EVE Online daily downtime (11:00 to 11:15 UTC) is underway.
+            {isStorageError
+              ? 'Local browser auth storage appears corrupted or unreadable. Resetting auth storage clears stored EVE tokens so you can start a clean sign-in.'
+              : 'Start a fresh sign-in from Clone Bay so a new PKCE challenge is generated. If CCP SSO is unreachable, check whether EVE Online daily downtime (11:00 to 11:15 UTC) is underway.'}
           </p>
           <div className="flex flex-wrap items-center gap-2.5 pt-2">
+            {isStorageError && (
+              <Button
+                variant="destructive"
+                loading={isResettingStorage}
+                onClick={() => void handleResetAuthStorage()}
+              >
+                Reset Corrupted Auth Storage
+              </Button>
+            )}
             <Button variant="primary" onClick={() => router.replace('/auth/login')}>
               Try Again
             </Button>

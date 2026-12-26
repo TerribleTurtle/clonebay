@@ -1,12 +1,19 @@
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Toast } from '../../../src/components/ui/Toast';
 import { Toaster } from '../../../src/components/ui/Toaster';
 import { useToastStore } from '../../../src/hooks/use-toast';
 
 describe('Toast & Toaster', () => {
   beforeEach(() => {
-    useToastStore.setState({ toasts: [] });
+    useToastStore.getState().clearToasts();
+  });
+
+  afterEach(() => {
+    act(() => {
+      useToastStore.getState().clearToasts();
+    });
+    vi.useRealTimers();
   });
 
   it('renders status role, title, and description with break-words and pr-12', () => {
@@ -55,5 +62,27 @@ describe('Toast & Toaster', () => {
     const region = screen.getByRole('region', { name: 'Notifications' });
     expect(region).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByText('Synced')).toBeInTheDocument();
+  });
+
+  it('tracks and cancels pending toast timers on removeToast and clearToasts and respects duration: 0', () => {
+    vi.useFakeTimers();
+    const clearSpy = vi.spyOn(globalThis, 'clearTimeout');
+
+    useToastStore.getState().addToast({ title: 'Instant', duration: 0 });
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+    vi.advanceTimersByTime(0);
+    expect(useToastStore.getState().toasts).toHaveLength(0);
+
+    useToastStore.getState().addToast({ title: 'Manual Close', duration: 5000 });
+    const addedId = useToastStore.getState().toasts[0]!.id;
+    useToastStore.getState().removeToast(addedId);
+    expect(clearSpy).toHaveBeenCalledTimes(1);
+    expect(useToastStore.getState().toasts).toEqual([]);
+
+    useToastStore.getState().addToast({ title: 'Bulk Clear', duration: 5000 });
+    useToastStore.getState().clearToasts();
+    expect(clearSpy).toHaveBeenCalledTimes(2);
+    expect(useToastStore.getState().toasts).toEqual([]);
+    clearSpy.mockRestore();
   });
 });

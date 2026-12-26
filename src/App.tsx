@@ -23,28 +23,30 @@ const TOOLTIP_DELAY_MS = 200;
 export function App() {
   return (
     <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
-      <CockpitShell>
+      <AppErrorBoundary>
         <LegacyDomainNotice>
-          <AppErrorBoundary>
-            <Switch>
-              <Route path={/^\/$/} component={HomePage} />
-              <Route path={/^\/fleet\/?$/} component={FleetMatrixPage} />
-              <Route path={/^\/pi\/?$/} component={PiColoniesPage} />
-              <Route path={/^\/industry\/?$/} component={IndustrySkillsPage} />
-              <Route path={/^\/auth\/callback\/?$/} component={AuthCallbackPage} />
-              <Route path={/^\/auth\/login\/?$/} component={AuthLoginPage} />
-              <Route path={/^\/trust\/?$/} component={TrustPage} />
-              <Route path={/^\/privacy\/?$/} component={PrivacyPage} />
-              <Route path={/^\/settings\/?$/} component={SettingsPage} />
-              <Route path={/^\/debug\/?$/} component={DebugPage} />
-              <Route component={NotFoundPage} />
-            </Switch>
-          </AppErrorBoundary>
+          <StateInit />
+          <CockpitShell>
+            <AppErrorBoundary>
+              <Switch>
+                <Route path={/^\/$/} component={HomePage} />
+                <Route path={/^\/fleet\/?$/} component={FleetMatrixPage} />
+                <Route path={/^\/pi\/?$/} component={PiColoniesPage} />
+                <Route path={/^\/industry\/?$/} component={IndustrySkillsPage} />
+                <Route path={/^\/auth\/callback\/?$/} component={AuthCallbackPage} />
+                <Route path={/^\/auth\/login\/?$/} component={AuthLoginPage} />
+                <Route path={/^\/trust\/?$/} component={TrustPage} />
+                <Route path={/^\/privacy\/?$/} component={PrivacyPage} />
+                <Route path={/^\/settings\/?$/} component={SettingsPage} />
+                <Route path={/^\/debug\/?$/} component={DebugPage} />
+                <Route component={NotFoundPage} />
+              </Switch>
+            </AppErrorBoundary>
+          </CockpitShell>
         </LegacyDomainNotice>
-      </CockpitShell>
+      </AppErrorBoundary>
       <Toaster />
       <ConfirmDialogHost />
-      <StateInit />
     </TooltipProvider>
   );
 }

@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { set } from 'idb-keyval';
 import { AuthService } from '../../src/services/AuthService';
 import { StatePersistenceService } from '../../src/services/StatePersistenceService';
 import { exchangeCodeForToken } from '../../src/services/esi/ssoClient';
-import { addOrUpdateCharacter, clearAuthDictionary, getAuthDictionary } from '../../src/auth/AuthRepository';
+import * as AuthRepository from '../../src/auth/AuthRepository';
+import {
+  addOrUpdateCharacter,
+  clearAuthDictionary,
+  getAuthDictionary,
+  StorageError,
+} from '../../src/auth/AuthRepository';
 import {
   CORE_CHORES_SCOPES,
   CORP_DIRECTOR_SCOPES,
@@ -435,5 +442,123 @@ describe('AuthService', () => {
         value: originalLocation,
       });
     }
+  });
+
+  it('clears IDB and aborts without updating Zustand if a wipe occurs during addOrUpdateCharacter', async () => {
+    sessionStorage.setItem('oauth_state', 'expected-state');
+    sessionStorage.setItem('code_verifier', 'expected-verifier');
+
+    vi.mocked(exchangeCodeForToken).mockResolvedValueOnce({
+      accessToken: 'raced-access',
+      refreshToken: 'raced-refresh',
+      expiresIn: 1199,
+      characterId: '2112345678',
+      characterName: 'Raced Pilot',
+      scopes: [...CORE_CHORES_SCOPES],
+    });
+
+    const originalAddOrUpdate = AuthRepository.addOrUpdateCharacter;
+    const addSpy = vi
+      .spyOn(AuthRepository, 'addOrUpdateCharacter')
+      .mockImplementationOnce(async (characterId, authData) => {
+        await originalAddOrUpdate(characterId, authData);
+        // Simulate concurrent data wipe completing while addOrUpdateCharacter was in flight
+        StatePersistenceService.bumpWipeEpoch();
+      });
+
+    try {
+      await expect(
+        AuthService.handleCallback('secret-code', 'expected-state', null, null)
+      ).rejects.toThrow(SessionDataError);
+
+      expect(await getAuthDictionary()).toEqual({});
+      expect(useBoundStore.getState().characters['2112345678']).toBeUndefined();
+      expect(sessionStorage.getItem('oauth_auth_feedback')).toBeNull();
+    } finally {
+      addSpy.mockRestore();
+    }
+  });
+
+  it('throws SessionDataError without navigating when sessionStorage blocks PKCE writes in startLogin', async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: {
+        ...originalLocation,
+        href: '',
+        origin: 'https://clonebay.terribleturtles.dev',
+        search: '',
+      },
+    });
+
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage disabled', 'SecurityError');
+    });
+
+    try {
+      await expect(AuthService.startLogin()).rejects.toThrow(SessionDataError);
+      expect(window.location.href).toBe('');
+      expect(sessionStorage.getItem('oauth_state')).toBeNull();
+      expect(sessionStorage.getItem('code_verifier')).toBeNull();
+    } finally {
+      setItemSpy.mockRestore();
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        writable: true,
+        value: originalLocation,
+      });
+    }
+  });
+
+  it('re-throws StorageError on scope preflight instead of silently stripping optional packs', async () => {
+    useBoundStore.getState().updateCharacterStatus('2112345678', {
+      ...DEFAULT_OFFLINE_STATUS,
+      name: 'Corrupt Storage Pilot',
+    });
+
+    await set('eve_auth_tokens', {
+      '2112345678': {
+        accessToken: 'tok',
+        refreshToken: 'ref',
+        characterName: 'Corrupt Storage Pilot',
+        corruptField: true,
+      },
+    });
+
+    await expect(AuthService.getTargetCharacterContext('2112345678')).rejects.toThrow(StorageError);
+    await expect(
+      AuthService.startLogin({ characterId: '2112345678', packs: ['core'], replaceScopes: true })
+    ).rejects.toThrow(StorageError);
+
+    await AuthService.resetCorruptedAuthStorage();
+    expect(await getAuthDictionary()).toEqual({});
+    expect(useBoundStore.getState().characters['2112345678']?.authExpired).toBe(true);
+  });
+
+  it('aborts callback persistence via cross-tab wipe guard when another tab clears localStorage before storage event fires', async () => {
+    sessionStorage.setItem('oauth_state', 'expected-state');
+    sessionStorage.setItem('code_verifier', 'expected-verifier');
+
+    // Simulate Tab B running localStorage.clear() during Tab A's token exchange WITHOUT delivering a storage event yet
+    vi.mocked(exchangeCodeForToken).mockImplementationOnce(async () => {
+      localStorage.clear();
+      return {
+        accessToken: 'fresh-access',
+        refreshToken: 'fresh-refresh',
+        expiresIn: 1199,
+        characterId: '2112345678',
+        characterName: 'Wiped Tab Pilot',
+        scopes: [...CORE_CHORES_SCOPES],
+      };
+    });
+
+    await expect(
+      AuthService.handleCallback('secret-code', 'expected-state', null, null)
+    ).rejects.toThrow(SessionDataError);
+
+    expect(await getAuthDictionary()).toEqual({});
+    expect(useBoundStore.getState().characters['2112345678']).toBeUndefined();
+    expect(localStorage.getItem('clonebay-storage')).toBeNull();
   });
 });

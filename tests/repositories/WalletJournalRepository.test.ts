@@ -93,4 +93,20 @@ describe('WalletJournalRepository', () => {
     failIdb = true;
     await expect(saveCharacterWalletJournal('char1', [])).rejects.toThrow(StorageError);
   });
+
+  it('caps stored wallet journal entries and evicts corrupt entries on schema failure', async () => {
+    const manyEntries = Array.from({ length: 250 }, (_, i) =>
+      cloneJournalEntry({
+        id: i + 1,
+        date: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+      })
+    );
+    await saveCharacterWalletJournal('char1', manyEntries);
+    const saved = await getCharacterWalletJournal('char1');
+    expect(saved.length).toBeLessThanOrEqual(200);
+
+    await idb.set('eve_wallet_journal_char1', [{ bad: true }]);
+    await expect(getCharacterWalletJournal('char1')).rejects.toThrow(StorageError);
+    expect(await idb.get('eve_wallet_journal_char1')).toBeUndefined();
+  });
 });

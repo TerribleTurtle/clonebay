@@ -23,6 +23,10 @@ export function calculateIndustryStatus(
 ): { status: DashboardStatus; alerts: IndustryAlert[] } {
   const alerts: IndustryAlert[] = [];
 
+  if (!Number.isFinite(nowMs) || !Number.isFinite(maxJobs)) {
+    return { status: 'Red', alerts };
+  }
+
   if (!jobs) {
     if (maxJobs > 0) {
       alerts.push({ type: 'slot', message: 'Empty Slot' });
@@ -62,7 +66,7 @@ export function calculateIndustryStatus(
       status = 'Red';
     } else if (job.end_date) {
       const endTime = Date.parse(job.end_date);
-      if (endTime <= nowMs) {
+      if (!Number.isFinite(endTime) || endTime <= nowMs) {
         alerts.push({ ...alertBase, message: 'Job Finished' });
         status = 'Red';
       } else {

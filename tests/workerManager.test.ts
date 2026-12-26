@@ -68,22 +68,27 @@ describe('WorkerManager', () => {
     expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('(Attempt 2)'));
   });
 
-  it('should terminate worker and restart on missed PONG', () => {
+  it('should terminate worker and cleanly schedule restart on missed PONG without uncaught macrotask throw', () => {
     const manager = WorkerManager.getInstance(() => new MockWorker() as unknown as Worker);
     manager.start();
-    
+
     const worker = MockWorker.latestInstance!;
-    
+
     // Advance time to trigger PING
     vi.advanceTimersByTime(30000);
-    
-    // Advance time to trigger PONG timeout
+
+    // Advance time to trigger PONG timeout: must NOT throw uncaught macrotask exception
     expect(() => {
       vi.advanceTimersByTime(5000);
-    }).toThrow('WorkerManager: Missed PONG, terminating worker');
-    
+    }).not.toThrow();
+
     expect(logger.error).toHaveBeenCalledWith('WorkerManager: Missed PONG, terminating worker');
     expect(worker.terminate).toHaveBeenCalled();
+
+    // Advance past restart backoff to confirm replacement worker boots cleanly
+    vi.advanceTimersByTime(2500);
+    const restartedWorker = MockWorker.latestInstance!;
+    expect(restartedWorker).not.toBe(worker);
   });
 
   it('should not terminate if PONG is received', () => {
@@ -230,5 +235,34 @@ describe('WorkerManager', () => {
     } finally {
       global.Worker = originalWorker;
     }
+  });
+
+  it('restarts worker when start(isMockMode) switches mode while already running and catches restartTimeout init failures', () => {
+    const manager = WorkerManager.getInstance(() => new MockWorker() as unknown as Worker);
+    manager.start(false);
+    const liveWorker = MockWorker.latestInstance!;
+    expect(liveWorker.postMessage).toHaveBeenCalledWith({ type: 'START_POLLING', isMockMode: false });
+
+    manager.start(true);
+    const mockWorker = MockWorker.latestInstance!;
+    expect(liveWorker.terminate).toHaveBeenCalledTimes(1);
+    expect(mockWorker).not.toBe(liveWorker);
+    expect(mockWorker.postMessage).toHaveBeenCalledWith({ type: 'START_POLLING', isMockMode: true });
+
+    WorkerManager.resetForTests();
+
+    // Verify restartTimeout does not throw uncaught macrotask exception if initWorker fails on retry
+    let attempt = 0;
+    const flakyManager = WorkerManager.getInstance(() => {
+      attempt++;
+      if (attempt === 2) {
+        throw new Error('Transient worker spawn error');
+      }
+      return new MockWorker() as unknown as Worker;
+    });
+    flakyManager.start(false);
+    MockWorker.latestInstance!.onerror?.(new ErrorEvent('error'));
+    expect(() => vi.advanceTimersByTime(2500)).not.toThrow();
+    expect(logger.error).toHaveBeenCalledWith('WorkerManager: Failed to initialize worker', expect.any(Error));
   });
 });

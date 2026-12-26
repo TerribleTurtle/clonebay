@@ -32,6 +32,7 @@ export interface ReconcilerHooks {
   cancelKey: (key: string) => void;
   cancelAll: () => void;
   resetAllStores: () => void;
+  clearWipeIdle: () => void;
   withReconcilingGuard: (fn: () => void) => void;
 }
 
@@ -62,10 +63,11 @@ function reconcileCharacters(
   useBoundStore.setState({ characters: nextCharacters, lastPolled });
   resetSerializedCharacterCache();
 
+  const isMockMode = useSettingsStore.getState().isMockMode;
+
   if (removedIds.length > 0) {
     hooks.cancelKey(LOG_STORE_KEY);
     WorkerService.getManager().restartIfRunning();
-    const isMockMode = useSettingsStore.getState().isMockMode;
     for (const removedId of removedIds) {
       useLogStore.getState().scrubCharacterLogs(removedId, removedNamesByChar.get(removedId));
       if (!isMockMode) {
@@ -84,6 +86,10 @@ function reconcileCharacters(
         });
       }
     }
+  } else if (!isMockMode && remainingCharacterIds.length > 0) {
+    // Clearing wiped-idle state lets CockpitContext re-enable useEsiWorkerManager
+    // so the hook subscribes to WorkerManager before starting polling.
+    hooks.clearWipeIdle();
   }
 }
 
@@ -156,6 +162,9 @@ function reconcileLogStore(rawValue: string | null, hooks: ReconcilerHooks) {
 
 function reconcileConfigStore(rawValue: string | null, hooks: ReconcilerHooks) {
   hooks.cancelKey(CONFIG_STORE_KEY);
+  if (useSettingsStore.getState().isMockMode) {
+    return;
+  }
   if (rawValue === null) {
     hooks.withReconcilingGuard(() => useCharacterConfigStore.setState({ configs: {} }));
     return;

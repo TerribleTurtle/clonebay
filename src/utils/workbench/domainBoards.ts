@@ -49,6 +49,31 @@ const TWENTY_FOUR_HOURS_MS = MS_PER_DAY;
 const YELLOW_THRESHOLD_MS = YELLOW_THRESHOLD_HOURS * MS_PER_HOUR;
 const PERCENT_MAX = 100;
 
+/* eslint-disable no-magic-numbers */
+const PI_ROW_SORT_RANK = {
+  redNull: 0,
+  redTimed: 1,
+  yellowNull: 2,
+  yellowTimed: 3,
+  greenTimed: 4,
+  greenNull: 5,
+  offline: 6,
+} as const;
+/* eslint-enable no-magic-numbers */
+
+function getPiRowSortRank(row: PiColonyRow): number {
+  if (row.status === 'Red') {
+    return row.remainingMs === null ? PI_ROW_SORT_RANK.redNull : PI_ROW_SORT_RANK.redTimed;
+  }
+  if (row.status === 'Yellow') {
+    return row.remainingMs === null ? PI_ROW_SORT_RANK.yellowNull : PI_ROW_SORT_RANK.yellowTimed;
+  }
+  if (row.status === 'Green') {
+    return row.remainingMs === null ? PI_ROW_SORT_RANK.greenNull : PI_ROW_SORT_RANK.greenTimed;
+  }
+  return PI_ROW_SORT_RANK.offline;
+}
+
 export function buildPiColonyRows(
   pilots: readonly PilotSummary[],
   characters: Record<string, CharacterStatus>,
@@ -67,34 +92,71 @@ export function buildPiColonyRows(
     const config = configs[pilot.characterId];
     if (!getVisibility(config).trackPi) continue;
 
+    const fallbackPlanetCounts = new Map<number, number>();
     for (const timer of status.piTimers ?? []) {
       const remainingMs = timer.expiresAt === null ? null : timer.expiresAt - nowMs;
       let bucket: PiUrgencyBucket = 'healthy';
       let computedStatus: StatusLight = 'Green';
 
-      if (remainingMs === null || remainingMs <= 0) {
-        bucket = 'expired';
+      if (remainingMs === null) {
+        if (timer.status === 'Green') {
+          computedStatus = 'Green';
+        } else if (timer.status === 'Yellow') {
+          computedStatus = 'Yellow';
+        } else {
+          computedStatus = 'Red';
+        }
+      } else if (remainingMs <= 0 || timer.status === 'Red') {
         computedStatus = 'Red';
-        expired += 1;
-      } else if (remainingMs <= FOUR_HOURS_MS) {
-        bucket = 'under4h';
+      } else if (remainingMs < YELLOW_THRESHOLD_MS || timer.status === 'Yellow') {
         computedStatus = 'Yellow';
+      } else {
+        computedStatus = 'Green';
+      }
+
+      if (computedStatus === 'Red') {
+        bucket = 'expired';
+        expired += 1;
+      } else if (
+        (remainingMs !== null && remainingMs <= FOUR_HOURS_MS) ||
+        (remainingMs === null && computedStatus === 'Yellow')
+      ) {
+        bucket = 'under4h';
         under4h += 1;
-      } else if (remainingMs <= TWENTY_FOUR_HOURS_MS) {
+      } else if (
+        (remainingMs !== null && remainingMs <= TWENTY_FOUR_HOURS_MS) ||
+        computedStatus === 'Yellow'
+      ) {
         bucket = 'under24h';
-        computedStatus = remainingMs < YELLOW_THRESHOLD_MS ? 'Yellow' : 'Green';
         under24h += 1;
       } else {
+        bucket = 'healthy';
         healthy += 1;
       }
 
       const depletionPct =
-        remainingMs === null || remainingMs <= 0
-          ? 0
-          : Math.min(PERCENT_MAX, Math.round((remainingMs / TWENTY_FOUR_HOURS_MS) * PERCENT_MAX));
+        remainingMs === null
+          ? computedStatus === 'Red'
+            ? 0
+            : PERCENT_MAX
+          : remainingMs <= 0
+            ? 0
+            : Math.min(PERCENT_MAX, Math.round((remainingMs / TWENTY_FOUR_HOURS_MS) * PERCENT_MAX));
+
+      let rowId: string;
+      if (timer.pinId !== undefined) {
+        rowId = `${pilot.characterId}:pi:${timer.planetId}:${timer.pinId}`;
+      } else {
+        const count = fallbackPlanetCounts.get(timer.planetId) ?? 0;
+        fallbackPlanetCounts.set(timer.planetId, count + 1);
+        rowId =
+          count === 0
+            ? `${pilot.characterId}:pi:${timer.planetId}`
+            : `${pilot.characterId}:pi:${timer.planetId}:${count}`;
+      }
 
       rows.push({
-        id: `${pilot.characterId}:pi:${timer.planetId}`,
+        id: rowId,
         characterId: pilot.characterId,
         displayName: pilot.displayName,
         roleTag: config?.roleTag,
@@ -112,12 +174,11 @@ export function buildPiColonyRows(
   }
 
   rows.sort((a, b) => {
-    if (a.remainingMs === null && b.remainingMs === null) {
-      return a.displayName.localeCompare(b.displayName);
+    const rankDiff = getPiRowSortRank(a) - getPiRowSortRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    if (a.remainingMs !== null && b.remainingMs !== null && a.remainingMs !== b.remainingMs) {
+      return a.remainingMs - b.remainingMs;
     }
-    if (a.remainingMs === null) return -1;
-    if (b.remainingMs === null) return 1;
-    if (a.remainingMs !== b.remainingMs) return a.remainingMs - b.remainingMs;
     return a.displayName.localeCompare(b.displayName);
   });
 

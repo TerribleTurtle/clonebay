@@ -315,7 +315,7 @@ describe('useEsiWorkerManager', () => {
     expect(char?.piTimers).toHaveLength(1);
     expect(char?.indyTimers).toHaveLength(1);
 
-    // Clearing stale timers on empty/paused skill queue and Offline PI/Indy updates
+    // Clearing stale skill timers on empty/paused skill queue (Red) while preserving cached PI/Indy timers across Offline polls
     act(() => {
       capturedHandler?.({
         type: 'ESI_DATA_UPDATE',
@@ -341,11 +341,13 @@ describe('useEsiWorkerManager', () => {
       vi.advanceTimersByTime(100);
     });
 
-    const cleared = useBoundStore.getState().characters['char-timers'];
-    expect(cleared?.activeSkillFinishAt).toBeUndefined();
-    expect(cleared?.queueFinishAt).toBeUndefined();
-    expect(cleared?.piTimers).toBeUndefined();
-    expect(cleared?.indyTimers).toBeUndefined();
+    const afterOffline = useBoundStore.getState().characters['char-timers'];
+    expect(afterOffline?.activeSkillFinishAt).toBeUndefined();
+    expect(afterOffline?.queueFinishAt).toBeUndefined();
+    expect(afterOffline?.pi).toBe('Offline');
+    expect(afterOffline?.industry).toBe('Offline');
+    expect(afterOffline?.piTimers).toHaveLength(1);
+    expect(afterOffline?.indyTimers).toHaveLength(1);
   });
 
   it('clears stale cached isk on worker metrics Red error so main-thread wallet status fails loudly', () => {

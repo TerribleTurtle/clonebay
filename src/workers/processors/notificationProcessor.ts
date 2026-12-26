@@ -1,4 +1,6 @@
 import type { IEsiService } from '../../services/esi/IEsiService';
+import type { NameCacheService } from '../../services/NameCacheService';
+import { getAdjustedNow } from '../../services/esi/esiClient';
 import { logger } from '../../utils/logger';
 import type { EsiNotification, EsiWar } from '../../schemas/esi';
 
@@ -11,16 +13,17 @@ export async function processNotifications(
   charId: string,
   notifications: EsiNotification[],
   esiService: IEsiService,
-  postMessage: (msg: unknown) => void
+  postMessage: (msg: unknown) => void,
+  nameCache?: NameCacheService
 ): Promise<void> {
   let warStatus: 'Green' | 'Yellow' | 'Red' | 'Offline' = 'Green';
   const alerts: string[] = [];
-  
+
   // Filter for war-related notifications in the last 30 days
-  const now = Date.now();
+  const now = getAdjustedNow();
   // eslint-disable-next-line no-magic-numbers
   const thirtyDaysMs = 30 * 24 * 3600 * 1000;
-  
+
   const warNotifications = notifications.filter(n => {
     if (n.type !== 'WarDeclared' && n.type !== 'AllyJoinedWarMsg') return false;
     const notificationTime = new Date(n.timestamp).getTime();
@@ -42,25 +45,30 @@ export async function processNotifications(
     const activeWars: EsiWar[] = [];
     const pendingWars: EsiWar[] = [];
     const entityIdsToResolve = new Set<number>();
+    let hasOfflineWar = false;
 
     // Fetch details for each war
     for (const warId of Array.from(warIds)) {
       try {
         const warResponse = await esiService.universe.getWar(warId);
+        if (warResponse?.status === 'Offline') {
+          hasOfflineWar = true;
+          continue;
+        }
         if (warResponse && warResponse.data) {
           const war = warResponse.data;
-          
+
           let isActive = false;
           let isPending = false;
-          
+
           if (war.finished) {
             const finishedTime = new Date(war.finished).getTime();
             if (finishedTime > now) {
-               if (war.started && new Date(war.started).getTime() <= now) {
-                 isActive = true;
-               } else {
-                 isPending = true;
-               }
+              if (war.started && new Date(war.started).getTime() <= now) {
+                isActive = true;
+              } else {
+                isPending = true;
+              }
             }
           } else {
             // No finished time = either pending or active
@@ -80,27 +88,56 @@ export async function processNotifications(
             if (war.aggressor.corporation_id) entityIdsToResolve.add(war.aggressor.corporation_id);
             if (war.aggressor.alliance_id) entityIdsToResolve.add(war.aggressor.alliance_id);
           }
+        } else {
+          hasOfflineWar = true;
         }
       } catch (error) {
         logger.error(`ESI Worker: Error fetching war details for warId ${warId}`, error);
-        warStatus = 'Offline';
-        alerts.push(`Failed to fetch details for war ID ${warId}`);
+        postMessage({
+          type: 'ESI_DATA_UPDATE',
+          payload: {
+            characterId: charId,
+            dataType: 'war',
+            status: 'Red',
+            data: {
+              warStatus: 'Red',
+              warContext: { alerts: [`Failed to fetch details for war ID ${warId}`] },
+            },
+          },
+        });
         throw error;
       }
     }
 
     // Resolve names for aggressors
-    const entityNames: Record<number, string> = {};
+    let entityNames: Record<number, string> = {};
     if (entityIdsToResolve.size > 0) {
       try {
-        const resolveResponse = await esiService.universe.resolveNames(Array.from(entityIdsToResolve));
-        if (resolveResponse && resolveResponse.data) {
-          for (const item of resolveResponse.data) {
-            entityNames[item.id] = item.name;
+        const idsArray = Array.from(entityIdsToResolve);
+        if (nameCache) {
+          entityNames = await nameCache.resolveIdsToNames(idsArray);
+        } else {
+          const resolveResponse = await esiService.universe.resolveNames(idsArray);
+          if (resolveResponse && resolveResponse.data) {
+            for (const item of resolveResponse.data) {
+              entityNames[item.id] = item.name;
+            }
           }
         }
       } catch (error) {
         logger.error(`ESI Worker: Error resolving names for wars`, error);
+        postMessage({
+          type: 'ESI_DATA_UPDATE',
+          payload: {
+            characterId: charId,
+            dataType: 'war',
+            status: 'Red',
+            data: {
+              warStatus: 'Red',
+              warContext: { alerts: ['Failed to resolve war aggressor names'] },
+            },
+          },
+        });
         throw error;
       }
     }
@@ -125,6 +162,8 @@ export async function processNotifications(
           alerts.push(`Starts: ${new Date(war.started).toLocaleString()}`);
         }
       }
+    } else if (hasOfflineWar) {
+      warStatus = 'Offline';
     }
   }
 

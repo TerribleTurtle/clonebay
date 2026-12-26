@@ -70,8 +70,13 @@ export class WorkerManager {
    * @param {boolean} [isMockMode=false] - Whether to use mock ESI data instead of real ESI calls.
    */
   public start(isMockMode: boolean = false) {
+    if (this.isRunning) {
+      if (this.isMockMode === isMockMode) return;
+      this.isMockMode = isMockMode;
+      this.restartIfRunning();
+      return;
+    }
     this.isMockMode = isMockMode;
-    if (this.isRunning) return;
     this.isRunning = true;
     this.retryAttempt = 0;
     this.initWorker();
@@ -198,13 +203,18 @@ export class WorkerManager {
 
   private sendPing() {
     if (!this.worker) return;
-    
+
+    if (this.pongTimeout !== null) {
+      clearTimeout(this.pongTimeout);
+      this.pongTimeout = null;
+    }
+
     this.worker.postMessage({ type: 'PING' });
-    
+
     this.pongTimeout = setTimeout(() => {
+      this.pongTimeout = null;
       logger.error('WorkerManager: Missed PONG, terminating worker');
       this.scheduleRestart();
-      throw new Error('WorkerManager: Missed PONG, terminating worker');
     }, this.PONG_TIMEOUT_MS);
   }
 
@@ -242,7 +252,11 @@ export class WorkerManager {
     this.restartTimeout = setTimeout(() => {
       this.restartTimeout = null;
       if (this.isRunning) {
-        this.initWorker();
+        try {
+          this.initWorker();
+        } catch (error) {
+          logger.error('WorkerManager: Scheduled worker restart failed', error);
+        }
       }
     }, delay);
   }

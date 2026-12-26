@@ -4,7 +4,7 @@ import type { IEsiService } from '../../services/esi/IEsiService';
 import { calculateStructureStatus } from '../../utils/thresholds/structures';
 import { OAuthExpiredError } from '../../errors/AuthErrors';
 
-import type { EsiResponse } from '../../services/esi/esiClient';
+import { getAdjustedNow, type EsiResponse } from '../../services/esi/esiClient';
 import type { EsiCorporationStructure } from '../../schemas/esi/corporation';
 
 type StructureCachePromise = Promise<EsiResponse<EsiCorporationStructure[]> | null>;
@@ -118,9 +118,10 @@ export async function processStructures(
 
     const structures = structuresRes.data;
     
+    const now = getAdjustedNow();
     let worstStatus: 'Green' | 'Yellow' | 'Red' = 'Green';
     for (const struct of structures) {
-      const status = calculateStructureStatus(struct, Date.now());
+      const status = calculateStructureStatus(struct, now);
       if (status === 'Red') worstStatus = 'Red';
       else if (status === 'Yellow' && worstStatus !== 'Red') worstStatus = 'Yellow';
     }

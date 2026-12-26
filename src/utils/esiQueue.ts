@@ -1,6 +1,7 @@
 import { HttpInterceptor } from './http/httpClient';
 
 export const MAX_CONCURRENT_REQUESTS = 12;
+const HTTP_STATUS_SERVICE_UNAVAILABLE = 503;
 
 export class EsiQueue {
   private activeRequests = 0;
@@ -25,10 +26,19 @@ export class EsiQueue {
     }
   }
 
-  createInterceptor(): HttpInterceptor {
+  createInterceptor(shouldPause?: () => boolean): HttpInterceptor {
     return async (req, next) => {
       await this.enqueueRequest();
       try {
+        if (shouldPause?.()) {
+          return {
+            status: HTTP_STATUS_SERVICE_UNAVAILABLE,
+            headers: new Headers(),
+            data: null,
+            cached: false,
+            esiStatus: 'Offline',
+          };
+        }
         return await next(req);
       } finally {
         this.dequeueRequest();

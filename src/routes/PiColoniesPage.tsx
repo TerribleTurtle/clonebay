@@ -46,9 +46,13 @@ const PiColonyRowButton: React.FC<{
 }> = ({ row, nowMs, isSelected, onSelect }) => {
   const glyph = row.status === 'Red' ? 'red' : row.status === 'Yellow' ? 'yellow' : 'green';
   const countdown =
-    row.expiresAt === null || row.expiresAt <= nowMs
-      ? 'EXPIRED'
-      : formatLiveCountdown(row.expiresAt, nowMs);
+    row.expiresAt === null
+      ? row.status === 'Red'
+        ? 'EXPIRED'
+        : 'FACTORY'
+      : row.expiresAt <= nowMs
+        ? 'EXPIRED'
+        : formatLiveCountdown(row.expiresAt, nowMs);
 
   return (
     <li>

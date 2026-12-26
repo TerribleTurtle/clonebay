@@ -7,10 +7,10 @@ const BaseSkillQueueSchema = z.object({
   skill_id: z.number().int().positive(),
   finish_date: z.string().datetime().optional(),
   start_date: z.string().datetime().optional(),
-  level_start_sp: z.number().int().min(0),
-  training_start_sp: z.number().int().min(0),
-  level_end_sp: z.number().int().positive(),
-  finished_level: z.number().int().min(1).max(MAX_SKILL_LEVEL)
+  level_start_sp: z.number().int().min(0).optional(),
+  training_start_sp: z.number().int().min(0).optional(),
+  level_end_sp: z.number().int().positive().optional(),
+  finished_level: z.number().int().min(0).max(MAX_SKILL_LEVEL)
 }).strict();
 
 export const EsiSkillQueueSchema = BaseSkillQueueSchema.refine(data => {
@@ -21,11 +21,26 @@ export const EsiSkillQueueSchema = BaseSkillQueueSchema.refine(data => {
     }
   }
   // Level 1 Base SP Rule
-  if (data.finished_level === 1 && data.level_start_sp !== 0) {
+  if (data.finished_level === 1 && data.level_start_sp !== undefined && data.level_start_sp !== 0) {
     return false;
   }
-  // SP Growth Math (Strict Inequality)
-  return data.level_start_sp <= data.training_start_sp && data.training_start_sp < data.level_end_sp;
+  // SP Growth Math (Strict Inequality) when present
+  if (data.level_start_sp !== undefined && data.training_start_sp !== undefined) {
+    if (data.level_start_sp > data.training_start_sp) {
+      return false;
+    }
+  }
+  if (data.training_start_sp !== undefined && data.level_end_sp !== undefined) {
+    if (data.training_start_sp >= data.level_end_sp) {
+      return false;
+    }
+  }
+  if (data.level_start_sp !== undefined && data.level_end_sp !== undefined) {
+    if (data.level_start_sp >= data.level_end_sp) {
+      return false;
+    }
+  }
+  return true;
 }, {
   message: "Invalid EVE SP math or timeline"
 });

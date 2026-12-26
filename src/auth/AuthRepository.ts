@@ -25,6 +25,14 @@ class MissingCharacterAbort extends Error {
   }
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
 /**
  * Retrieves the full dictionary of authenticated characters.
  */
@@ -156,13 +164,20 @@ export async function removeCharacter(characterId: string): Promise<void> {
       if (val === undefined) {
         throw new MissingCharacterAbort();
       }
-      const parsedDict = AuthDictionarySchema.safeParse(val);
-      if (!parsedDict.success) {
-        throw new StorageError("Invalid auth dictionary payload in storage", parsedDict.error);
+      if (!isPlainRecord(val)) {
+        throw new StorageError("Invalid auth dictionary payload in storage");
       }
-      const nextDict: AuthDictionary = { ...parsedDict.data };
-      delete nextDict[characterId];
-      return nextDict;
+      const candidate = Object.fromEntries(
+        Object.entries(val).filter(([key]) => key !== characterId)
+      );
+      const parsedRemaining = AuthDictionarySchema.safeParse(candidate);
+      if (!parsedRemaining.success) {
+        throw new StorageError(
+          "Invalid auth dictionary payload in storage",
+          parsedRemaining.error
+        );
+      }
+      return parsedRemaining.data;
     });
   } catch (error) {
     if (error instanceof MissingCharacterAbort) {

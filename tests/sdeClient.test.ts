@@ -102,4 +102,53 @@ describe('sdeClient', () => {
     await expect(fetchSdeSystem(30002187)).rejects.toThrow('Failed to fetch SDE system 30002187: HTTP 503');
     expect(networkHit).not.toHaveBeenCalled();
   });
+
+  it('evicts corrupt non-string sde_system_* cache keys and re-fetches from ESI', async () => {
+    await set('sde_system_30002187', { corrupted: true });
+
+    server.use(
+      http.get('https://esi.evetech.net/latest/universe/systems/:systemId/', ({ params }) => {
+        return HttpResponse.json({
+          constellation_id: 20000322,
+          name: 'Amarr',
+          position: { x: 0, y: 0, z: 0 },
+          security_status: 1.0,
+          system_id: Number(params['systemId']),
+        });
+      })
+    );
+
+    const name = await fetchSdeSystem(30002187);
+    expect(name).toBe('Amarr');
+    expect(await get('sde_system_30002187')).toBe('Amarr');
+  });
+
+  it('does not cache malformed 200 OK SDE responses under the URL key and recovers on the next valid response', async () => {
+    const url = 'https://esi.evetech.net/latest/universe/systems/30009999/';
+    server.use(
+      http.get(url, () =>
+        HttpResponse.json(
+          { bad: 'payload' },
+          { headers: { Expires: new Date('2026-01-02T12:00:00Z').toUTCString() } }
+        )
+      )
+    );
+
+    await expect(fetchSdeSystem(30009999)).rejects.toThrow();
+    expect(await get(url)).toBeUndefined();
+
+    server.use(
+      http.get(url, () =>
+        HttpResponse.json({
+          constellation_id: 20000322,
+          name: 'Dodixie',
+          position: { x: 0, y: 0, z: 0 },
+          security_status: 0.9,
+          system_id: 30009999,
+        })
+      )
+    );
+
+    expect(await fetchSdeSystem(30009999)).toBe('Dodixie');
+  });
 });

@@ -30,7 +30,7 @@ export class LiveCharacterEsiService implements ICharacterEsiService {
     }
 
     getContracts(charId: string, accessToken: string): Promise<EsiResponse<EsiContract[]> | null> {
-        return this.fetcher.safeFetch(`https://esi.evetech.net/latest/characters/${charId}/contracts/`, accessToken, charId, z.array(EsiContractSchema), 'contracts');
+        return this.fetcher.safeFetchPaginated(`https://esi.evetech.net/latest/characters/${charId}/contracts/`, accessToken, charId, z.array(EsiContractSchema), 'contracts');
     }
 
     getCharacterNotifications(charId: string, accessToken: string): Promise<EsiResponse<EsiNotification[]> | null> {

@@ -1,0 +1,21 @@
+{
+  "constellation_id": 20000020,
+  "name": "Jita",
+  "planets": [
+    {
+      "planet_id": 40009082,
+      "moons": [40009083]
+    }
+  ],
+  "position": {
+    "x": -129064861735000000,
+    "y": 60755306910000000,
+    "z": 117469227060000000
+  },
+  "security_class": "B",
+  "security_status": 0.9459131360054016,
+  "star_id": 40009076,
+  "stargates": [50001248, 50001249, 50001250],
+  "stations": [60003760],
+  "system_id": 30000142
+}

@@ -14,8 +14,17 @@ import {
   EsiContractSchema,
   EsiPlanetLayoutSchema,
   EsiSdeTypeSchema,
+  EsiSdeSystemSchema,
+  EsiSdePlanetSchema,
   EsiNotificationSchema,
-  EsiWalletJournalEntrySchema
+  EsiWalletJournalEntrySchema,
+  EsiAttributesSchema,
+  EsiMailHeaderSchema,
+  EsiMarketOrderSchema,
+  EsiLocationSchema,
+  EsiWalletSchema,
+  EsiResolvedNameSchema,
+  EsiWarSchema
 } from '../src/schemas/esi';
 import {
   EsiCharacterRolesSchema,
@@ -67,6 +76,15 @@ async function main() {
   await verifyMock('mockOauth.json', EveSsoTokenResponseSchema);
   await verifyMock('pi_layout.json', EsiPlanetLayoutSchema);
   await verifyMock('mockSde.json', z.array(EsiSdeTypeSchema));
+  await verifyMock('character_attributes.json', EsiAttributesSchema);
+  await verifyMock('character_mail.json', z.array(EsiMailHeaderSchema));
+  await verifyMock('character_market_orders.json', z.array(EsiMarketOrderSchema));
+  await verifyMock('character_location.json', EsiLocationSchema);
+  await verifyMock('character_wallet.json', EsiWalletSchema);
+  await verifyMock('sde_system.json', EsiSdeSystemSchema);
+  await verifyMock('sde_planet.json', EsiSdePlanetSchema);
+  await verifyMock('universe_names.json', z.array(EsiResolvedNameSchema));
+  await verifyMock('war.json', EsiWarSchema);
 
   const oauthRaw = await fs.readFile(path.join(process.cwd(), 'tests', 'fixtures', 'mockOauth.json'), 'utf-8');
   const oauthParsed = EveSsoTokenResponseSchema.parse(JSON.parse(oauthRaw));

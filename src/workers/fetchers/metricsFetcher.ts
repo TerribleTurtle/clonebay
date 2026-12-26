@@ -2,6 +2,7 @@ import { logger } from "../../utils/logger";
 import { processMetrics } from "../processors/metricsProcessor";
 import { OAuthExpiredError } from "../../errors/AuthErrors";
 import type { IEsiService } from "../../services/esi/IEsiService";
+import type { EsiResponse } from "../../services/esi/esiClient";
 import type { NameCacheService } from "../../services/NameCacheService";
 import type { WorkerContext } from "../types";
 import type { EsiRequestCache } from "./EsiRequestCache";
@@ -18,6 +19,18 @@ function throwIfCharacterAuthExpired(charId: string, results: PromiseSettledResu
   }
 }
 
+function toEndpointResult<T>(
+  settled: PromiseSettledResult<EsiResponse<T> | null>,
+  label: string,
+  charId: string
+): EsiResponse<T> | null {
+  if (settled.status === 'fulfilled') {
+    return settled.value;
+  }
+  logger.error(`ESI Worker: Failed fetching ${label} for ${charId}`, settled.reason);
+  return { status: 'Red', data: null, cached: false };
+}
+
 export async function fetchAndProcessMetrics(
   charId: string,
   charName: string | undefined,
@@ -30,8 +43,6 @@ export async function fetchAndProcessMetrics(
   grantedScopes?: ReadonlySet<string>
 ) {
   try {
-    const getVal = <T>(result: PromiseSettledResult<T>) => result.status === 'fulfilled' ? result.value : null;
-
     const settledResults = await Promise.allSettled([
       cache.getCharacterSkills(), cache.getWallet(), cache.getLocation(), cache.getShip(), cache.getSkillQueue(),
       cache.getClones(), cache.getFatigue(), cache.getMailLabels(), cache.getContracts(), cache.getMarketOrders()
@@ -45,24 +56,41 @@ export async function fetchAndProcessMetrics(
     ] = settledResults;
 
     await processMetrics({
-      charId, charName, 
-      charSkillsResult: getVal(charSkillsSettled), 
-      walletResult: getVal(walletSettled), 
-      locationResult: getVal(locationSettled), 
-      shipResult: getVal(shipSettled), 
-      skillsResult: getVal(skillsSettled),
-      clonesResult: getVal(clonesSettled), 
-      fatigueResult: getVal(fatigueSettled), 
+      charId,
+      charName,
+      charSkillsResult: toEndpointResult(charSkillsSettled, 'character skills', charId),
+      walletResult: toEndpointResult(walletSettled, 'wallet', charId),
+      locationResult: toEndpointResult(locationSettled, 'location', charId),
+      shipResult: toEndpointResult(shipSettled, 'ship', charId),
+      skillsResult: toEndpointResult(skillsSettled, 'skill queue', charId),
+      clonesResult: toEndpointResult(clonesSettled, 'clones', charId),
+      fatigueResult: toEndpointResult(fatigueSettled, 'fatigue', charId),
       transactionsResult: undefined,
-      mailLabelsResult: getVal(mailLabelsSettled), 
-      contractsResult: getVal(contractsSettled), 
-      marketOrdersResult: getVal(marketOrdersSettled),
-      isMockMode, postMessage: (msg) => workerContext.postMessage(msg), esiService, accessToken, nameCache,
+      mailLabelsResult: toEndpointResult(mailLabelsSettled, 'mail labels', charId),
+      contractsResult: toEndpointResult(contractsSettled, 'contracts', charId),
+      marketOrdersResult: toEndpointResult(marketOrdersSettled, 'market orders', charId),
+      isMockMode,
+      postMessage: (msg) => workerContext.postMessage(msg),
+      esiService,
+      accessToken,
+      nameCache,
       ...(grantedScopes !== undefined ? { grantedScopes } : {}),
     });
   } catch (err) {
     logger.error(`ESI Worker: Error processing metrics for ${charId}`, err);
-    workerContext.postMessage({ type: "ESI_METRICS_UPDATE", payload: { characterId: charId, isk: undefined, walletStatus: "Red", locationStatus: "Red", mailStatus: "Red", cloneStatus: "Red" } });
+    if (!(err instanceof OAuthExpiredError && err.characterId === charId)) {
+      workerContext.postMessage({
+        type: "ESI_METRICS_UPDATE",
+        payload: {
+          characterId: charId,
+          isk: undefined,
+          walletStatus: "Red",
+          locationStatus: "Red",
+          mailStatus: "Red",
+          cloneStatus: "Red",
+        },
+      });
+    }
     throw err;
   }
 }

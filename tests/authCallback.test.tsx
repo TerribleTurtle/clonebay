@@ -2,11 +2,13 @@
 import 'fake-indexeddb/auto';
 import '@testing-library/jest-dom';
 import { StrictMode } from 'react';
+import { set } from 'idb-keyval';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import CallbackPage from '../src/routes/AuthCallbackPage';
 import { exchangeCodeForToken } from '../src/services/esi/ssoClient';
 import { clearAuthDictionary, getAuthDictionary } from '../src/auth/AuthRepository';
+import { useConfirmStore } from '../src/hooks/useConfirm';
 import { useBoundStore } from '../src/store/useBoundStore';
 import { DEFAULT_OFFLINE_STATUS } from '../src/store/slices/types';
 
@@ -235,6 +237,8 @@ describe('Auth Callback', () => {
       expect(events).toEqual([
         'lock-request:eve_oauth_refresh:555666777',
         'lock-acquired:eve_oauth_refresh:555666777',
+        'lock-request:clonebay_wipe_lifecycle_lock',
+        'lock-acquired:clonebay_wipe_lifecycle_lock',
       ]);
       expect((await getAuthDictionary())['555666777']).toEqual({
         accessToken: 'callback-locked-access',
@@ -247,6 +251,57 @@ describe('Auth Callback', () => {
         value: originalLocks,
       });
     }
+  });
+
+  it('offers user-confirmed Reset Corrupted Auth Storage recovery when callback hits StorageError', async () => {
+    mockSearchParams.set('code', 'corrupt-code');
+    mockSearchParams.set('state', 'corrupt-state');
+    sessionStorage.setItem('oauth_state', 'corrupt-state');
+    sessionStorage.setItem('code_verifier', 'corrupt-verifier');
+
+    await set('eve_auth_tokens', {
+      corruptPilot: {
+        accessToken: 'bad',
+        refreshToken: 'bad',
+        characterName: 'Corrupt',
+        unexpectedField: true,
+      },
+    });
+
+    vi.mocked(exchangeCodeForToken).mockResolvedValueOnce({
+      accessToken: 'fresh-access',
+      refreshToken: 'fresh-refresh',
+      expiresIn: 1200,
+      characterId: '123456789',
+      characterName: 'Healthy Pilot',
+    });
+
+    render(<CallbackPage />);
+
+    expect(await screen.findByText('Authentication Failed')).toBeInTheDocument();
+    const resetButton = screen.getByRole('button', { name: /Reset Corrupted Auth Storage/i });
+    expect(resetButton).toBeInTheDocument();
+
+    // Cancelling confirmation leaves storage untouched
+    fireEvent.click(resetButton);
+    await waitFor(() => {
+      expect(useConfirmStore.getState().pending?.title).toBe('Reset Corrupted Auth Storage');
+    });
+    useConfirmStore.getState().respond(false);
+    await expect(getAuthDictionary()).rejects.toThrow();
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    // Confirming clears corrupted storage and redirects to /auth/login
+    fireEvent.click(resetButton);
+    await waitFor(() => {
+      expect(useConfirmStore.getState().pending?.title).toBe('Reset Corrupted Auth Storage');
+    });
+    useConfirmStore.getState().respond(true);
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith('/auth/login');
+    });
+    expect(await getAuthDictionary()).toEqual({});
   });
 });
 

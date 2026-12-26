@@ -1,8 +1,14 @@
 import 'fake-indexeddb/auto';
+import { set } from 'idb-keyval';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import LoginPage from '../../../../src/routes/AuthLoginPage';
-import { addOrUpdateCharacter, clearAuthDictionary } from '../../../../src/auth/AuthRepository';
+import {
+  addOrUpdateCharacter,
+  clearAuthDictionary,
+  getAuthDictionary,
+} from '../../../../src/auth/AuthRepository';
+import { useConfirmStore } from '../../../../src/hooks/useConfirm';
 import {
   CORE_CHORES_SCOPES,
   CORP_DIRECTOR_SCOPES,
@@ -194,5 +200,58 @@ describe('LoginPage', () => {
       characterName: 'Imagine Wagons Wah-ell',
       hasRequestedPacks: true,
     });
+  });
+
+  it('surfaces StorageError and allows user-confirmed Reset Corrupted Auth Storage recovery on preflight', async () => {
+    mockSearchParams = new URLSearchParams('characterId=2112345678');
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: {
+        ...originalLocation,
+        href: '',
+        origin: 'http://localhost:3000',
+        search: '?characterId=2112345678',
+        assign: vi.fn(),
+        replace: vi.fn(),
+      },
+    });
+
+    await set('eve_auth_tokens', {
+      '2112345678': {
+        accessToken: 'tok-corrupt',
+        refreshToken: 'ref-corrupt',
+        characterName: 'Corrupt Pilot',
+        unexpectedField: true,
+      },
+    });
+
+    render(<LoginPage />);
+
+    expect(
+      await screen.findByRole('heading', { name: /Unable to Start EVE SSO Sign-In/i })
+    ).toBeInTheDocument();
+    const resetButton = screen.getByRole('button', { name: /Reset Corrupted Auth Storage/i });
+    expect(resetButton).toBeInTheDocument();
+
+    // Cancelling confirmation must NOT clear storage
+    fireEvent.click(resetButton);
+    await waitFor(() => {
+      expect(useConfirmStore.getState().pending?.title).toBe('Reset Corrupted Auth Storage');
+    });
+    useConfirmStore.getState().respond(false);
+    await expect(getAuthDictionary()).rejects.toThrow();
+
+    // Confirming clears auth storage and recovers the preflight picker
+    fireEvent.click(resetButton);
+    await waitFor(() => {
+      expect(useConfirmStore.getState().pending?.title).toBe('Reset Corrupted Auth Storage');
+    });
+    useConfirmStore.getState().respond(true);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Connect EVE Character/i })
+    ).toBeInTheDocument();
+    expect(await getAuthDictionary()).toEqual({});
   });
 });

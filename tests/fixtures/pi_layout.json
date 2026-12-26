@@ -1,25 +1,39 @@
 {
-  "links": [],
+  "links": [
+    {
+      "destination_pin_id": 1000000017024,
+      "link_level": 0,
+      "source_pin_id": 1000000017023
+    }
+  ],
   "pins": [
     {
       "latitude": 1.55087844973,
       "longitude": 0.717145933308,
-      "pin_id": 1,
-      "type_id": 1063,
+      "pin_id": 1000000017023,
+      "type_id": 3068,
       "expiry_time": "2026-06-04T10:00:00Z"
     },
     {
       "latitude": 1.53360639935,
       "longitude": 0.709775584394,
-      "pin_id": 2,
-      "type_id": 1048,
+      "pin_id": 1000000017024,
+      "type_id": 2256,
       "contents": [
         {
-          "type_id": 9999,
-          "amount": 10
+          "type_id": 2867,
+          "amount": 20
         }
       ]
     }
   ],
-  "routes": []
+  "routes": [
+    {
+      "content_type_id": 2268,
+      "destination_pin_id": 1000000017024,
+      "quantity": 1000,
+      "route_id": 1,
+      "source_pin_id": 1000000017023
+    }
+  ]
 }

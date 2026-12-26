@@ -169,31 +169,46 @@ describe('esiCache', () => {
     expect(await getCachedEsiData(corpBStructures, now)).toBeNull();
   });
 
-  it('purges /wars/*, /universe/systems/*, and sde_system_* caches only when removing the last remaining pilot', async () => {
+  it('purges /wars/*, /universe/systems/*, /universe/planets/*, and sde_system_* caches only when removing the last remaining pilot', async () => {
     const now = Date.now();
     const warUrl = 'https://esi.evetech.net/latest/wars/777111/';
     const systemUrl = 'https://esi.evetech.net/latest/universe/systems/30000142/';
+    const planetUrl = 'https://esi.evetech.net/latest/universe/planets/40009082/';
     const sdeKey = 'sde_system_30000142';
     const unrelatedKey = 'custom_non_sde_key';
 
     await setCachedEsiData(warUrl, { id: 777111 }, 'e-war', null, now);
     await setCachedEsiData(systemUrl, { name: 'Jita', system_id: 30000142 }, 'e-sys', null, now);
+    await setCachedEsiData(planetUrl, { name: 'Jita IV', planet_id: 40009082 }, 'e-pl', null, now);
     await set(sdeKey, 'Jita');
     await set(unrelatedKey, 'keep-me');
 
-    // Removing pilot 101 while 102 remains must preserve shared /wars/*, /universe/systems/*, and sde_system_* entries
+    // Removing pilot 101 while 102 remains must preserve shared /wars/*, /universe/systems/*, /universe/planets/*, and sde_system_* entries
     await deleteCachedCharacterEsiData('101', { remainingCharacterIds: ['102'] });
     expect(await getCachedEsiData(warUrl, now)).not.toBeNull();
     expect(await getCachedEsiData(systemUrl, now)).not.toBeNull();
+    expect(await getCachedEsiData(planetUrl, now)).not.toBeNull();
     expect(await get(sdeKey)).toBe('Jita');
     expect(await get(unrelatedKey)).toBe('keep-me');
 
-    // Removing last pilot (102) purges /wars/*, /universe/systems/*, and sde_system_* entries without touching unrelated keys
+    // Removing last pilot (102) purges /wars/*, /universe/systems/*, /universe/planets/*, and sde_system_* entries without touching unrelated keys
     await deleteCachedCharacterEsiData('102', { remainingCharacterIds: [] });
     expect(await getCachedEsiData(warUrl, now)).toBeNull();
     expect(await getCachedEsiData(systemUrl, now)).toBeNull();
+    expect(await getCachedEsiData(planetUrl, now)).toBeNull();
     expect(await get(sdeKey)).toBeUndefined();
     expect(await get(unrelatedKey)).toBe('keep-me');
+  });
+
+  it('caps far-future Expires headers to 24 hours max TTL', async () => {
+    const now = new Date('2026-01-01T10:00:00Z').getTime();
+    vi.setSystemTime(now);
+    const url = 'https://esi.evetech.net/latest/characters/123/wallet/';
+    const farFuture = new Date('2099-01-01T00:00:00Z').toUTCString();
+
+    await setCachedEsiData(url, 500, 'etag-cap', farFuture, now);
+    const entry = await getCachedEsiData(url, now);
+    expect(entry?.expires).toBe(now + 24 * 60 * 60 * 1000);
   });
 });
 

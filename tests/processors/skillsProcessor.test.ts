@@ -173,6 +173,50 @@ describe('skillsProcessor', () => {
       },
     });
   });
+
+  it('sorts queue entries by queue_position and skips completed entries when selecting activeSkill', async () => {
+    const now = new Date('2026-06-03T10:00:00Z').getTime();
+    vi.setSystemTime(now);
+
+    const baseQueue = EsiSkillQueueSchema.parse(mockSkillQueueRaw[0]);
+    const activeFinish = now + 4 * 24 * 60 * 60 * 1000;
+    mockNameCache.resolveIdsToNames.mockResolvedValue({
+      3436: 'Drones',
+      3426: 'CPU Management',
+    });
+
+    const unsortedQueue: EsiSkillQueue[] = [
+      {
+        ...baseQueue,
+        queue_position: 1,
+        skill_id: 3426,
+        start_date: new Date(now - 3600000).toISOString(),
+        finish_date: new Date(activeFinish).toISOString(),
+      },
+      {
+        ...baseQueue,
+        queue_position: 0,
+        skill_id: 3436,
+        start_date: new Date(now - 7200000).toISOString(),
+        finish_date: new Date(now - 3600000).toISOString(), // Already finished
+      },
+    ];
+
+    await processSkills('char-1', { status: 'Green', cached: false, data: unsortedQueue }, mockNameCache, mockPostMessage);
+
+    expect(mockPostMessage).toHaveBeenCalledWith({
+      type: 'ESI_DATA_UPDATE',
+      payload: {
+        characterId: 'char-1',
+        dataType: 'skills',
+        status: 'Green',
+        skillsContext: expect.objectContaining({
+          activeSkill: 'CPU Management',
+          activeSkillFinishAt: activeFinish,
+        }),
+      },
+    });
+  });
 });
 
 

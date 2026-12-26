@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   formatActivityName,
   formatCompactIsk,
+  formatCompactSp,
   formatDuration,
   formatFatigueTimer,
   formatLiveCountdown,
@@ -18,10 +19,12 @@ const MS_PER_HOUR = MS_PER_MINUTE * MINUTES_PER_HOUR;
 const MS_PER_DAY = MS_PER_HOUR * HOURS_PER_DAY;
 
 describe('formatDuration', () => {
-  it('returns "0s" for non-positive values (0 and negative numbers)', () => {
+  it('returns "0s" for non-positive and non-finite values', () => {
     expect(formatDuration(0)).toBe('0s');
     expect(formatDuration(-1)).toBe('0s');
     expect(formatDuration(-10000)).toBe('0s');
+    expect(formatDuration(Number.NaN)).toBe('0s');
+    expect(formatDuration(Number.POSITIVE_INFINITY)).toBe('0s');
   });
 
   it('returns "< 1m" for positive duration strictly less than 1 minute', () => {
@@ -117,12 +120,22 @@ describe('formatLiveCountdown', () => {
 describe('formatCompactIsk, formatRelativeTime, and formatActivityName', () => {
   const BASE_NOW = 1700000000000;
 
-  it('formats ISK magnitudes cleanly', () => {
+  it('formats ISK magnitudes cleanly and handles -0 and tier promotion boundaries', () => {
     expect(formatCompactIsk(1_250_000_000_000)).toBe('1.25T');
     expect(formatCompactIsk(9_830_000_000)).toBe('9.83B');
     expect(formatCompactIsk(450_500_000)).toBe('450.5M');
     expect(formatCompactIsk(12_400)).toBe('12K');
     expect(formatCompactIsk(500)).toBe('500');
+    expect(formatCompactIsk(-0)).toBe('0');
+    expect(formatCompactIsk(-0.2)).toBe('0');
+    expect(formatCompactIsk(999_500)).toBe('1.0M');
+    expect(formatCompactIsk(999_950_000)).toBe('1.00B');
+    expect(formatCompactIsk(999_995_000_000)).toBe('1.00T');
+    expect(formatCompactIsk(Number.NaN)).toBe('0');
+    expect(formatCompactIsk(Number.POSITIVE_INFINITY)).toBe('0');
+    expect(formatCompactSp(999_500)).toBe('1.0M');
+    expect(formatCompactSp(999_950_000)).toBe('1.00B');
+    expect(formatCompactSp(Number.NaN)).toBe('0');
   });
 
   it('formats relative poll timestamps cleanly', () => {

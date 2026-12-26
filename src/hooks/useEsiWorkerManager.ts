@@ -75,18 +75,18 @@ export const useEsiWorkerManager = (enabled = true) => {
           if (payload.dataType === 'structures' && payload.status !== 'Offline' && Array.isArray(payload.data)) {
             updatePayload.structures = payload.data;
           }
-          if (payload.dataType === 'skills') {
+          if (payload.dataType === 'skills' && payload.status !== 'Offline') {
             if (payload.skillsContext) updatePayload.skillsContext = payload.skillsContext;
             updatePayload.activeSkillFinishAt =
               payload.activeSkillFinishAt ?? payload.skillsContext?.activeSkillFinishAt;
             updatePayload.queueFinishAt =
               payload.queueFinishAt ?? payload.skillsContext?.queueFinishAt;
           }
-          if (payload.dataType === 'pi') {
+          if (payload.dataType === 'pi' && payload.status !== 'Offline') {
             if (payload.piContext) updatePayload.piContext = payload.piContext;
             updatePayload.piTimers = payload.piTimers;
           }
-          if (payload.dataType === 'industry') {
+          if (payload.dataType === 'industry' && payload.status !== 'Offline') {
             if (payload.indyContext) updatePayload.indyContext = payload.indyContext;
             updatePayload.indyTimers = payload.indyTimers;
           }

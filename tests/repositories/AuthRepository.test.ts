@@ -214,4 +214,44 @@ describe('AuthRepository', () => {
 
     expect(await keys()).toEqual([]);
   });
+
+  it('removeCharacter surgically removes a corrupted pilot entry while preserving valid sibling entries', async () => {
+    await set('eve_auth_tokens', {
+      corruptChar: {
+        accessToken: 'bad-token',
+        refreshToken: 'bad-refresh',
+        characterName: 'Corrupt Pilot',
+        injectedField: 'unexpected',
+      },
+      healthyChar: {
+        accessToken: 'good-token',
+        refreshToken: 'good-refresh',
+        characterName: 'Healthy Pilot',
+      },
+    });
+
+    await expect(getAuthDictionary()).rejects.toThrow(StorageError);
+
+    await expect(removeCharacter('corruptChar')).resolves.toBeUndefined();
+
+    const recoveredDict = await getAuthDictionary();
+    expect(recoveredDict).toEqual({
+      healthyChar: {
+        accessToken: 'good-token',
+        refreshToken: 'good-refresh',
+        characterName: 'Healthy Pilot',
+      },
+    });
+  });
+
+  it('removeCharacter still throws StorageError if remaining entries are corrupt or root payload is not a plain object', async () => {
+    await set('eve_auth_tokens', {
+      charA: { accessToken: 'a', refreshToken: 'ra', characterName: 'A', extra: 1 },
+      charB: { accessToken: 'b', refreshToken: 'rb', characterName: 'B', extra: 2 },
+    });
+    await expect(removeCharacter('charA')).rejects.toThrow(StorageError);
+
+    await set('eve_auth_tokens', ['not', 'an', 'object']);
+    await expect(removeCharacter('0')).rejects.toThrow(StorageError);
+  });
 });

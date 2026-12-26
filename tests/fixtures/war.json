@@ -1,0 +1,17 @@
+{
+  "id": 1941,
+  "declared": "2004-05-22T05:20:00Z",
+  "started": "2004-05-23T05:20:00Z",
+  "mutual": false,
+  "open_for_allies": false,
+  "aggressor": {
+    "corporation_id": 986665792,
+    "isk_destroyed": 0,
+    "ships_killed": 0
+  },
+  "defender": {
+    "corporation_id": 1000125,
+    "isk_destroyed": 0,
+    "ships_killed": 0
+  }
+}

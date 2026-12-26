@@ -1,5 +1,6 @@
 import { fetchSdeSystem } from "../../services/esi/sdeClient";
 import { ESI_SCOPE, hasGrantedScope } from "../../config/scopePacks";
+import { OAuthExpiredError } from "../../errors/AuthErrors";
 import { logger } from "../../utils/logger";
 import { mockFleet } from "../../utils/mockFleet";
 import type {
@@ -15,7 +16,8 @@ import type {
   EsiContract,
   EsiMarketOrder,
 } from "../../schemas/esi";
-import type { EsiResponse } from "../../services/esi/esiClient";
+import type { StatusLight } from "../../schemas/storage";
+import { getAdjustedNow, type EsiResponse } from "../../services/esi/esiClient";
 import {
   calculateWalletStatus,
   calculateMailStatus,
@@ -70,6 +72,32 @@ export interface EsiMetricsContext {
   grantedScopes?: ReadonlySet<string>;
 }
 
+function resolveEndpointStatus<T>(
+  canRead: boolean,
+  result: EsiResponse<T> | null | undefined,
+  compute: (data: T) => StatusLight
+): StatusLight {
+  if (!canRead) return 'Offline';
+  if (result?.status === 'Red') return 'Red';
+  if (result?.status === 'Offline') return 'Offline';
+  if (result?.data !== null && result?.data !== undefined) {
+    return compute(result.data);
+  }
+  return 'Offline';
+}
+
+function extractSettledOrLog<T>(
+  settled: PromiseSettledResult<T>,
+  charId: string,
+  label: string
+): T | undefined {
+  if (settled.status === 'fulfilled') {
+    return settled.value;
+  }
+  logger.error(`ESI Worker: Isolated hover failure (${label}) for ${charId}`, settled.reason);
+  return undefined;
+}
+
 export async function processMetrics(context: EsiMetricsContext) {
   const {
     charId,
@@ -96,11 +124,19 @@ export async function processMetrics(context: EsiMetricsContext) {
       ? mockFleet.find((c) => c.characterId === charId)
       : null;
 
-    const now = Date.now();
-    const totalSp = calculateTotalSp(charSkillsResult?.data?.total_sp, skillsResult?.data ?? undefined, now);
-    const unallocatedSp = charSkillsResult?.data?.unallocated_sp || 0;
+    const now = getAdjustedNow();
+    const charSkillsData = charSkillsResult?.data ?? undefined;
+    const totalSp = calculateTotalSp(
+      charSkillsData?.total_sp,
+      skillsResult?.data ?? undefined,
+      now,
+      charSkillsData?.skills
+    );
+    const unallocatedSp = charSkillsData !== undefined ? (charSkillsData.unallocated_sp || 0) : undefined;
     const currentClonesCount = clonesResult?.data?.jump_clones?.length || 0;
-    const maxClones = calculateMaxClones(charSkillsResult?.data?.skills, currentClonesCount);
+    const maxClones = charSkillsData !== undefined
+      ? calculateMaxClones(charSkillsData.skills, currentClonesCount)
+      : undefined;
 
     const isk = walletResult?.data ?? undefined;
     const locationId = locationResult?.data?.solar_system_id;
@@ -133,82 +169,111 @@ export async function processMetrics(context: EsiMetricsContext) {
     const canReadClones = hasGrantedScope(grantedScopes, ESI_SCOPE.READ_CLONES);
     const canReadSkills = hasGrantedScope(grantedScopes, ESI_SCOPE.READ_SKILLS);
 
-    const walletStatus = canReadWallet
-      ? calculateWalletStatus(isk, DEFAULT_WALLET_MIN_THRESHOLD, DEFAULT_WALLET_YELLOW_THRESHOLD)
-      : 'Offline';
-    const locationStatus = canReadLocation ? calculateLocationStatus(stationId, structureId) : 'Offline';
-    const mailStatus = canReadMail ? calculateMailStatus(mail?.total_unread_count) : 'Offline';
-    const cloneStatus = canReadClones ? calculateCloneStatus(clones?.last_clone_jump_date, now) : 'Offline';
+    const walletStatus = resolveEndpointStatus(canReadWallet, walletResult, (balance) =>
+      calculateWalletStatus(balance, DEFAULT_WALLET_MIN_THRESHOLD, DEFAULT_WALLET_YELLOW_THRESHOLD)
+    );
+    const locationStatus = resolveEndpointStatus(canReadLocation, locationResult, (loc) =>
+      calculateLocationStatus(loc.station_id, loc.structure_id)
+    );
+    const mailStatus = resolveEndpointStatus(canReadMail, mailLabelsResult, (labels) =>
+      calculateMailStatus(labels.total_unread_count)
+    );
+    const cloneStatus = resolveEndpointStatus(canReadClones, clonesResult, (cloneData) =>
+      calculateCloneStatus(cloneData.last_clone_jump_date, now)
+    );
 
-    const [locationName, resolvedStationAndShip, clonesContext, mailContext, spContext] =
-      await Promise.all([
-        locationId
-          ? isMockMode
-            ? Promise.resolve(MOCK_SYSTEM_NAMES[locationId] ?? `System ${locationId}`)
-            : fetchSdeSystem(locationId).catch((err) => {
-                logger.error(`Failed to fetch SDE system name for ${locationId}`, err);
-                throw err;
-              })
-          : Promise.resolve(undefined),
-        idsToResolve.length > 0
-          ? nameCache.resolveIdsToNames(idsToResolve).catch((err) => {
-              logger.error(`Failed to resolve station/ship ids ${idsToResolve.join(', ')}`, err);
-              throw err;
-            })
-          : Promise.resolve<Record<number, string>>({}),
-        canReadClones ? buildClonesContext(clones || { jump_clones: [] }, nameCache) : Promise.resolve(undefined),
-        canReadMail ? buildMailContext(charId, esiService, accessToken, nameCache) : Promise.resolve(undefined),
-        canReadSkills ? buildSpContext(charId, totalSp, unallocatedSp, esiService, accessToken) : Promise.resolve(undefined),
-      ]);
+    const hoverResults = await Promise.allSettled([
+      locationId
+        ? isMockMode
+          ? Promise.resolve(MOCK_SYSTEM_NAMES[locationId] ?? `System ${locationId}`)
+          : fetchSdeSystem(locationId)
+        : Promise.resolve(undefined),
+      idsToResolve.length > 0
+        ? nameCache.resolveIdsToNames(idsToResolve)
+        : Promise.resolve<Record<number, string>>({}),
+      canReadClones && clones !== undefined
+        ? buildClonesContext(clones, nameCache)
+        : Promise.resolve(undefined),
+      canReadMail && mailLabelsResult?.status !== 'Offline'
+        ? buildMailContext(charId, esiService, accessToken, nameCache)
+        : Promise.resolve(undefined),
+      canReadSkills && charSkillsResult?.status !== 'Offline'
+        ? buildSpContext(charId, totalSp, unallocatedSp ?? 0, esiService, accessToken, skillsResult?.data ?? undefined, now)
+        : Promise.resolve(undefined),
+    ]);
+
+    for (const settled of hoverResults) {
+      if (
+        settled.status === 'rejected' &&
+        settled.reason instanceof OAuthExpiredError &&
+        settled.reason.characterId === charId
+      ) {
+        throw settled.reason;
+      }
+    }
+
+    const [
+      locationNameSettled,
+      resolvedStationAndShipSettled,
+      clonesContextSettled,
+      mailContextSettled,
+      spContextSettled,
+    ] = hoverResults;
+
+    const locationName = extractSettledOrLog(locationNameSettled, charId, 'system name');
+    const resolvedStationAndShip = extractSettledOrLog(resolvedStationAndShipSettled, charId, 'station/ship names') ?? {};
+    const clonesContext = extractSettledOrLog(clonesContextSettled, charId, 'clones context');
+    const mailContext = extractSettledOrLog(mailContextSettled, charId, 'mail context');
+    const spContext = extractSettledOrLog(spContextSettled, charId, 'SP context');
 
     const stationName = stationId ? resolvedStationAndShip[stationId] : undefined;
     const shipTypeName = ship?.ship_type_id ? resolvedStationAndShip[ship.ship_type_id] : undefined;
 
+    const resolvedName = charName || mockChar?.characterName;
+    const payload: Record<string, unknown> = {
+      characterId: charId,
+      ...(resolvedName !== undefined ? { name: resolvedName } : {}),
+      walletStatus,
+      locationStatus,
+      mailStatus,
+      cloneStatus,
+    };
+
+    if (walletResult?.status === 'Red') {
+      payload['isk'] = undefined;
+    } else if (isk !== undefined) {
+      payload['isk'] = isk;
+    }
+    if (totalSp !== undefined) payload['totalSp'] = totalSp;
+    if (unallocatedSp !== undefined) payload['unallocatedSp'] = unallocatedSp;
+    if (maxClones !== undefined) payload['maxClones'] = maxClones;
+    if (locationId !== undefined) payload['locationId'] = locationId;
+    if (locationName !== undefined) payload['locationName'] = locationName;
+    if (stationId !== undefined) payload['stationId'] = stationId;
+    if (stationName !== undefined) payload['stationName'] = stationName;
+    if (structureId !== undefined) payload['structureId'] = structureId;
+    if (location !== undefined) payload['location'] = location;
+    if (ship !== undefined) payload['ship'] = ship;
+    if (shipTypeName !== undefined) payload['shipTypeName'] = shipTypeName;
+    if (clones !== undefined) payload['clones'] = clones;
+    if (fatigue !== undefined) payload['fatigue'] = fatigue;
+    if (transactions !== undefined) payload['transactions'] = transactions;
+    if (mail !== undefined) payload['mail'] = mail;
+    if (contracts !== undefined) payload['contracts'] = contracts;
+    if (marketOrders !== undefined) payload['marketOrders'] = marketOrders;
+    if (clonesContext !== undefined) payload['clonesContext'] = clonesContext;
+    else if (!canReadClones) payload['clonesContext'] = undefined;
+    if (mailContext !== undefined) payload['mailContext'] = mailContext;
+    else if (!canReadMail) payload['mailContext'] = undefined;
+    if (spContext !== undefined) payload['spContext'] = spContext;
+    else if (!canReadSkills) payload['spContext'] = undefined;
+
     postMessage({
       type: "ESI_METRICS_UPDATE",
-      payload: {
-        characterId: charId,
-        name: charName || mockChar?.characterName,
-        isk,
-        totalSp,
-        unallocatedSp,
-        maxClones,
-        locationId,
-        locationName,
-        stationId,
-        stationName,
-        structureId,
-        location,
-        ship,
-        shipTypeName,
-        clones,
-        fatigue,
-        transactions,
-        mail,
-        contracts,
-        marketOrders,
-        walletStatus,
-        locationStatus,
-        mailStatus,
-        cloneStatus,
-        clonesContext,
-        mailContext,
-        spContext,
-      },
+      payload,
     });
   } catch (err) {
     logger.error(`ESI Worker: Error processing metrics for ${charId}`, err);
-    postMessage({
-      type: "ESI_METRICS_UPDATE",
-      payload: {
-        characterId: charId,
-        isk: undefined,
-        walletStatus: "Red",
-        locationStatus: "Red",
-        mailStatus: "Red",
-        cloneStatus: "Red",
-      },
-    });
     throw err;
   }
 }

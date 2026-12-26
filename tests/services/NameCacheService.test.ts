@@ -178,5 +178,78 @@ describe('NameCacheService', () => {
     expect(idbKeyval.get).toHaveBeenCalledTimes(1);
     expect(mockEsiService.universe.resolveNames).not.toHaveBeenCalled();
   });
+
+  it('chunks >1000 IDs into <=1000 batches, bisects 404 invalid IDs with negative cache, and resolves 40M planet IDs', async () => {
+    const ids1050 = Array.from({ length: 1050 }, (_, i) => 1000 + i);
+    vi.mocked(mockEsiService.universe.resolveNames).mockImplementation(async (batch) => ({
+      status: 'Green',
+      cached: false,
+      data: batch.map((id) => ({ id, name: `Item-${id}`, category: 'inventory_type' as const })),
+    }));
+
+    const chunked = await service.resolveIdsToNames(ids1050);
+    expect(Object.keys(chunked)).toHaveLength(1050);
+    expect(mockEsiService.universe.resolveNames).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(mockEsiService.universe.resolveNames).mock.calls[0]?.[0]).toHaveLength(1000);
+    expect(vi.mocked(mockEsiService.universe.resolveNames).mock.calls[1]?.[0]).toHaveLength(50);
+
+    // 404 batch with 1 bad ID (999999) bisects and resolves valid IDs 5001 & 5002
+    vi.mocked(mockEsiService.universe.resolveNames).mockReset();
+    vi.mocked(mockEsiService.universe.resolveNames).mockImplementation(async (batch) => {
+      if (batch.includes(999999)) {
+        throw new Error('ESI request failed with status 404');
+      }
+      return {
+        status: 'Green',
+        cached: false,
+        data: batch.map((id) => ({ id, name: `Valid-${id}`, category: 'character' as const })),
+      };
+    });
+
+    const partial = await service.resolveIdsToNames([5001, 999999, 5002]);
+    expect(partial).toEqual({ 5001: 'Valid-5001', 5002: 'Valid-5002' });
+
+    // Second call skips negative-cached 999999 without calling ESI
+    vi.mocked(mockEsiService.universe.resolveNames).mockClear();
+    const cachedRepeat = await service.resolveIdsToNames([999999]);
+    expect(cachedRepeat).toEqual({});
+    expect(mockEsiService.universe.resolveNames).not.toHaveBeenCalled();
+
+    // 40M..60M planet IDs resolve via getPlanet and cache
+    mockEsiService.universe.getPlanet = vi.fn().mockResolvedValue({
+      status: 'Green',
+      cached: false,
+      data: {
+        name: 'Jita I',
+        planet_id: 40009082,
+        position: { x: 0, y: 0, z: 0 },
+        system_id: 30000142,
+        type_id: 11,
+      },
+    });
+    const planetRes = await service.resolveIdsToNames([40009082]);
+    expect(planetRes).toEqual({ 40009082: 'Jita I' });
+  });
+
+  it('evicts oldest 90M+ entries via LRU instead of immediately evicting newly resolved low IDs', async () => {
+    const highIdCache: Record<number, string> = {};
+    for (let i = 0; i < 10000; i++) {
+      highIdCache[90_000_000 + i] = `Pilot-${i}`;
+    }
+    vi.mocked(idbKeyval.get).mockResolvedValue(highIdCache);
+    vi.mocked(mockEsiService.universe.resolveNames).mockResolvedValueOnce({
+      status: 'Green',
+      cached: false,
+      data: [{ id: 3436, name: 'Drones', category: 'inventory_type' }],
+    });
+
+    const res = await service.resolveIdsToNames([3436]);
+    expect(res).toEqual({ 3436: 'Drones' });
+
+    const persisted = vi.mocked(idbKeyval.set).mock.calls[0]?.[1] as Record<number, string>;
+    expect(persisted[3436]).toBe('Drones');
+    expect(persisted[90_000_000]).toBeUndefined();
+    expect(Object.keys(persisted)).toHaveLength(10000);
+  });
 });
 

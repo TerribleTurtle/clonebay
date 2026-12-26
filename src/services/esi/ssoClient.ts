@@ -1,9 +1,11 @@
 import { EveSsoTokenResponseSchema } from "@/schemas/auth";
-import { decodeAndValidateEveSsoJwt } from "../../auth/esiAuth";
+import { decodeAndValidateEveSsoJwt, parseServerDateMs } from "../../auth/esiAuth";
 import { logger } from "../../utils/logger";
 import { HttpClient } from "../../utils/http/httpClient";
+import { updateClockDrift } from "./esiRateLimit";
 
 const HTTP_STATUS_OK = 200;
+const SSO_TOKEN_EXCHANGE_TIMEOUT_MS = 15_000;
 
 export interface TokenExchangeResult {
   accessToken: string;
@@ -20,6 +22,9 @@ export async function exchangeCodeForToken(
   clientId: string,
   redirectUri: string
 ): Promise<TokenExchangeResult> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), SSO_TOKEN_EXCHANGE_TIMEOUT_MS);
+
   let response;
   try {
     const client = new HttpClient();
@@ -36,6 +41,7 @@ export async function exchangeCodeForToken(
         code_verifier: codeVerifier,
         redirect_uri: redirectUri,
       }),
+      signal: controller.signal,
       context: {}
     });
   } catch (error) {
@@ -45,6 +51,8 @@ export async function exchangeCodeForToken(
     }
     logger.error("Network error exchanging code for token", error);
     throw new Error(`Network error exchanging code for token: ${error}`);
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   if (response.status !== HTTP_STATUS_OK) {
@@ -52,10 +60,16 @@ export async function exchangeCodeForToken(
   }
 
   const tokenData = await EveSsoTokenResponseSchema.parseAsync(response.data);
-  const { characterId, characterName, scopes } = await decodeAndValidateEveSsoJwt(
-    tokenData.access_token,
-    clientId
-  );
+  const serverDateMs = parseServerDateMs(response.headers.get("date"));
+  const { characterId, characterName, scopes, derivedServerNowMs } =
+    await decodeAndValidateEveSsoJwt(tokenData.access_token, clientId, {
+      ...(serverDateMs !== undefined
+        ? { referenceNowMs: serverDateMs }
+        : { tokenResponseExpiresInSec: tokenData.expires_in }),
+    });
+  if (derivedServerNowMs !== undefined) {
+    updateClockDrift(new Date(derivedServerNowMs).toUTCString());
+  }
 
   return {
     accessToken: tokenData.access_token,

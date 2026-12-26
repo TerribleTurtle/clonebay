@@ -561,13 +561,26 @@ describe('characterFetcher', () => {
     expect(payload['cloneStatus']).toBe('Offline');
     expect(payload['structureStatus']).toBe('Offline');
     expect(payload['warStatus']).toBe('Offline');
-    expect('activeSkillFinishAt' in payload).toBe(true);
-    expect(payload['activeSkillFinishAt']).toBeUndefined();
-    expect('queueFinishAt' in payload).toBe(true);
-    expect(payload['queueFinishAt']).toBeUndefined();
-    expect('piTimers' in payload).toBe(true);
-    expect(payload['piTimers']).toBeUndefined();
-    expect('indyTimers' in payload).toBe(true);
-    expect(payload['indyTimers']).toBeUndefined();
+    expect('activeSkillFinishAt' in payload).toBe(false);
+    expect('queueFinishAt' in payload).toBe(false);
+    expect('piTimers' in payload).toBe(false);
+    expect('indyTimers' in payload).toBe(false);
+  });
+
+  it('propagates Red warStatus when notifications fetch fails and Offline when notifications return Offline', async () => {
+    vi.spyOn(mockEsiService.character, 'getCharacterNotifications').mockRejectedValueOnce(new Error('HTTP 502'));
+    await expect(runPoll(false)).resolves.toEqual({ authExpired: false });
+    const errPayload = extractPayload(mockPostMessage.mock.calls[0]?.[0]);
+    expect(errPayload['warStatus']).toBe('Red');
+
+    mockPostMessage.mockClear();
+    vi.spyOn(mockEsiService.character, 'getCharacterNotifications').mockResolvedValueOnce({
+      status: 'Offline',
+      cached: false,
+      data: null,
+    });
+    await expect(runPoll(false)).resolves.toEqual({ authExpired: false });
+    const offlinePayload = extractPayload(mockPostMessage.mock.calls[0]?.[0]);
+    expect(offlinePayload['warStatus']).toBe('Offline');
   });
 });

@@ -35,8 +35,9 @@ function redactString(input: string): string {
   return input
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
     .replace(/\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9._-]*)?/g, '[REDACTED_JWT]')
+    .replace(/(?<=[?&#])(code|state)=([^&\s#"']+)/gi, '$1=[REDACTED]')
     .replace(
-      /(?<=[?&]|^)(access_token|refresh_token|id_token|code|code_verifier|code_challenge|oauth_state|client_secret)=([^&\s#"']+)/gi,
+      /(?<=[?&#\s,:;(]|^)(access_token|refresh_token|id_token|code_verifier|code_challenge|oauth_state|client_secret)\s*[:=]\s*([^&\s#"',;)\]]+)/gi,
       '$1=[REDACTED]'
     )
     .replace(
@@ -45,31 +46,136 @@ function redactString(input: string): string {
     );
 }
 
-function redactClonedValue(value: unknown, seen: WeakSet<object>): unknown {
+interface ErrorLike {
+  name: string;
+  message: string;
+  stack?: string;
+  cause?: unknown;
+}
+
+function isErrorLike(value: object): value is ErrorLike {
+  if (value instanceof Error) {
+    return true;
+  }
+  if (typeof DOMException !== 'undefined' && value instanceof DOMException) {
+    return true;
+  }
+  const tag = Object.prototype.toString.call(value);
+  return (
+    (tag === '[object Error]' || tag === '[object DOMException]') &&
+    'name' in value &&
+    'message' in value &&
+    typeof value.name === 'string' &&
+    typeof value.message === 'string'
+  );
+}
+
+function sanitizeErrorValue(
+  error: ErrorLike,
+  activeAncestors: WeakSet<object>,
+  memo: WeakMap<object, unknown>
+): Record<string, unknown> {
+  activeAncestors.add(error);
+  try {
+    const serialized: Record<string, unknown> = {
+      name: redactString(error.name),
+      message: redactString(error.message),
+      ...(typeof error.stack === 'string' ? { stack: redactString(error.stack) } : {}),
+    };
+    const cause = 'cause' in error ? error.cause : undefined;
+    if (cause !== undefined) {
+      serialized['cause'] = sanitizeValue(cause, activeAncestors, memo);
+    }
+    for (const [key, entryVal] of Object.entries(error)) {
+      if (key === 'name' || key === 'message' || key === 'stack' || key === 'cause') {
+        continue;
+      }
+      if (SENSITIVE_KEYS.has(key.toLowerCase())) {
+        serialized[key] = '[REDACTED]';
+      } else {
+        serialized[key] = sanitizeValue(entryVal, activeAncestors, memo);
+      }
+    }
+    memo.set(error, serialized);
+    return serialized;
+  } finally {
+    activeAncestors.delete(error);
+  }
+}
+
+function sanitizeValue(
+  value: unknown,
+  activeAncestors: WeakSet<object>,
+  memo: WeakMap<object, unknown>
+): unknown {
   if (typeof value === 'string') {
     return redactString(value);
+  }
+  if (typeof value === 'bigint') {
+    return String(value);
+  }
+  if (typeof value === 'symbol' || typeof value === 'function') {
+    return '[Uncloneable Object]';
   }
   if (value === null || typeof value !== 'object') {
     return value;
   }
-  if (seen.has(value)) {
-    return value;
+  if (activeAncestors.has(value)) {
+    return '[Circular]';
   }
-  seen.add(value);
-
-  if (Array.isArray(value)) {
-    return value.map((item) => redactClonedValue(item, seen));
+  if (memo.has(value)) {
+    return memo.get(value);
+  }
+  if (value instanceof Date) {
+    return Number.isFinite(value.getTime()) ? value.toISOString() : 'Invalid Date';
+  }
+  if (value instanceof URLSearchParams) {
+    return redactString(`?${value.toString()}`).slice(1);
+  }
+  if (value instanceof RegExp || value instanceof URL) {
+    return redactString(value.toString());
+  }
+  if (isErrorLike(value)) {
+    return sanitizeErrorValue(value, activeAncestors, memo);
   }
 
-  const record: Record<string, unknown> = {};
-  for (const [key, entryVal] of Object.entries(value)) {
-    if (SENSITIVE_KEYS.has(key.toLowerCase())) {
-      record[key] = '[REDACTED]';
-    } else {
-      record[key] = redactClonedValue(entryVal, seen);
+  activeAncestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      const sanitizedArray = value.map((item) => sanitizeValue(item, activeAncestors, memo));
+      memo.set(value, sanitizedArray);
+      return sanitizedArray;
     }
+    if (value instanceof Set) {
+      const sanitizedSet = Array.from(value, (item) => sanitizeValue(item, activeAncestors, memo));
+      memo.set(value, sanitizedSet);
+      return sanitizedSet;
+    }
+    if (value instanceof Map) {
+      const sanitizedMap: Record<string, unknown> = {};
+      for (const [entryKey, entryVal] of value.entries()) {
+        const keyStr = redactString(String(entryKey));
+        sanitizedMap[keyStr] = SENSITIVE_KEYS.has(keyStr.toLowerCase())
+          ? '[REDACTED]'
+          : sanitizeValue(entryVal, activeAncestors, memo);
+      }
+      memo.set(value, sanitizedMap);
+      return sanitizedMap;
+    }
+
+    const record: Record<string, unknown> = {};
+    for (const [key, entryVal] of Object.entries(value)) {
+      if (SENSITIVE_KEYS.has(key.toLowerCase())) {
+        record[key] = '[REDACTED]';
+      } else {
+        record[key] = sanitizeValue(entryVal, activeAncestors, memo);
+      }
+    }
+    memo.set(value, record);
+    return record;
+  } finally {
+    activeAncestors.delete(value);
   }
-  return record;
 }
 
 export function addLogListener(listener: LogListener) {
@@ -77,26 +183,18 @@ export function addLogListener(listener: LogListener) {
 }
 
 function sanitizeLogData(data: unknown): unknown {
-  if (data instanceof Error) {
-    return {
-      name: redactString(data.name),
-      message: redactString(data.message),
-      stack: data.stack !== undefined ? redactString(data.stack) : undefined,
-    };
+  if (data === undefined || data === null) {
+    return data;
   }
-  if (data !== undefined && data !== null) {
-    try {
-      const cloned = structuredClone(data);
-      return redactClonedValue(cloned, new WeakSet<object>());
-    } catch { // eslint-disable-line no-restricted-syntax -- logger cannot recurse into logger.error
-      if (!isProductionEnv()) {
-        // eslint-disable-next-line no-restricted-syntax -- logger owns native console.error sink
-        console.error('Failed to stringify log data');
-      }
-      return '[Uncloneable Object]';
+  try {
+    return sanitizeValue(data, new WeakSet<object>(), new WeakMap<object, unknown>());
+  } catch { // eslint-disable-line no-restricted-syntax -- logger cannot recurse into logger.error
+    if (!isProductionEnv()) {
+      // eslint-disable-next-line no-restricted-syntax -- logger owns native console.error sink
+      console.error('Failed to stringify log data');
     }
+    return '[Uncloneable Object]';
   }
-  return data;
 }
 
 function createLog(level: LogLevel, message: string, data?: unknown) {

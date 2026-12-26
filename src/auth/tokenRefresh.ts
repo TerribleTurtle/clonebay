@@ -1,5 +1,9 @@
 import { type CharacterAuth, getAuthDictionary, StorageError, updateExistingCharacter } from './AuthRepository';
-import { fetchNewToken } from './esiAuth';
+import {
+  ExpiredAccessTokenWithRotatedRefreshError,
+  fetchNewToken,
+  JwtExpiredError,
+} from './esiAuth';
 import { OAuthExpiredError } from '../errors/AuthErrors';
 
 const REFRESH_TIMEOUT_MS = 15000;
@@ -102,13 +106,63 @@ async function persistRefreshedTokens(
   return { accessToken: updated.accessToken, fromNetwork: casMatched };
 }
 
+async function persistRotatedRefreshTokenOnly(
+  characterId: string,
+  expectedRefreshToken: string,
+  rotatedRefreshToken: string,
+  signal?: AbortSignal
+): Promise<void> {
+  assertNotAborted(signal);
+  try {
+    await updateExistingCharacter(characterId, (current) => {
+      assertNotAborted(signal);
+      if (current.refreshToken !== expectedRefreshToken) {
+        return current;
+      }
+      return {
+        ...current,
+        refreshToken: rotatedRefreshToken,
+      };
+    });
+  } catch (error) {
+    if (error instanceof StorageError && error.originalError instanceof RefreshAbortedError) {
+      throw error.originalError;
+    }
+    throw error;
+  }
+}
+
 async function fetchAndPersistRefresh(
   characterId: string,
   refreshTokenToUse: string,
   signal: AbortSignal
 ): Promise<RefreshAccessTokenResult> {
-  const { accessToken, refreshToken, scopes } = await fetchNewToken(characterId, refreshTokenToUse, signal);
-  return await persistRefreshedTokens(characterId, refreshTokenToUse, accessToken, refreshToken, scopes, signal);
+  try {
+    const { accessToken, refreshToken, scopes } = await fetchNewToken(
+      characterId,
+      refreshTokenToUse,
+      signal
+    );
+    return await persistRefreshedTokens(
+      characterId,
+      refreshTokenToUse,
+      accessToken,
+      refreshToken,
+      scopes,
+      signal
+    );
+  } catch (error) {
+    if (error instanceof ExpiredAccessTokenWithRotatedRefreshError) {
+      await persistRotatedRefreshTokenOnly(
+        characterId,
+        refreshTokenToUse,
+        error.rotatedRefreshToken,
+        signal
+      );
+      throw new JwtExpiredError(error.message);
+    }
+    throw error;
+  }
 }
 
 async function executeRefresh(

@@ -702,4 +702,50 @@ describe('StatePersistenceService', () => {
     expect(Object.keys(useBoundStore.getState().characters)).toEqual(['2112345678']);
     expect(useBoundStore.getState().characters['2112345678']?.name).toBe('Saved Live Pilot');
   });
+
+  it('clears wiped-idle state without prematurely starting WorkerManager when cross-tab reconcileBoundStore hydrates live pilots', () => {
+    StatePersistenceService.subscribe();
+    StatePersistenceService.resetAllStores();
+    expect(StatePersistenceService.isWipedIdleState()).toBe(true);
+
+    WorkerService.getManager().stop();
+    const startSpy = vi.spyOn(WorkerService.getManager(), 'start');
+
+    dispatchStorage(
+      'clonebay-storage',
+      JSON.stringify({
+        state: {
+          characters: { '2119999999': { ...DEFAULT_OFFLINE_STATUS, name: 'Tab A Signed-In Pilot' } },
+          lastPolled: 1700000100000,
+        },
+        version: 0,
+        isMockMode: false,
+      })
+    );
+
+    expect(useBoundStore.getState().characters['2119999999']?.name).toBe('Tab A Signed-In Pilot');
+    expect(StatePersistenceService.isWipedIdleState()).toBe(false);
+    expect(startSpy).not.toHaveBeenCalled();
+    startSpy.mockRestore();
+  });
+
+  it('resets useToastStore timers and pending useConfirmStore dialogs inside resetAllStores()', async () => {
+    const { useToastStore } = await import('../../src/hooks/use-toast');
+    const { requestConfirm, useConfirmStore } = await import('../../src/hooks/useConfirm');
+
+    useToastStore.getState().addToast({ title: 'Stale Toast', duration: 2000 });
+    const pendingConfirm = requestConfirm({
+      title: 'Open Confirm',
+      description: 'Should cancel on wipe',
+    });
+
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+    expect(useConfirmStore.getState().pending).not.toBeNull();
+
+    StatePersistenceService.resetAllStores();
+
+    expect(useToastStore.getState().toasts).toEqual([]);
+    expect(useConfirmStore.getState().pending).toBeNull();
+    await expect(pendingConfirm).resolves.toBe(false);
+  });
 });

@@ -9,6 +9,7 @@ import {
   SCOPE_PACKS,
   type ScopePackId,
 } from '@/config/scopePacks';
+import { requestConfirm } from '@/hooks/useConfirm';
 import { Link, useAppRouter, useQueryParams } from '@/lib/navigation';
 import { type RouteMetadata, useDocumentMetadata } from '@/lib/routeMetadata';
 import { AuthService, type PendingReauthContext } from '@/services/AuthService';
@@ -36,6 +37,9 @@ export default function AuthLoginPage() {
   const router = useAppRouter();
   const queryParams = useQueryParams();
   const [error, setError] = useState<string | null>(null);
+  const [isStorageError, setIsStorageError] = useState(false);
+  const [isResettingStorage, setIsResettingStorage] = useState(false);
+  const [contextReloadKey, setContextReloadKey] = useState(0);
   const [targetContext, setTargetContext] = useState<PendingReauthContext | null>(null);
   const [selectedPacks, setSelectedPacks] = useState<ScopePackId[]>(() => {
     const requested = parseScopePackIds(queryParams.get('packs'));
@@ -68,6 +72,7 @@ export default function AuthLoginPage() {
       } catch (err) {
         if (cancelled) return;
         logger.error('Failed to prepare login context', err);
+        setIsStorageError(AuthService.isStorageError(err));
         setError(err instanceof Error ? err.message : 'Unknown error');
       } finally {
         if (!cancelled) {
@@ -80,7 +85,7 @@ export default function AuthLoginPage() {
     return () => {
       cancelled = true;
     };
-  }, [requestedCharId, requestedPacksRaw]);
+  }, [requestedCharId, requestedPacksRaw, contextReloadKey]);
 
   const toggleOptionalPack = (packId: ScopePackId) => {
     if (packId === 'core') return;
@@ -92,6 +97,7 @@ export default function AuthLoginPage() {
   const launchSso = async (packsToRequest: ScopePackId[], forceReplace = false) => {
     if (isRedirecting) return;
     setError(null);
+    setIsStorageError(false);
     setIsRedirecting(true);
     try {
       if (targetContext) {
@@ -115,7 +121,37 @@ export default function AuthLoginPage() {
     } catch (err) {
       logger.error('Failed to start EVE SSO login', err);
       setIsRedirecting(false);
+      setIsStorageError(AuthService.isStorageError(err));
       setError(err instanceof Error ? err.message : 'Unknown error');
+    }
+  };
+
+  const handleResetAuthStorage = async () => {
+    if (isResettingStorage) return;
+    const confirmed = await requestConfirm({
+      title: 'Reset Corrupted Auth Storage',
+      description:
+        'This clears all stored EVE OAuth tokens and cached ESI game data from this browser so you can sign in again. You will need to re-authenticate your pilots with CCP.',
+      confirmLabel: 'Reset Auth Storage',
+      cancelLabel: 'Cancel',
+      variant: 'destructive',
+    });
+    if (!confirmed) return;
+
+    setIsResettingStorage(true);
+    try {
+      await AuthService.resetCorruptedAuthStorage();
+      setError(null);
+      setIsStorageError(false);
+      setTargetContext(null);
+      setIsLoadingContext(true);
+      setContextReloadKey((prev) => prev + 1);
+    } catch (err) {
+      logger.error('Failed to reset corrupted auth storage', err);
+      setIsStorageError(AuthService.isStorageError(err));
+      setError(err instanceof Error ? err.message : 'Unknown error');
+    } finally {
+      setIsResettingStorage(false);
     }
   };
 
@@ -131,10 +167,20 @@ export default function AuthLoginPage() {
           </h1>
           <p className="font-mono text-xs text-ink-primary break-words">{error}</p>
           <p className="font-sans text-xs text-ink-secondary leading-relaxed text-pretty">
-            Check your connection or try again. EVE Online daily downtime runs 11:00 to 11:15 UTC
-            and briefly interrupts CCP sign-in.
+            {isStorageError
+              ? 'Local browser auth storage appears corrupted or unreadable. Resetting auth storage clears stored EVE tokens so you can reconnect your pilots cleanly.'
+              : 'Check your connection or try again. EVE Online daily downtime runs 11:00 to 11:15 UTC and briefly interrupts CCP sign-in.'}
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-2">
+            {isStorageError && (
+              <Button
+                variant="destructive"
+                loading={isResettingStorage}
+                onClick={() => void handleResetAuthStorage()}
+              >
+                Reset Corrupted Auth Storage
+              </Button>
+            )}
             <Button
               variant="primary"
               onClick={() => void launchSso(selectedPacks, Boolean(targetContext))}
@@ -155,7 +201,7 @@ export default function AuthLoginPage() {
       <div className="py-16 flex items-center justify-center" role="status" aria-live="polite">
         <div className="flex flex-col items-center gap-3 font-sans">
           <div
-            className="h-6 w-6 border-2 border-accent border-t-transparent rounded-full motion-safe:animate-spin"
+            className="h-6 w-6 border-2 border-accent border-t-transparent rounded-none motion-safe:animate-spin"
             aria-hidden="true"
           />
           <p className="text-xs text-ink-secondary">

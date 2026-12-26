@@ -2,7 +2,7 @@ import { EsiMockFetcher } from './EsiMockFetcher';
 import type { EsiResponse } from '../esiClient';
 import { z } from 'zod';
 import { type EsiCorporationStructure } from '../../../schemas/esi/corporation';
-import { EsiResolvedNameSchema, EsiResolvedName, EsiWarSchema, type EsiWar } from '../../../schemas/esi';
+import { EsiResolvedNameSchema, EsiResolvedName, EsiSdePlanetSchema, type EsiSdePlanet, EsiWarSchema, type EsiWar } from '../../../schemas/esi';
 import type { IUniverseEsiService } from '../IEsiService';
 import {
   MS_IN_HOUR,
@@ -146,5 +146,20 @@ export class MockUniverseEsiService implements IUniverseEsiService {
     }
 
     return Promise.resolve(null);
+  }
+
+  getPlanet(planetId: number): Promise<EsiResponse<EsiSdePlanet> | null> {
+    const known = MOCK_RESOLVED_NAMES[planetId];
+    if (!known) {
+      return Promise.resolve(null);
+    }
+    const mockPlanet: EsiSdePlanet = {
+      name: known.name,
+      planet_id: planetId,
+      position: { x: 0, y: 0, z: 0 },
+      system_id: MOCK_SYSTEM_ID_PLANET,
+      type_id: 11,
+    };
+    return this.fetcher.mockResponse(mockPlanet, EsiSdePlanetSchema);
   }
 }

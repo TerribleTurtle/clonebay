@@ -1,3 +1,6 @@
+import type { ZodType } from 'zod';
+import { logger } from '../logger';
+
 const HTTP_STATUS_NO_CONTENT = 204;
 const HTTP_STATUS_NOT_MODIFIED = 304;
 
@@ -6,10 +9,12 @@ export interface HttpRequest {
   method?: string;
   headers?: Record<string, string>;
   body?: unknown;
+  signal?: AbortSignal;
   context: {
     characterId?: string;
     accessToken?: string;
     retries?: number;
+    schema?: ZodType<unknown>;
   };
 }
 
@@ -24,54 +29,14 @@ export interface HttpResponse {
 export type HttpNext = (req: HttpRequest) => Promise<HttpResponse>;
 export type HttpInterceptor = (req: HttpRequest, next: HttpNext) => Promise<HttpResponse>;
 
-/**
- * A flexible HTTP client that supports interceptors for request/response mutation.
- * 
- * @example
- * const client = new HttpClient();
- * client.use(async (req, next) => {
- *   req.headers = { ...req.headers, 'Authorization': 'Bearer token' };
- *   const response = await next(req);
- *   return response;
- * });
- * 
- * const response = await client.request<{ id: number }>({ url: '/api/data', context: {} });
- */
 export class HttpClient {
   private interceptors: HttpInterceptor[] = [];
 
-  /**
-   * Registers an interceptor to be executed in the request pipeline.
-   * Interceptors are executed in the order they are added.
-   * 
-   * @param interceptor - The interceptor function to add.
-   * @returns The HttpClient instance for chaining.
-   * 
-   * @example
-   * client.use(async (req, next) => {
-   *   console.log('Request started:', req.url);
-   *   return next(req);
-   * });
-   */
   use(interceptor: HttpInterceptor): this {
     this.interceptors.push(interceptor);
     return this;
   }
 
-  /**
-   * Executes an HTTP request through the interceptor pipeline.
-   * 
-   * @param req - The request configuration object.
-   * @returns A promise resolving to the HTTP response containing the unknown data.
-   * 
-   * @example
-   * const response = await client.request({
-   *   url: 'https://esi.evetech.net/latest/status/',
-   *   method: 'GET',
-   *   context: {}
-   * });
-   * // Validate response.data with Zod down the line
-   */
   async request(req: HttpRequest): Promise<HttpResponse> {
     const dispatch = async (stepIndex: number, currentReq: HttpRequest): Promise<HttpResponse> => {
       if (stepIndex < this.interceptors.length) {
@@ -81,13 +46,17 @@ export class HttpClient {
         }
         return interceptor(currentReq, (nextReq) => dispatch(stepIndex + 1, nextReq));
       }
-      
+
       const fetchOptions: RequestInit = {
         method: currentReq.method || 'GET',
       };
-      
+
       if (currentReq.headers) {
         fetchOptions.headers = currentReq.headers;
+      }
+
+      if (currentReq.signal) {
+        fetchOptions.signal = currentReq.signal;
       }
 
       if (currentReq.body !== undefined) {
@@ -105,7 +74,16 @@ export class HttpClient {
       if (fetchResponse.status !== HTTP_STATUS_NO_CONTENT && fetchResponse.status !== HTTP_STATUS_NOT_MODIFIED) {
         const text = await fetchResponse.text();
         if (text) {
-          data = JSON.parse(text);
+          if (fetchResponse.ok) {
+            data = JSON.parse(text);
+          } else {
+            try {
+              data = JSON.parse(text);
+            } catch (parseErr) {
+              logger.error(`Non-JSON HTTP ${fetchResponse.status} response from ${currentReq.url}`, parseErr);
+              data = null;
+            }
+          }
         }
       }
 

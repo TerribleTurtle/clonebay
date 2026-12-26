@@ -118,6 +118,17 @@ export const handlers = [
     });
   }),
 
+  http.get('https://esi.evetech.net/latest/universe/planets/:planetId/', ({ params }) => {
+    const planetId = Number(params['planetId']) || 40176817;
+    return HttpResponse.json({
+      name: planetId === 40176817 ? 'Sasta III' : `Planet ${planetId}`,
+      planet_id: planetId,
+      position: { x: 0, y: 0, z: 0 },
+      system_id: 30002787,
+      type_id: 11,
+    });
+  }),
+
   http.post('https://login.eveonline.com/v2/oauth/token', () => {
     return HttpResponse.json(mockOauth);
   }),

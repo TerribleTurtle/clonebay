@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
+  EsiQueue,
   esiQueueInterceptor,
   MAX_CONCURRENT_REQUESTS,
   resetQueueForTests,
@@ -73,5 +74,41 @@ describe('esiQueueInterceptor', () => {
     
     await vi.advanceTimersByTimeAsync(5);
     expect(active).toBe(MAX_CONCURRENT_REQUESTS + 1);
+  });
+
+  it('returns Offline without calling next when shouldPause turns true while queued', async () => {
+    const queue = new EsiQueue();
+    let paused = false;
+    const interceptor = queue.createInterceptor(() => paused);
+    const resolvers: Array<() => void> = [];
+    let calls = 0;
+
+    const nextMock = async () => {
+      calls++;
+      return new Promise<HttpResponse>((resolve) => {
+        resolvers.push(() =>
+          resolve({ status: 200, headers: new Headers(), data: {}, cached: false, esiStatus: 'Green' })
+        );
+      });
+    };
+
+    const activePromises = Array.from({ length: MAX_CONCURRENT_REQUESTS }, () =>
+      interceptor(dummyReq, nextMock)
+    );
+    const queuedPromise = interceptor(dummyReq, nextMock);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(MAX_CONCURRENT_REQUESTS);
+
+    paused = true;
+    resolvers[0]?.();
+    const queuedResult = await queuedPromise;
+    expect(queuedResult.esiStatus).toBe('Offline');
+    expect(calls).toBe(MAX_CONCURRENT_REQUESTS);
+
+    for (let i = 1; i < resolvers.length; i++) {
+      resolvers[i]?.();
+    }
+    await Promise.all(activePromises);
   });
 });

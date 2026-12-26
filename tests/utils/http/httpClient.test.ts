@@ -69,4 +69,37 @@ describe('HttpClient', () => {
     const res = await client.request({ url: '/test', context: {} });
     expect(res.data).toBeNull();
   });
+
+  it('returns data: null on non-JSON error responses (!ok) instead of throwing SyntaxError', async () => {
+    const client = new HttpClient();
+    global.fetch = vi.fn().mockResolvedValue({
+      status: 502,
+      ok: false,
+      headers: new Headers({ 'Content-Type': 'text/html' }),
+      text: () => Promise.resolve('<html><body>502 Bad Gateway</body></html>'),
+    });
+
+    const res = await client.request({ url: '/test', context: {} });
+    expect(res.status).toBe(502);
+    expect(res.data).toBeNull();
+    expect(res.esiStatus).toBe('Red');
+  });
+
+  it('forwards AbortSignal to fetch', async () => {
+    const client = new HttpClient();
+    const controller = new AbortController();
+    const fetchSpy = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      headers: new Headers(),
+      text: () => Promise.resolve('{"ok": true}'),
+    });
+    global.fetch = fetchSpy;
+
+    await client.request({ url: '/test', signal: controller.signal, context: {} });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/test',
+      expect.objectContaining({ signal: controller.signal })
+    );
+  });
 });

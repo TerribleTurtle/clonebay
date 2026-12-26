@@ -6,7 +6,10 @@ export type { CacheEntry };
 
 const DEFAULT_CACHE_MINUTES = 5;
 const SECONDS_PER_MINUTE = 60;
+const MINUTES_PER_HOUR = 60;
+const HOURS_PER_DAY = 24;
 const MS_PER_SECOND = 1000;
+const MAX_CACHE_TTL_MS = HOURS_PER_DAY * MINUTES_PER_HOUR * SECONDS_PER_MINUTE * MS_PER_SECOND;
 const MAX_CACHE_ENTRIES = 500; // Limit to prevent unbounded growth
 const GC_PROBABILITY = 0.1;
 const ESI_ORIGIN_PREFIX = 'https://esi.evetech.net/';
@@ -16,7 +19,7 @@ async function enforceCacheLimits(nowMs: number) {
   try {
     const allKeys = await keys();
     const esiKeys = allKeys.filter((k): k is string => typeof k === 'string' && k.startsWith('https://'));
-    
+
     if (esiKeys.length <= MAX_CACHE_ENTRIES) return;
 
     const entries = await Promise.all(
@@ -43,6 +46,14 @@ async function enforceCacheLimits(nowMs: number) {
   }
 }
 
+export async function evictCachedEsiData(url: string): Promise<void> {
+  try {
+    await del(url);
+  } catch (error) {
+    logger.error(`Failed to evict cache key for ${url}`, error);
+  }
+}
+
 export async function getCachedEsiData(url: string, _nowMs: number): Promise<CacheEntry | null> {
   try {
     const raw = await get<unknown>(url);
@@ -55,12 +66,7 @@ export async function getCachedEsiData(url: string, _nowMs: number): Promise<Cac
       await del(url);
       return null;
     }
-    const updatedEntry: CacheEntry = {
-      ...parsed.data,
-      lastAccessed: Date.now(),
-    };
-    await set(url, updatedEntry);
-    return updatedEntry;
+    return parsed.data;
   } catch (error) {
     logger.error(`Failed to get cache for ${url}`, error);
     throw error;
@@ -72,27 +78,31 @@ export async function setCachedEsiData(
   data: unknown,
   eTag: string | null,
   expiresHeader: string | null,
-  nowMs: number
+  nowMs: number,
+  totalPages?: number
 ): Promise<void> {
   try {
     let expires = nowMs + DEFAULT_CACHE_MINUTES * SECONDS_PER_MINUTE * MS_PER_SECOND;
+    const maxExpires = nowMs + MAX_CACHE_TTL_MS;
     if (expiresHeader !== null) {
-      // eslint-disable-next-line no-restricted-syntax
-      const parsed = Date.parse(expiresHeader);
-      if (!Number.isNaN(parsed)) {
-        expires = parsed;
+      const parsed = new Date(expiresHeader).getTime();
+      if (Number.isFinite(parsed)) {
+        expires = Math.min(parsed, maxExpires);
       }
     }
-    
+
     const entry: CacheEntry = {
       data,
       eTag,
       expires,
-      lastAccessed: Date.now()
+      lastAccessed: Date.now(),
+      ...(totalPages !== undefined && Number.isInteger(totalPages) && totalPages > 0
+        ? { totalPages }
+        : {}),
     };
-    
+
     await set(url, entry);
-    
+
     // Probabilistic background GC to avoid blocking main thread on every request
     if (Math.random() < GC_PROBABILITY) {
       enforceCacheLimits(nowMs).catch((gcErr: unknown) => {
@@ -162,11 +172,17 @@ export async function deleteCachedCharacterEsiData(
 
     if (options !== undefined) {
       if (options.remainingCharacterIds.length === 0) {
-        const corpStructuresPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/corporations\/\d+\/structures\/$/;
+        const corpStructuresPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/corporations\/\d+\/structures\/(?:\?.*)?$/;
         const warsPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/wars\//;
         const universeSystemsPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/universe\/systems\//;
+        const universePlanetsPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/universe\/planets\//;
         for (const key of allEsiKeys) {
-          if (corpStructuresPattern.test(key) || warsPattern.test(key) || universeSystemsPattern.test(key)) {
+          if (
+            corpStructuresPattern.test(key) ||
+            warsPattern.test(key) ||
+            universeSystemsPattern.test(key) ||
+            universePlanetsPattern.test(key)
+          ) {
             keysToDelete.add(key);
           }
         }
@@ -194,7 +210,7 @@ export async function deleteCachedCharacterEsiData(
             if (!retainedCorps.has(corpId)) {
               const corpSegment = `/corporations/${corpId}/structures/`;
               for (const key of allEsiKeys) {
-                if (key.endsWith(corpSegment)) {
+                if (key.includes(corpSegment)) {
                   keysToDelete.add(key);
                 }
               }

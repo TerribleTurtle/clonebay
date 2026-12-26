@@ -85,4 +85,20 @@ describe('NotificationRepository', () => {
     failIdb = true;
     await expect(saveCharacterNotifications('char1', [])).rejects.toThrow(StorageError);
   });
+
+  it('caps stored notifications and evicts corrupt entries on schema failure', async () => {
+    const manyNotes = Array.from({ length: 250 }, (_, i) =>
+      cloneNotification({
+        notification_id: i + 1,
+        timestamp: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+      })
+    );
+    await saveCharacterNotifications('char1', manyNotes);
+    const saved = await getCharacterNotifications('char1');
+    expect(saved.length).toBeLessThanOrEqual(200);
+
+    await idb.set('eve_notifications_char1', [{ bad: true }]);
+    await expect(getCharacterNotifications('char1')).rejects.toThrow(StorageError);
+    expect(await idb.get('eve_notifications_char1')).toBeUndefined();
+  });
 });
