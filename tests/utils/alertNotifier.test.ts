@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PilotSeverity, PilotSummary } from '../../src/utils/fleetSummary';
-import { detectNewlyRedPilots } from '../../src/utils/alertNotifier';
+import {
+  detectNewlyRedPilots,
+  sendTestDesktopNotification,
+} from '../../src/utils/alertNotifier';
 
 function makeSummary(id: string, name: string, severity: PilotSeverity): PilotSummary {
   return {
@@ -44,5 +47,49 @@ describe('detectNewlyRedPilots', () => {
     const next = [makeSummary('1', 'Alpha', 'red')];
 
     expect(detectNewlyRedPilots(prev, next)).toEqual([]);
+  });
+});
+
+describe('sendTestDesktopNotification', () => {
+  const originalNotification = globalThis.Notification;
+
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'Notification', {
+      configurable: true,
+      writable: true,
+      value: originalNotification,
+    });
+  });
+
+  it('spawns a fresh untagged Notification when permission is granted and wires onerror', () => {
+    const instances: Array<{ title: string; options: NotificationOptions | undefined; onerror: (() => void) | null }> = [];
+    class FakeNotification {
+      static permission: NotificationPermission = 'granted';
+      onerror: (() => void) | null = null;
+      constructor(title: string, options?: NotificationOptions) {
+        instances.push({ title, options, onerror: null });
+        const idx = instances.length - 1;
+        return new Proxy(this, {
+          set(target, prop, value) {
+            if (prop === 'onerror') instances[idx]!.onerror = value as () => void;
+            return Reflect.set(target, prop, value);
+          },
+        });
+      }
+    }
+    Object.defineProperty(globalThis, 'Notification', {
+      configurable: true,
+      writable: true,
+      value: FakeNotification,
+    });
+
+    const onError = vi.fn();
+    expect(sendTestDesktopNotification(onError)).toBe(true);
+    expect(instances).toHaveLength(1);
+    expect(instances[0]?.title).toBe('Clone Bay: Test Notification');
+    expect(instances[0]?.options?.tag).toBeUndefined();
+
+    instances[0]?.onerror?.();
+    expect(onError).toHaveBeenCalledOnce();
   });
 });
