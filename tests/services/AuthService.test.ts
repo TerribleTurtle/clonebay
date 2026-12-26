@@ -366,4 +366,29 @@ describe('AuthService', () => {
     expect((await getAuthDictionary())['2112345678']?.characterName).toBe('Live Pilot');
     expect(useBoundStore.getState().characters['2112345678']).toBeUndefined();
   });
+
+  it('ignores non-numeric or unknown characterId query params so crafted links cannot spoof auth target toasts', async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: {
+        ...originalLocation,
+        href: '',
+        origin: 'https://clonebay.terribleturtles.dev',
+        search: '?characterId=Visit%20evil.example',
+      },
+    });
+
+    try {
+      await AuthService.startLogin();
+      expect(sessionStorage.getItem('oauth_pending_target')).toBeNull();
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        writable: true,
+        value: originalLocation,
+      });
+    }
+  });
 });

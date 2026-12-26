@@ -29,6 +29,13 @@ const CONFIRMED_OAUTH_EXPIRED_ERRORS = new Set([
   'unauthorized_client',
 ]);
 
+class JwtClientIdMismatchError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'JwtClientIdMismatchError';
+  }
+}
+
 export interface ValidatedEveSsoJwt {
   characterId: string;
   characterName: string;
@@ -110,13 +117,13 @@ export async function decodeAndValidateEveSsoJwt(
   const payload = await EveSsoJwtPayloadSchema.parseAsync(payloadUnparsed);
 
   if (payload.azp !== undefined && payload.azp !== clientId) {
-    throw new Error('JWT azp claim does not match client ID.');
+    throw new JwtClientIdMismatchError('JWT azp claim does not match client ID.');
   }
 
   if (payload.aud !== undefined) {
     const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
     if (!audiences.includes(clientId)) {
-      throw new Error('JWT aud claim does not include client ID.');
+      throw new JwtClientIdMismatchError('JWT aud claim does not include client ID.');
     }
   }
 
@@ -220,9 +227,8 @@ export async function fetchNewToken(
     try {
       ({ scopes } = await decodeAndValidateEveSsoJwt(refreshData.access_token, clientId, characterId));
     } catch (jwtErr) {
-      const jwtMsg = jwtErr instanceof Error ? jwtErr.message : String(jwtErr);
-      if (jwtMsg.includes('client ID')) {
-        throw new OAuthExpiredError(characterId, jwtMsg);
+      if (jwtErr instanceof JwtClientIdMismatchError) {
+        throw new OAuthExpiredError(characterId, jwtErr.message);
       }
       throw jwtErr;
     }

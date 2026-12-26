@@ -33,13 +33,19 @@ export interface StartLoginOptions {
   additionalScopes?: readonly string[];
 }
 
+const NUMERIC_CHARACTER_ID_REGEX = /^\d+$/;
+
 function readStartLoginOptionsFromLocation(): StartLoginOptions {
   if (typeof window === "undefined" || typeof window.location?.search !== "string") {
     return {};
   }
   const params = new URLSearchParams(window.location.search);
   const packs = parseScopePackIds(params.get("packs"));
-  const characterId = params.get("characterId")?.trim() || undefined;
+  const rawCharacterId = params.get("characterId")?.trim();
+  const characterId =
+    rawCharacterId && NUMERIC_CHARACTER_ID_REGEX.test(rawCharacterId)
+      ? rawCharacterId
+      : undefined;
   return {
     ...(packs.length > 0 ? { packs } : {}),
     ...(characterId ? { characterId } : {}),
@@ -205,10 +211,10 @@ export class AuthService {
     clearPkceData();
     setPkceState(state);
     setCodeVerifier(codeVerifier);
-    if (resolvedOptions.characterId) {
+    if (resolvedOptions.characterId && existingContext.characterName) {
       setPendingAuthTarget({
         characterId: resolvedOptions.characterId,
-        characterName: existingContext.characterName ?? resolvedOptions.characterId,
+        characterName: existingContext.characterName,
         hasRequestedPacks: requestedPackScopes.length > 0,
       });
     }

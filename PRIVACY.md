@@ -20,7 +20,7 @@ Persistent application data stays in your browser using standard web storage API
 - `eve_name_cache`: Resolved entity names (character names, corporation names, solar systems, stations, and ship/item types) to avoid redundant lookups.
 - SDE cache (`sde_system_*`): Static Data Export solar system names (fetched through the shared ESI client, which also caches `/universe/systems/*` responses in the ESI response cache).
 - `eve_notifications_<characterId>`: Retrieved character notifications for alert calculations.
-- `eve_wallet_journal_<characterId>`: Recent wallet transactions and journal entries.
+- `eve_wallet_journal_<characterId>`: Legacy wallet journal cache entries (no longer fetched; purged on pilot removal or wipe).
 
 ### LocalStorage
 

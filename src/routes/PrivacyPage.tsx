@@ -46,7 +46,7 @@ export default function PrivacyPage() {
                 <li><code className="text-zinc-300">eve_name_cache</code>: Resolved entity names (characters, corporations, solar systems, stations, and ship/item types)</li>
                 <li><strong className="text-zinc-300">SDE Cache (<code className="text-zinc-300">sde_system_*</code>):</strong> Static data export solar system names (fetched through the shared ESI client alongside <code className="text-zinc-300">/universe/systems/*</code> response cache entries, both purged when removing the last pilot)</li>
                 <li><code className="text-zinc-300">eve_notifications_&lt;characterId&gt;</code>: Cached character notifications for alert calculations</li>
-                <li><code className="text-zinc-300">eve_wallet_journal_&lt;characterId&gt;</code>: Cached recent wallet journal entries and transactions</li>
+                <li><code className="text-zinc-300">eve_wallet_journal_&lt;characterId&gt;</code>: Legacy wallet journal cache entries (no longer fetched; purged on pilot removal or wipe)</li>
               </ul>
               <p className="text-xs text-zinc-400 border-l-2 border-status-yellow/70 pl-3 pt-1">
                 Tokens are stored locally as plain JSON records in IndexedDB without application-level encryption, isolated to the Clone Bay origin by your browser&apos;s Same-Origin Policy.
