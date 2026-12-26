@@ -391,4 +391,49 @@ describe('AuthService', () => {
       });
     }
   });
+
+  it('replaces existing scopes when replaceScopes is true so Re-Auth can downgrade a 15-scope pilot to Core Chores only', async () => {
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: {
+        ...originalLocation,
+        href: '',
+        origin: 'https://clonebay.terribleturtles.dev',
+        search: '?characterId=2112345678',
+      },
+    });
+
+    try {
+      await addOrUpdateCharacter('2112345678', {
+        accessToken: 'tok-full',
+        refreshToken: 'ref-full',
+        characterName: 'Legacy Full Pilot',
+        scopes: [...CORE_CHORES_SCOPES, ...INTEL_COMMS_SCOPES, ...CORP_DIRECTOR_SCOPES],
+      });
+
+      const pending = await AuthService.getPendingReauthContext();
+      expect(pending).toEqual({
+        characterId: '2112345678',
+        characterName: 'Legacy Full Pilot',
+        grantedPacks: ['core', 'intel', 'corp'],
+      });
+
+      await AuthService.startLogin({
+        characterId: '2112345678',
+        packs: ['core'],
+        replaceScopes: true,
+      });
+
+      const authUrl = new URL(window.location.href);
+      expect((authUrl.searchParams.get('scope') ?? '').split(' ')).toEqual([...CORE_CHORES_SCOPES]);
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        writable: true,
+        value: originalLocation,
+      });
+    }
+  });
 });
