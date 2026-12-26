@@ -535,4 +535,30 @@ describe('AuthService', () => {
     expect(await getAuthDictionary()).toEqual({});
     expect(useBoundStore.getState().characters['2112345678']?.authExpired).toBe(true);
   });
+
+  it('aborts callback persistence via cross-tab wipe guard when another tab clears localStorage before storage event fires', async () => {
+    sessionStorage.setItem('oauth_state', 'expected-state');
+    sessionStorage.setItem('code_verifier', 'expected-verifier');
+
+    // Simulate Tab B running localStorage.clear() during Tab A's token exchange WITHOUT delivering a storage event yet
+    vi.mocked(exchangeCodeForToken).mockImplementationOnce(async () => {
+      localStorage.clear();
+      return {
+        accessToken: 'fresh-access',
+        refreshToken: 'fresh-refresh',
+        expiresIn: 1199,
+        characterId: '2112345678',
+        characterName: 'Wiped Tab Pilot',
+        scopes: [...CORE_CHORES_SCOPES],
+      };
+    });
+
+    await expect(
+      AuthService.handleCallback('secret-code', 'expected-state', null, null)
+    ).rejects.toThrow(SessionDataError);
+
+    expect(await getAuthDictionary()).toEqual({});
+    expect(useBoundStore.getState().characters['2112345678']).toBeUndefined();
+    expect(localStorage.getItem('clonebay-storage')).toBeNull();
+  });
 });

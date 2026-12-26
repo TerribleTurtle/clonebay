@@ -26,7 +26,9 @@ export async function fetchSdeSystem(systemId: number): Promise<string> {
     response = await esiClient.request({
       url: `https://esi.evetech.net/latest/universe/systems/${systemId}/`,
       method: 'GET',
-      context: {}
+      context: {
+        schema: EsiSdeSystemSchema,
+      },
     });
   } catch (error) {
     logger.error(`Network error fetching SDE system ${systemId}`, error);

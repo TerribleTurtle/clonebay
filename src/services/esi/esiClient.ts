@@ -97,20 +97,19 @@ export const esiCacheInterceptor: HttpInterceptor = async (req, next) => {
   let cachedEntry = await getCachedEsiData(req.url, getAdjustedNow());
 
   if (cachedEntry !== null) {
-    if (getAdjustedNow() < cachedEntry.expires) {
-      let cachedData = cachedEntry.data;
-      let validated = false;
-      if (req.context.schema) {
-        try {
-          cachedData = await req.context.schema.parseAsync(cachedEntry.data);
-          validated = true;
-        } catch (err) {
-          logger.error(`Cached ESI entry failed schema validation for ${req.url}; evicting cache key.`, err);
-          await evictCachedEsiData(req.url);
-          cachedEntry = null;
-        }
+    let cachedData = cachedEntry.data;
+    if (req.context.schema) {
+      try {
+        cachedData = await req.context.schema.parseAsync(cachedEntry.data);
+      } catch (err) {
+        logger.error(`Cached ESI entry failed schema validation for ${req.url}; evicting cache key.`, err);
+        await evictCachedEsiData(req.url);
+        cachedEntry = null;
       }
-      if (cachedEntry !== null) {
+    }
+
+    if (cachedEntry !== null) {
+      if (getAdjustedNow() < cachedEntry.expires) {
         const hitHeaders = new Headers();
         if (cachedEntry.totalPages !== undefined) {
           hitHeaders.set('X-Pages', String(cachedEntry.totalPages));
@@ -121,11 +120,10 @@ export const esiCacheInterceptor: HttpInterceptor = async (req, next) => {
           data: cachedData,
           cached: true,
           esiStatus: 'Green',
-          schemaValidated: validated,
         };
+      } else if (cachedEntry.eTag !== null) {
+        req.headers = { ...req.headers, 'If-None-Match': cachedEntry.eTag };
       }
-    } else if (cachedEntry.eTag !== null) {
-      req.headers = { ...req.headers, 'If-None-Match': cachedEntry.eTag };
     }
   }
 
@@ -133,11 +131,9 @@ export const esiCacheInterceptor: HttpInterceptor = async (req, next) => {
 
   if (response.status === HTTP_STATUS_NOT_MODIFIED && cachedEntry !== null) {
     let validatedCachedData = cachedEntry.data;
-    let validated = false;
     if (req.context.schema) {
       try {
         validatedCachedData = await req.context.schema.parseAsync(cachedEntry.data);
-        validated = true;
       } catch (err) {
         logger.error(`304 cached ESI entry failed schema validation for ${req.url}; evicting cache key.`, err);
         await evictCachedEsiData(req.url);
@@ -166,17 +162,14 @@ export const esiCacheInterceptor: HttpInterceptor = async (req, next) => {
       data: validatedCachedData,
       cached: true,
       esiStatus: 'Green',
-      schemaValidated: validated,
     };
   }
 
   if (response.status >= HTTP_STATUS_OK && response.status < HTTP_STATUS_MULTIPLE_CHOICES) {
     let dataToCache = response.data;
-    let validated = false;
     if (req.context.schema) {
       try {
         dataToCache = await req.context.schema.parseAsync(response.data);
-        validated = true;
       } catch (err) {
         logger.error(`Failed to parse ESI response before caching for ${req.url}:`, err);
         throw err;
@@ -189,7 +182,6 @@ export const esiCacheInterceptor: HttpInterceptor = async (req, next) => {
     return {
       ...response,
       data: dataToCache,
-      schemaValidated: validated,
     };
   }
 

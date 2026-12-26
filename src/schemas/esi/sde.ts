@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const EsiSdeSystemSchema = z.object({
   constellation_id: z.number().int(),
-  name: z.string(),
+  name: z.string().min(1),
   planets: z.array(z.object({
     planet_id: z.number().int(),
     moons: z.array(z.number().int()).optional(),
@@ -23,7 +23,7 @@ export const EsiSdeSystemSchema = z.object({
 export type EsiSdeSystem = z.infer<typeof EsiSdeSystemSchema>;
 
 export const EsiSdePlanetSchema = z.object({
-  name: z.string(),
+  name: z.string().min(1),
   planet_id: z.number().int().positive(),
   position: z.object({
     x: z.number(),

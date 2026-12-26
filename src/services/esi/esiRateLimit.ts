@@ -4,7 +4,12 @@ export const DOWNTIME_HOUR_UTC = 11;
 export const DOWNTIME_DURATION_MINUTES = 15;
 export const CRITICAL_ERROR_LIMIT = 20;
 export const PAUSE_DURATION_SECONDS = 60;
+export const MAX_PAUSE_DURATION_SECONDS = 300;
 export const MS_PER_SECOND = 1000;
+const HOURS_PER_DAY = 24;
+const MINUTES_PER_HOUR = 60;
+const SECONDS_PER_MINUTE = 60;
+export const MAX_CLOCK_DRIFT_MS = HOURS_PER_DAY * MINUTES_PER_HOUR * SECONDS_PER_MINUTE * MS_PER_SECOND;
 export const HTTP_STATUS_ERROR_LIMITED = 420;
 
 let isGlobalPauseActive = false;
@@ -22,7 +27,11 @@ export function updateClockDrift(serverDateHeader: string | null): void {
       return;
     }
     const localTime = Date.now();
-    clockDriftOffset = serverTime - localTime;
+    const nextDrift = serverTime - localTime;
+    if (Math.abs(nextDrift) > MAX_CLOCK_DRIFT_MS) {
+      return;
+    }
+    clockDriftOffset = nextDrift;
   }
 }
 
@@ -42,7 +51,7 @@ function resolvePauseDurationSeconds(errorLimitResetHeader: string | null): numb
   if (errorLimitResetHeader !== null) {
     const parsedReset = parseInt(errorLimitResetHeader, 10);
     if (Number.isFinite(parsedReset) && parsedReset > 0) {
-      return parsedReset;
+      return Math.min(parsedReset, MAX_PAUSE_DURATION_SECONDS);
     }
   }
   return PAUSE_DURATION_SECONDS;
@@ -57,7 +66,7 @@ export function checkAndApplyRateLimitError(
     const durationSeconds = resolvePauseDurationSeconds(errorLimitResetHeader);
     logger.error(`ESI returned HTTP 420 error limit exceeded. Pausing all requests for ${durationSeconds} seconds.`);
     isGlobalPauseActive = true;
-    pauseUntil = getAdjustedNow() + durationSeconds * MS_PER_SECOND;
+    pauseUntil = Math.max(pauseUntil, Date.now() + durationSeconds * MS_PER_SECOND);
     return;
   }
 
@@ -67,16 +76,18 @@ export function checkAndApplyRateLimitError(
       const durationSeconds = resolvePauseDurationSeconds(errorLimitResetHeader);
       logger.error(`ESI error limit critically low: ${remain}. Pausing all requests for ${durationSeconds} seconds.`);
       isGlobalPauseActive = true;
-      pauseUntil = getAdjustedNow() + durationSeconds * MS_PER_SECOND;
+      pauseUntil = Math.max(pauseUntil, Date.now() + durationSeconds * MS_PER_SECOND);
     }
   }
 }
 
 export function isPaused(): boolean {
-  if (isGlobalPauseActive && getAdjustedNow() < pauseUntil) {
+  const localNow = Date.now();
+  if (isGlobalPauseActive && localNow < pauseUntil) {
     return true;
-  } else if (isGlobalPauseActive && getAdjustedNow() >= pauseUntil) {
+  } else if (isGlobalPauseActive && localNow >= pauseUntil) {
     isGlobalPauseActive = false;
+    pauseUntil = 0;
   }
   return false;
 }

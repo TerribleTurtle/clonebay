@@ -974,8 +974,9 @@ describe('ESI Client', () => {
       })
     );
 
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(burstHits).toBe(MAX_CONCURRENT_REQUESTS);
+    await vi.waitFor(() => {
+      expect(burstHits).toBe(MAX_CONCURRENT_REQUESTS);
+    });
     releaseFirst();
 
     const burstResults = await Promise.all(burstPromises);
@@ -1046,6 +1047,82 @@ describe('ESI Client', () => {
     });
     expect(revalidated.data).toBe(12345);
     expect((await getCachedEsiData(url, date.getTime()))?.eTag).toBe('"etag-new"');
+
+    // Corrupt unexpired AND corrupt expired-ETag cache entries must self-heal without sending If-None-Match
+    await setCachedEsiData(
+      url,
+      'corrupt-string-not-number',
+      '"etag-corrupt"',
+      new Date(date.getTime() - 1000).toUTCString(),
+      date.getTime()
+    );
+    let sawIfNoneMatch = false;
+    server.use(
+      http.get(url, ({ request }) => {
+        if (request.headers.get('If-None-Match')) {
+          sawIfNoneMatch = true;
+          return new HttpResponse(null, { status: 304 });
+        }
+        return HttpResponse.json(54321, {
+          headers: {
+            ETag: '"etag-healed"',
+            Expires: new Date(date.getTime() + 60_000).toUTCString(),
+          },
+        });
+      })
+    );
+
+    const healed = await fetchEsi({
+      url,
+      accessToken: 'dummy-token',
+      characterId: '2112345678',
+      schema: z.number(),
+    });
+    expect(sawIfNoneMatch).toBe(false);
+    expect(healed.data).toBe(54321);
+    expect((await getCachedEsiData(url, date.getTime()))?.eTag).toBe('"etag-healed"');
+  });
+
+  it('evicts stale cached page 1 and retries cleanly when a paginated collection shrinks (page 2 returns 404)', async () => {
+    const date = new Date(Date.UTC(MOCK_YEAR, 1, 1, NON_DOWNTIME_HOUR, 0, 0));
+    vi.setSystemTime(date);
+
+    const baseStructure = EsiCorporationStructureSchema.parse(mockCorporationStructures[0]);
+    const struct1 = { ...baseStructure, structure_id: 1000000000011 };
+    const url = 'https://esi.evetech.net/latest/corporations/98000002/structures/';
+
+    // Seed unexpired cached page 1 claiming X-Pages: 2
+    await setCachedEsiData(
+      url,
+      [struct1],
+      '"etag-p1"',
+      new Date(date.getTime() + 300_000).toUTCString(),
+      date.getTime(),
+      2
+    );
+
+    let page1NetworkHits = 0;
+    server.use(
+      http.get(url, ({ request }) => {
+        const page = new URL(request.url).searchParams.get('page');
+        if (page === '2') {
+          return new HttpResponse(JSON.stringify({ error: 'Requested page does not exist' }), { status: 404 });
+        }
+        page1NetworkHits++;
+        return HttpResponse.json([struct1], {
+          headers: {
+            'X-Pages': '1',
+            Expires: new Date(date.getTime() + 300_000).toUTCString(),
+          },
+        });
+      })
+    );
+
+    const liveUniverse = new LiveUniverseEsiService(new EsiFetcher());
+    const res = await liveUniverse.getCorporationStructures(98000002, '2112345678', 'dummy-token');
+    expect(page1NetworkHits).toBe(1);
+    expect(res?.data).toHaveLength(1);
+    expect((await getCachedEsiData(url, date.getTime()))?.totalPages).toBe(1);
   });
 
   it('fetches bounded multi-page X-Pages results in LiveUniverseEsiService.getCorporationStructures', async () => {

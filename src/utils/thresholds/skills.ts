@@ -15,7 +15,7 @@ export function calculateSkillQueueStatus(
   queue: EsiSkillQueue[],
   nowMs: number
 ): DashboardStatus {
-  if (!queue || queue.length === 0) {
+  if (!queue || queue.length === 0 || !Number.isFinite(nowMs)) {
     return 'Red';
   }
 

@@ -24,7 +24,6 @@ export interface HttpResponse {
   data: unknown | null;
   cached: boolean;
   esiStatus: 'Green' | 'Yellow' | 'Red' | 'Offline';
-  schemaValidated?: boolean;
 }
 
 export type HttpNext = (req: HttpRequest) => Promise<HttpResponse>;

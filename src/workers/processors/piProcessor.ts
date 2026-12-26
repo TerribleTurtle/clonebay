@@ -122,14 +122,41 @@ function buildPiTimers(
     }
   }
 
+/* eslint-disable no-magic-numbers */
+const PI_TIMER_URGENCY_RANK = {
+  redNull: 0,
+  redTimed: 1,
+  yellowNull: 2,
+  yellowTimed: 3,
+  greenTimed: 4,
+  greenNull: 5,
+  offline: 6,
+} as const;
+/* eslint-enable no-magic-numbers */
+
+function getPiTimerSortRank(timer: PiTimerEntry): number {
+  if (timer.status === 'Red') {
+    return timer.expiresAt === null ? PI_TIMER_URGENCY_RANK.redNull : PI_TIMER_URGENCY_RANK.redTimed;
+  }
+  if (timer.status === 'Yellow') {
+    return timer.expiresAt === null
+      ? PI_TIMER_URGENCY_RANK.yellowNull
+      : PI_TIMER_URGENCY_RANK.yellowTimed;
+  }
+  if (timer.status === 'Green') {
+    return timer.expiresAt === null
+      ? PI_TIMER_URGENCY_RANK.greenNull
+      : PI_TIMER_URGENCY_RANK.greenTimed;
+  }
+  return PI_TIMER_URGENCY_RANK.offline;
+}
+
   return timers.sort((a, b) => {
-    if (a.expiresAt === null && b.expiresAt === null) {
-      if (a.planetId !== b.planetId) return a.planetId - b.planetId;
-      return (a.pinId ?? 0) - (b.pinId ?? 0);
+    const rankDiff = getPiTimerSortRank(a) - getPiTimerSortRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    if (a.expiresAt !== null && b.expiresAt !== null && a.expiresAt !== b.expiresAt) {
+      return a.expiresAt - b.expiresAt;
     }
-    if (a.expiresAt === null) return -1;
-    if (b.expiresAt === null) return 1;
-    if (a.expiresAt !== b.expiresAt) return a.expiresAt - b.expiresAt;
     if (a.planetId !== b.planetId) return a.planetId - b.planetId;
     return (a.pinId ?? 0) - (b.pinId ?? 0);
   });
@@ -292,7 +319,10 @@ export async function processPi(
           const typeName = planetInfo?.planet_type ? ` (${planetInfo.planet_type})` : '';
           let timerStr = '';
           if (a.message.includes('Extraction Program')) {
-            const pin = allPins.find((p) => p.planetId === a.planetId && p.isExtractor);
+            const pin =
+              a.pinId !== undefined
+                ? allPins.find((p) => p.planetId === a.planetId && p.pinId === a.pinId)
+                : allPins.find((p) => p.planetId === a.planetId && p.isExtractor);
             if (pin?.extractorExpiryTime) {
               const remaining = Math.max(0, new Date(pin.extractorExpiryTime).getTime() - now);
               timerStr = ` (${formatDuration(remaining)})`;

@@ -129,7 +129,10 @@ function sanitizeValue(
   if (value instanceof Date) {
     return Number.isFinite(value.getTime()) ? value.toISOString() : 'Invalid Date';
   }
-  if (value instanceof RegExp || value instanceof URL || value instanceof URLSearchParams) {
+  if (value instanceof URLSearchParams) {
+    return redactString(`?${value.toString()}`).slice(1);
+  }
+  if (value instanceof RegExp || value instanceof URL) {
     return redactString(value.toString());
   }
   if (isErrorLike(value)) {

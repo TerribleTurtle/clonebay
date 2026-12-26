@@ -237,6 +237,8 @@ describe('Auth Callback', () => {
       expect(events).toEqual([
         'lock-request:eve_oauth_refresh:555666777',
         'lock-acquired:eve_oauth_refresh:555666777',
+        'lock-request:clonebay_wipe_lifecycle_lock',
+        'lock-acquired:clonebay_wipe_lifecycle_lock',
       ]);
       expect((await getAuthDictionary())['555666777']).toEqual({
         accessToken: 'callback-locked-access',

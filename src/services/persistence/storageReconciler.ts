@@ -36,12 +36,6 @@ export interface ReconcilerHooks {
   withReconcilingGuard: (fn: () => void) => void;
 }
 
-function isAuthPathname(): boolean {
-  if (typeof window === 'undefined') return false;
-  const pathname = window.location.pathname;
-  return pathname === '/auth' || pathname.startsWith('/auth/');
-}
-
 function extractCorpIds(status: CharacterStatus | undefined): number[] {
   if (!status?.structures) {
     return [];
@@ -93,14 +87,9 @@ function reconcileCharacters(
       }
     }
   } else if (!isMockMode && remainingCharacterIds.length > 0) {
+    // Clearing wiped-idle state lets CockpitContext re-enable useEsiWorkerManager
+    // so the hook subscribes to WorkerManager before starting polling.
     hooks.clearWipeIdle();
-    if (!isAuthPathname()) {
-      try {
-        WorkerService.getManager().start(false);
-      } catch (err: unknown) {
-        logger.error('Failed to start idle worker on cross-tab live pilot reconciliation', err);
-      }
-    }
   }
 }
 

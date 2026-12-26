@@ -1,8 +1,13 @@
 import { fetchEsi, type EsiResponse } from "../esiClient";
+import { evictCachedEsiData } from "../esiCache";
 import { z } from "zod";
 import { logger } from "../../../utils/logger";
 
 const DEFAULT_MAX_PAGES = 20;
+
+function isNotFoundStatusError(error: unknown): boolean {
+  return error instanceof Error && /\bstatus 404\b/.test(error.message);
+}
 
 export class EsiFetcher {
   public safeFetch<T>(
@@ -35,7 +40,8 @@ export class EsiFetcher {
     characterId: string,
     schema: z.ZodType<T[]>,
     name: string,
-    maxPages: number = DEFAULT_MAX_PAGES
+    maxPages: number = DEFAULT_MAX_PAGES,
+    hasRetriedShrink: boolean = false
   ): Promise<EsiResponse<T[]> | null> {
     const firstPage = await this.safeFetch(baseUrl, accessToken, characterId, schema, name);
     if (!firstPage || !firstPage.data || firstPage.status === 'Offline') {
@@ -55,7 +61,27 @@ export class EsiFetcher {
       );
     }
 
-    const restPages = await Promise.all(pagePromises);
+    let restPages: Array<EsiResponse<T[]> | null>;
+    try {
+      restPages = await Promise.all(pagePromises);
+    } catch (error) {
+      if (isNotFoundStatusError(error)) {
+        await evictCachedEsiData(baseUrl);
+        if (!hasRetriedShrink && firstPage.cached) {
+          return this.safeFetchPaginated(
+            baseUrl,
+            accessToken,
+            characterId,
+            schema,
+            name,
+            maxPages,
+            true
+          );
+        }
+      }
+      throw error;
+    }
+
     const combined: T[] = [...firstPage.data];
     let allCached = firstPage.cached;
 

@@ -180,7 +180,7 @@ export async function decodeAndValidateEveSsoJwt(
     throw new Error("Missing 'sub' or 'name' claims in token payload.");
   }
 
-  if (payload.iat !== undefined && payload.exp <= payload.iat) {
+  if (payload.iat !== undefined && (payload.iat <= 0 || payload.exp <= payload.iat)) {
     throw new JwtExpiredError('JWT token has expired.');
   }
 
@@ -197,12 +197,10 @@ export async function decodeAndValidateEveSsoJwt(
     options.tokenResponseExpiresInSec > 0
   ) {
     const serverNowSec = payload.exp - options.tokenResponseExpiresInSec;
-    if (payload.exp <= serverNowSec) {
+    if (serverNowSec <= 0) {
       throw new JwtExpiredError('JWT token has expired.');
     }
-    if (serverNowSec > 0) {
-      derivedServerNowMs = serverNowSec * MS_PER_SECOND;
-    }
+    derivedServerNowMs = (payload.iat !== undefined ? payload.iat : serverNowSec) * MS_PER_SECOND;
   } else if (options.trustFreshTokenClock) {
     if (payload.iat !== undefined) {
       derivedServerNowMs = payload.iat * MS_PER_SECOND;

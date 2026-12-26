@@ -258,5 +258,18 @@ describe('logger', () => {
     expect(shared.access_token).toBe('shared-access-secret');
     expect(cyclic['refresh_token']).toBe('cyclic-refresh-secret');
   });
+
+  it('redacts leading code= and state= parameters when logging URLSearchParams', () => {
+    const params = new URLSearchParams({ code: 'leading-code-secret', state: 'leading-state-secret', foo: 'bar' });
+    logger.warn('OAuth params', { params });
+
+    const entry = useLogStore.getState().logs[0]!;
+    const serialized = JSON.stringify(entry.data);
+    expect(serialized).not.toContain('leading-code-secret');
+    expect(serialized).not.toContain('leading-state-secret');
+    expect(serialized).toContain('code=[REDACTED]');
+    expect(serialized).toContain('state=[REDACTED]');
+    expect(serialized).toContain('foo=bar');
+  });
 });
 

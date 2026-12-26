@@ -74,7 +74,11 @@ export async function handleWorkerMessage(event: MessageEvent, workerContext: Wo
       activeMockMode = message.isMockMode ?? false;
       isPolling = true;
       const generation = ++pollGeneration;
-      void pollLoop(workerContext, generation);
+      const esiService: IEsiService = activeMockMode
+        ? new MockEsiService()
+        : new LiveEsiService();
+      const nameCache = new NameCacheService(esiService.universe, !activeMockMode);
+      void pollLoop(workerContext, generation, esiService, nameCache);
     }
   } else if (message.type === "STOP_POLLING") {
     pollGeneration++;
@@ -89,7 +93,12 @@ export async function handleWorkerMessage(event: MessageEvent, workerContext: Wo
   }
 }
 
-async function pollLoop(workerContext: WorkerContext, generation: number) {
+async function pollLoop(
+  workerContext: WorkerContext,
+  generation: number,
+  esiService: IEsiService,
+  nameCache: NameCacheService
+) {
   const isCurrentGeneration = () => isPolling && pollGeneration === generation;
   if (!isCurrentGeneration()) return;
 
@@ -101,19 +110,15 @@ async function pollLoop(workerContext: WorkerContext, generation: number) {
     },
   };
 
-  const esiService: IEsiService = activeMockMode
-    ? new MockEsiService()
-    : new LiveEsiService();
-
   try {
-    await pollData(esiService, guardedContext, isCurrentGeneration);
+    await pollData(esiService, nameCache, guardedContext, isCurrentGeneration);
   } catch (err) {
     logger.error("ESI Worker: Unhandled error during poll cycle", err);
   } finally {
     if (isCurrentGeneration()) {
       pollingTimeout = workerContext.setTimeout(
         () => {
-          void pollLoop(workerContext, generation);
+          void pollLoop(workerContext, generation, esiService, nameCache);
         },
         POLLING_INTERVAL_SECONDS * MS_PER_SECOND,
       );
@@ -123,11 +128,11 @@ async function pollLoop(workerContext: WorkerContext, generation: number) {
 
 async function pollData(
   esiService: IEsiService,
+  nameCache: NameCacheService,
   workerContext: WorkerContext,
   isCurrentGeneration: () => boolean
 ): Promise<void> {
   const isMockMode = activeMockMode;
-  const nameCache = new NameCacheService(esiService.universe, !isMockMode);
   const structuresCache = new Map<
     number,
     Promise<EsiResponse<EsiCorporationStructure[]> | null>

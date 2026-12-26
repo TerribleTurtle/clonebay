@@ -356,6 +356,39 @@ describe('App SPA client routing, trailing slashes, metadata & zodCspConfig boot
     expect(useLogStore.getState().logs).toEqual([]);
     expect(localStorage.getItem('eve-log-store')).toBeNull();
 
+    // Cross-tab sign-in in another tab clears wiped-idle and re-enables useEsiWorkerManager so subscribe precedes start
+    vi.mocked(useEsiWorkerManager).mockClear();
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'clonebay-storage',
+          newValue: JSON.stringify({
+            state: {
+              characters: {
+                '2119999999': {
+                  name: 'Cross-Tab Pilot',
+                  skills: 'Offline',
+                  pi: 'Offline',
+                  industry: 'Offline',
+                  walletStatus: 'Offline',
+                  mailStatus: 'Offline',
+                  cloneStatus: 'Offline',
+                  locationStatus: 'Offline',
+                  structureStatus: 'Offline',
+                  warStatus: 'Offline',
+                },
+              },
+              lastPolled: 1700000100000,
+            },
+            version: 0,
+            isMockMode: false,
+          }),
+          storageArea: window.localStorage,
+        })
+      );
+    });
+    expect(vi.mocked(useEsiWorkerManager).mock.calls.at(-1)?.[0]).toBe(true);
+
     clearAuthSpy.mockRestore();
     unmount();
   });

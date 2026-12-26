@@ -6,7 +6,10 @@ export type { CacheEntry };
 
 const DEFAULT_CACHE_MINUTES = 5;
 const SECONDS_PER_MINUTE = 60;
+const MINUTES_PER_HOUR = 60;
+const HOURS_PER_DAY = 24;
 const MS_PER_SECOND = 1000;
+const MAX_CACHE_TTL_MS = HOURS_PER_DAY * MINUTES_PER_HOUR * SECONDS_PER_MINUTE * MS_PER_SECOND;
 const MAX_CACHE_ENTRIES = 500; // Limit to prevent unbounded growth
 const GC_PROBABILITY = 0.1;
 const ESI_ORIGIN_PREFIX = 'https://esi.evetech.net/';
@@ -80,10 +83,11 @@ export async function setCachedEsiData(
 ): Promise<void> {
   try {
     let expires = nowMs + DEFAULT_CACHE_MINUTES * SECONDS_PER_MINUTE * MS_PER_SECOND;
+    const maxExpires = nowMs + MAX_CACHE_TTL_MS;
     if (expiresHeader !== null) {
       const parsed = new Date(expiresHeader).getTime();
       if (Number.isFinite(parsed)) {
-        expires = parsed;
+        expires = Math.min(parsed, maxExpires);
       }
     }
 
@@ -171,8 +175,14 @@ export async function deleteCachedCharacterEsiData(
         const corpStructuresPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/corporations\/\d+\/structures\/(?:\?.*)?$/;
         const warsPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/wars\//;
         const universeSystemsPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/universe\/systems\//;
+        const universePlanetsPattern = /^https:\/\/esi\.evetech\.net\/[^/]+\/universe\/planets\//;
         for (const key of allEsiKeys) {
-          if (corpStructuresPattern.test(key) || warsPattern.test(key) || universeSystemsPattern.test(key)) {
+          if (
+            corpStructuresPattern.test(key) ||
+            warsPattern.test(key) ||
+            universeSystemsPattern.test(key) ||
+            universePlanetsPattern.test(key)
+          ) {
             keysToDelete.add(key);
           }
         }

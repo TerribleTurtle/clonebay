@@ -81,8 +81,10 @@ function createJob(overrides: Partial<EsiIndustryJob> = {}): EsiIndustryJob {
 
 describe('Threshold Calculations', () => {
   describe('calculateSkillQueueStatus', () => {
-    it('should return Red when queue is empty', () => {
+    it('should return Red when queue is empty or nowMs is non-finite', () => {
       expect(calculateSkillQueueStatus([], NOW)).toBe('Red');
+      const activeQueue = [createQueueItem({ finish_date: new Date(NOW + 5 * DAYS_IN_MS).toISOString() })];
+      expect(calculateSkillQueueStatus(activeQueue, Number.NaN)).toBe('Red');
     });
 
     it('should return Red when items have no finish_date', () => {

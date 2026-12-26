@@ -23,56 +23,58 @@ export function useDataWipe() {
       return false;
     }
 
-    StatePersistenceService.beginWipe();
+    return StatePersistenceService.withWipeLock('exclusive', async () => {
+      StatePersistenceService.beginWipe();
 
-    try {
-      let preClearError: unknown = null;
       try {
-        WorkerService.getManager().stop();
-      } catch (stopErr) {
-        logger.error('Failed to stop worker during data wipe', stopErr);
-        preClearError = stopErr;
-      } finally {
-        StatePersistenceService.cancelAll();
+        let preClearError: unknown = null;
         try {
-          StatePersistenceService.resetAllStores();
-        } catch (resetErr) {
-          logger.error('Failed to reset stores during data wipe', resetErr);
-          if (preClearError === null) {
-            preClearError = resetErr;
-          }
+          WorkerService.getManager().stop();
+        } catch (stopErr) {
+          logger.error('Failed to stop worker during data wipe', stopErr);
+          preClearError = stopErr;
         } finally {
+          StatePersistenceService.cancelAll();
           try {
-            BrowserStorageService.clearAllStorage();
-          } catch (storageErr) {
-            logger.error('Failed to clear browser storage during data wipe', storageErr);
+            StatePersistenceService.resetAllStores();
+          } catch (resetErr) {
+            logger.error('Failed to reset stores during data wipe', resetErr);
             if (preClearError === null) {
-              preClearError = storageErr;
+              preClearError = resetErr;
             }
           } finally {
-            StatePersistenceService.cancelAll();
+            try {
+              BrowserStorageService.clearAllStorage();
+            } catch (storageErr) {
+              logger.error('Failed to clear browser storage during data wipe', storageErr);
+              if (preClearError === null) {
+                preClearError = storageErr;
+              }
+            } finally {
+              StatePersistenceService.cancelAll();
+            }
           }
         }
-      }
 
-      await clearAuthDictionary();
-      if (preClearError !== null) {
-        throw preClearError;
+        await clearAuthDictionary();
+        if (preClearError !== null) {
+          throw preClearError;
+        }
+        router.push('/');
+        return true;
+      } catch (err) {
+        logger.error('Failed to wipe local data', err);
+        StatePersistenceService.cancelAll();
+        toast({
+          type: 'error',
+          title: 'Data Wipe Failed',
+          description: 'CRITICAL ERROR: Failed to wipe data. Tokens may still exist.',
+        });
+        return false;
+      } finally {
+        StatePersistenceService.endWipe();
       }
-      router.push('/');
-      return true;
-    } catch (err) {
-      logger.error('Failed to wipe local data', err);
-      StatePersistenceService.cancelAll();
-      toast({
-        type: 'error',
-        title: 'Data Wipe Failed',
-        description: 'CRITICAL ERROR: Failed to wipe data. Tokens may still exist.',
-      });
-      return false;
-    } finally {
-      StatePersistenceService.endWipe();
-    }
+    });
   };
 
   return { handleWipeData };

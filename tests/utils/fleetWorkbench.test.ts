@@ -148,10 +148,80 @@ describe('fleetWorkbench selectors', () => {
 
     const storageFullRow = pi.rows.find((r) => r.id === '1:pi:40000001:102');
     expect(storageFullRow?.status).toBe('Red');
+    expect(storageFullRow?.bucket).toBe('expired');
 
     const factoryRow = pi.rows.find((r) => r.id === '1:pi:40000002:201');
     expect(factoryRow?.status).toBe('Green');
     expect(factoryRow?.bucket).toBe('healthy');
+
+    // Urgent Red rows must sort ahead of healthy extractors, and healthy factory-only rows must sort last
+    expect(pi.rows.map((r) => r.id)).toEqual([
+      '1:pi:40000001:102',
+      '1:pi:40000001:101',
+      '1:pi:40000002:201',
+    ]);
+    expect(pi.totals).toEqual({
+      total: 3,
+      expired: 1,
+      under4h: 0,
+      under24h: 0,
+      healthy: 2,
+    });
+  });
+
+  it('buckets broken Red colonies (>24h extractor with full storage/unrouted output) as urgent, never healthy, and sorts healthy factories behind expired extractors', () => {
+    const characters: Record<string, CharacterStatus> = {
+      '1': makePilot({
+        name: 'Factory & Extractor Pilot',
+        pi: 'Red',
+        piTimers: [
+          {
+            planetId: 40000010,
+            pinId: 1,
+            planetName: 'Jita Factory',
+            systemName: 'Jita',
+            expiresAt: null,
+            status: 'Green',
+          },
+          {
+            planetId: 40000011,
+            pinId: 2,
+            planetName: 'Jita Full Storage',
+            systemName: 'Jita',
+            expiresAt: BASE_NOW + 48 * MS_PER_HOUR,
+            status: 'Red',
+          },
+          {
+            planetId: 40000012,
+            pinId: 3,
+            planetName: 'Jita Expired',
+            systemName: 'Jita',
+            expiresAt: BASE_NOW - MS_PER_HOUR,
+            status: 'Red',
+          },
+        ],
+      }),
+    };
+    const { pilots } = summarizeFleet(
+      characters,
+      {},
+      DEFAULT_WALLET_MIN_THRESHOLD,
+      DEFAULT_WALLET_YELLOW_THRESHOLD
+    );
+    const pi = buildPiColonyRows(pilots, characters, {}, BASE_NOW);
+
+    expect(pi.totals).toEqual({
+      total: 3,
+      expired: 2,
+      under4h: 0,
+      under24h: 0,
+      healthy: 1,
+    });
+    expect(pi.rows.map((r) => r.planetName)).toEqual([
+      'Jita Expired',
+      'Jita Full Storage',
+      'Jita Factory',
+    ]);
   });
 
   it('builds industry jobs, idle slot alerts, skill queue rows, and total SP', () => {

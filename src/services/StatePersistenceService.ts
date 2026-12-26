@@ -28,6 +28,7 @@ import { handleCrossTabStorageEvent } from './persistence/storageReconciler';
 
 const DEBOUNCE_MS = 1000;
 const RESET_UI_STORES_EVENT = 'clonebay:reset-ui-stores';
+const WIPE_LOCK_NAME = 'clonebay_wipe_lifecycle_lock';
 
 export class StatePersistenceService {
   private static unsubscribes: Array<() => void> = [];
@@ -89,6 +90,13 @@ export class StatePersistenceService {
     if (!this.isWiping) return;
     this.isWiping = false;
     this.notifyWipeListeners();
+  }
+
+  static async withWipeLock<T>(mode: 'exclusive' | 'shared', fn: () => Promise<T>): Promise<T> {
+    if (typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function') {
+      return await navigator.locks.request(WIPE_LOCK_NAME, { mode }, async () => await fn());
+    }
+    return await fn();
   }
 
   private static persistKey(key: string, entry: PendingStoreWrite) {

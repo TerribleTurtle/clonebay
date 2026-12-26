@@ -249,6 +249,57 @@ describe('ssoClient', () => {
       exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri)
     ).rejects.toThrow('expired');
   });
+
+  it('rejects pre-epoch expired JWT without iat, enforces Date header Exact Zero Boundary, and aborts hung token exchange at 15s', async () => {
+    // 1. Pre-epoch expired token with omitted iat (exp <= expires_in -> serverNowSec <= 0) must reject
+    const preEpochPayload = buildValidPayload({ exp: 600 });
+    delete preEpochPayload['iat'];
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ...mockOauth,
+          expires_in: 1200,
+          access_token: createMockToken(preEpochPayload),
+        }),
+        { status: 200 }
+      )
+    );
+    await expect(
+      exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri)
+    ).rejects.toThrow('expired');
+
+    // 2. Exact Zero Boundary on HTTP Date header referenceNowMs (exp === serverDateSec rejects; exp === serverDateSec + 1 passes)
+    const serverDateMs = NOW_SEC * 1000;
+    await expect(
+      decodeAndValidateEveSsoJwt(
+        createMockToken(buildValidPayload({ iat: NOW_SEC - 60, exp: NOW_SEC })),
+        mockClientId,
+        { referenceNowMs: serverDateMs }
+      )
+    ).rejects.toThrow('expired');
+
+    const validAtDatePlusOne = await decodeAndValidateEveSsoJwt(
+      createMockToken(buildValidPayload({ iat: NOW_SEC - 60, exp: NOW_SEC + 1 })),
+      mockClientId,
+      { referenceNowMs: serverDateMs }
+    );
+    expect(validAtDatePlusOne.characterId).toBe('123456');
+
+    // 3. Actual 15s AbortController timeout fires and rejects hung exchangeCodeForToken
+    vi.useFakeTimers();
+    vi.mocked(fetch).mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('The operation was aborted.', 'AbortError'));
+          });
+        })
+    );
+    const pending = exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri);
+    const expectation = expect(pending).rejects.toThrow('Network error exchanging code for token');
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expectation;
+  });
 });
 
 

@@ -703,8 +703,11 @@ describe('StatePersistenceService', () => {
     expect(useBoundStore.getState().characters['2112345678']?.name).toBe('Saved Live Pilot');
   });
 
-  it('starts an idle WorkerManager when cross-tab reconcileBoundStore hydrates live pilots after a wipe', () => {
+  it('clears wiped-idle state without prematurely starting WorkerManager when cross-tab reconcileBoundStore hydrates live pilots', () => {
     StatePersistenceService.subscribe();
+    StatePersistenceService.resetAllStores();
+    expect(StatePersistenceService.isWipedIdleState()).toBe(true);
+
     WorkerService.getManager().stop();
     const startSpy = vi.spyOn(WorkerService.getManager(), 'start');
 
@@ -721,7 +724,8 @@ describe('StatePersistenceService', () => {
     );
 
     expect(useBoundStore.getState().characters['2119999999']?.name).toBe('Tab A Signed-In Pilot');
-    expect(startSpy).toHaveBeenCalledWith(false);
+    expect(StatePersistenceService.isWipedIdleState()).toBe(false);
+    expect(startSpy).not.toHaveBeenCalled();
     startSpy.mockRestore();
   });
 

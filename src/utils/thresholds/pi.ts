@@ -13,7 +13,7 @@ export interface PiPinState {
 
 export type PiAlert =
   | { type: 'dormant'; message: string }
-  | { type: 'planet'; planetId: number; message: string };
+  | { type: 'planet'; planetId: number; pinId?: number; message: string };
 
 export function evaluateStorage(pin: PiPinState): { status: DashboardStatus; alert?: string } {
   if (!pin.isStorage || pin.storageCapacity === undefined || pin.storageUsed === undefined) {
@@ -119,8 +119,10 @@ export function calculatePiStatus(
     let hasValidStorageMetrics = true;
 
     for (const pin of planetPins) {
+      const pinMeta = pin.pinId !== undefined ? { pinId: pin.pinId } : {};
+
       if (pin.hasUnroutedMaterials) {
-        alerts.push({ type: 'planet', planetId, message: 'Unrouted Materials' });
+        alerts.push({ type: 'planet', planetId, ...pinMeta, message: 'Unrouted Materials' });
         planetStatus = 'Red';
       }
 
@@ -135,7 +137,7 @@ export function calculatePiStatus(
 
       const storageEval = evaluateStorage(pin);
       if (storageEval.alert) {
-        alerts.push({ type: 'planet', planetId, message: storageEval.alert });
+        alerts.push({ type: 'planet', planetId, ...pinMeta, message: storageEval.alert });
         planetStatus = escalateStatus(planetStatus, storageEval.status);
       }
 
@@ -144,7 +146,7 @@ export function calculatePiStatus(
         hasActiveExtractor = true;
       }
       if (extractorEval.alert) {
-        alerts.push({ type: 'planet', planetId, message: extractorEval.alert });
+        alerts.push({ type: 'planet', planetId, ...pinMeta, message: extractorEval.alert });
         planetStatus = escalateStatus(planetStatus, extractorEval.status);
       }
     }

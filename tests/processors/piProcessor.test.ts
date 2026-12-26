@@ -339,6 +339,43 @@ describe('piProcessor', () => {
         expect.objectContaining({ planetId: 40009084, planetName: 'Jita III', expiresAt: null, status: 'Red' }),
       ])
     );
+    // Healthy factory colony (Jita II, expiresAt: null, status: Green) must sort LAST behind Red rows
+    expect(payload.piTimers.at(-1)).toMatchObject({ planetId: 40009083, status: 'Green', expiresAt: null });
+  });
+
+  it('attaches the matching extractor pin remaining duration to multi-extractor planet alerts via pinId', async () => {
+    const now = new Date('2026-06-03T10:00:00Z').getTime();
+    vi.setSystemTime(now);
+
+    const basePlanet = EsiPlanetSchema.parse(mockPlanetsRaw[0]);
+    const planets = [{ ...basePlanet, planet_id: 40009082, solar_system_id: 30000142, planet_type: 'temperate' as const }];
+    const baseLayout = EsiPlanetLayoutSchema.parse(piLayoutRaw);
+    const ecu1Expiry = new Date(now + 36 * 60 * 60 * 1000).toISOString(); // healthy > 24h
+    const ecu2Expiry = new Date(now + 2 * 60 * 60 * 1000).toISOString(); // ending soon (2h)
+
+    mockEsiService.industry.getPlanetLayout.mockResolvedValueOnce({
+      status: 'Green',
+      cached: false,
+      data: {
+        ...baseLayout,
+        pins: [
+          { ...baseLayout.pins[0]!, pin_id: 7001, expiry_time: ecu1Expiry },
+          { ...baseLayout.pins[0]!, pin_id: 7002, expiry_time: ecu2Expiry },
+          { ...baseLayout.pins[1]!, pin_id: 7003, contents: [{ type_id: 2867, amount: 10 }] },
+        ],
+        routes: [
+          { route_id: 1, source_pin_id: 7001, destination_pin_id: 7003, content_type_id: 2268, quantity: 100 },
+          { route_id: 2, source_pin_id: 7002, destination_pin_id: 7003, content_type_id: 2268, quantity: 100 },
+        ],
+      },
+    });
+    mockNameCache.resolveIdsToNames.mockResolvedValue({ 30000142: 'Jita', 40009082: 'Jita I' });
+
+    await processPi('char-1', { status: 'Green', cached: false, data: planets }, mockEsiService, 'token', mockNameCache, mockPostMessage);
+
+    const payload = mockPostMessage.mock.calls[0]?.[0]?.payload;
+    expect(payload.status).toBe('Yellow');
+    expect(payload.piContext.alerts).toContain('Jita - Jita I (temperate): Extraction Program Ending Soon (2h)');
   });
 });
 
