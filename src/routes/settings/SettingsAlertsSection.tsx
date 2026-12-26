@@ -19,10 +19,26 @@ export const SettingsAlertsSection: React.FC = () => {
   );
   const [requestingPermission, setRequestingPermission] = useState(false);
 
+  const handleAudioToggle = (nextChecked: boolean) => {
+    setAudioAlertsEnabled(nextChecked);
+    toast({
+      type: nextChecked ? 'success' : 'default',
+      title: nextChecked ? 'Audio Chime Enabled' : 'Audio Chime Disabled',
+      description: nextChecked
+        ? 'Clone Bay will play a chime when a pilot newly enters Red status.'
+        : 'Clone Bay will stay silent when timers expire.',
+    });
+  };
+
   const handleDesktopToggle = async (nextChecked: boolean) => {
     if (requestingPermission) return;
     if (!nextChecked) {
       setDesktopAlertsEnabled(false);
+      toast({
+        type: 'default',
+        title: 'Desktop Alerts Disabled',
+        description: 'Clone Bay will no longer send desktop notifications.',
+      });
       return;
     }
     const current = getDesktopNotificationPermission();
@@ -38,6 +54,11 @@ export const SettingsAlertsSection: React.FC = () => {
     if (current === 'granted') {
       setPermission('granted');
       setDesktopAlertsEnabled(true);
+      toast({
+        type: 'success',
+        title: 'Desktop Alerts Enabled',
+        description: 'You will be notified when a pilot newly enters Red status.',
+      });
       return;
     }
     setRequestingPermission(true);
@@ -105,24 +126,41 @@ export const SettingsAlertsSection: React.FC = () => {
       });
       return;
     }
-    const sent = sendTestDesktopNotification();
+    const sent = sendTestDesktopNotification(() => {
+      toast({
+        type: 'warning',
+        title: 'Notification Suppressed',
+        description:
+          'Your browser or OS blocked the popup. Check Windows Focus Assist / Do Not Disturb or site permissions.',
+      });
+    });
     if (!sent) {
       toast({
         type: 'warning',
         title: 'Notification Blocked',
         description: 'The browser prevented showing the test desktop notification.',
       });
+      return;
     }
+    toast({
+      type: 'success',
+      title: 'Test Notification Sent',
+      description:
+        'If no OS popup appeared, check Windows Focus Assist / Do Not Disturb or browser notification settings.',
+    });
   };
 
+  const desktopActive = desktopAlertsEnabled && permission === 'granted';
   const permissionNote =
     permission === 'unsupported'
       ? 'Not supported in this browser.'
       : permission === 'denied'
         ? 'Blocked in browser site settings.'
-        : permission === 'granted'
-          ? 'Browser permission granted.'
-          : 'Prompts for browser permission when enabled.';
+        : desktopActive
+          ? 'Active: sends OS notifications when a pilot hits Red.'
+          : permission === 'granted'
+            ? 'Paused in Clone Bay (browser permission is still granted).'
+            : 'Prompts for browser permission when enabled.';
 
   return (
     <section aria-labelledby="timer-alerts-heading" className="space-y-4 pt-8 border-t border-line/60">
@@ -142,7 +180,7 @@ export const SettingsAlertsSection: React.FC = () => {
               id="settings-audio-alerts"
               type="checkbox"
               checked={audioAlertsEnabled}
-              onChange={(event) => setAudioAlertsEnabled(event.target.checked)}
+              onChange={(event) => handleAudioToggle(event.target.checked)}
               className="mt-0.5 h-4 w-4 accent-accent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             />
             <label htmlFor="settings-audio-alerts" className="cursor-pointer">
@@ -168,7 +206,7 @@ export const SettingsAlertsSection: React.FC = () => {
             <input
               id="settings-desktop-alerts"
               type="checkbox"
-              checked={desktopAlertsEnabled && permission === 'granted'}
+              checked={desktopActive}
               disabled={permission === 'unsupported' || requestingPermission}
               onChange={(event) => {
                 void handleDesktopToggle(event.target.checked);
