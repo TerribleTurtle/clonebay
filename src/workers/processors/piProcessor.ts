@@ -8,7 +8,7 @@ import {
 } from '../../utils/thresholds';
 import { type EsiPlanet } from '../../schemas/esi';
 import type { PiTimerEntry, StatusLight } from '../../schemas/storage';
-import type { EsiResponse } from '../../services/esi/esiClient';
+import { getAdjustedNow, type EsiResponse } from '../../services/esi/esiClient';
 
 import { logger } from '../../utils/logger';
 import { OAuthExpiredError } from '../../errors/AuthErrors';
@@ -163,7 +163,7 @@ export async function processPi(
         throw new Error('All PI layout requests failed to fetch.');
       }
 
-      const now = Date.now();
+      const now = getAdjustedNow();
       const layouts = layoutsSettled.map((r) => (r.status === 'fulfilled' ? r.value : null));
       const allPins: PiPinState[] = [];
       const failedPlanetIds = new Set<number>();

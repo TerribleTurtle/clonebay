@@ -1,6 +1,6 @@
 import { calculateSkillQueueStatus } from "../../utils/thresholds";
 import type { EsiSkillQueue } from "../../schemas/esi";
-import type { EsiResponse } from "../../services/esi/esiClient";
+import { getAdjustedNow, type EsiResponse } from "../../services/esi/esiClient";
 import { logger } from "../../utils/logger";
 import { formatDuration } from "../../utils/formatters";
 
@@ -14,7 +14,7 @@ export async function processSkills(
 ) {
   try {
     if (skillsResult && skillsResult.data) {
-      const now = Date.now();
+      const now = getAdjustedNow();
       const sortedQueue = [...skillsResult.data].sort((a, b) => a.queue_position - b.queue_position);
       const status = calculateSkillQueueStatus(sortedQueue, now);
 

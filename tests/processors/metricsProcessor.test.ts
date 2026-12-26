@@ -179,6 +179,47 @@ describe('metricsProcessor', () => {
     expect(payload.isk).toBeUndefined();
   });
 
+  it('preserves numeric isk on healthy low-balance (<100M ISK and 0 ISK) wallet responses even when walletStatus is Red', async () => {
+    vi.useRealTimers();
+    const mockUniverse = {
+      resolveNames: vi.fn().mockResolvedValue({ status: 'Green', cached: false, data: [] }),
+    };
+
+    for (const balance of [50_000_000, 0]) {
+      mockPostMessage.mockClear();
+      await processMetrics({
+        charId: 'char-low-isk',
+        charName: 'Low ISK Pilot',
+        charSkillsResult: undefined,
+        walletResult: { status: 'Green', cached: false, data: balance },
+        locationResult: undefined,
+        shipResult: undefined,
+        skillsResult: undefined,
+        clonesResult: undefined,
+        fatigueResult: undefined,
+        transactionsResult: undefined,
+        mailLabelsResult: undefined,
+        contractsResult: undefined,
+        marketOrdersResult: undefined,
+        isMockMode: false,
+        postMessage: mockPostMessage,
+        esiService: {
+          character: {
+            getMail: vi.fn().mockResolvedValue({ status: 'Green', cached: false, data: [] }),
+            getAttributes: vi.fn().mockResolvedValue({ status: 'Green', cached: false, data: null }),
+          },
+          universe: mockUniverse,
+        } as unknown as IEsiService,
+        nameCache: new NameCacheService(mockUniverse as unknown as IEsiService['universe'], false),
+        accessToken: 'token',
+      });
+
+      const payload = mockPostMessage.mock.calls[0]?.[0]?.payload;
+      expect(payload.walletStatus).toBe('Red');
+      expect(payload.isk).toBe(balance);
+    }
+  });
+
   it('should resolve shipTypeName when ship.ship_type_id is defined', async () => {
     const baseShip = EsiShipSchema.parse(characterShipRaw);
     const mockResolveNames = vi.fn().mockResolvedValue({

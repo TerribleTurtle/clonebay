@@ -6,7 +6,7 @@ import {
 } from '../../utils/thresholds';
 import type { EsiIndustryJob, EsiCharacterSkillsResponse } from '../../schemas/esi';
 import type { IndyTimerEntry, StatusLight } from '../../schemas/storage';
-import type { EsiResponse } from '../../services/esi/esiClient';
+import { getAdjustedNow, type EsiResponse } from '../../services/esi/esiClient';
 import { logger } from '../../utils/logger';
 
 const SKILL_ID_MASS_PRODUCTION = 3387;
@@ -100,7 +100,7 @@ export async function processIndustry(
 ) {
   try {
     if (industryResult && industryResult.data && charSkillsResult && charSkillsResult.data) {
-      const now = Date.now();
+      const now = getAdjustedNow();
       const skills = charSkillsResult.data.skills;
       const { massProd, advMassProd } = skills.reduce((acc, s) => {
         if (s.skill_id === SKILL_ID_MASS_PRODUCTION) acc.massProd = s.active_skill_level;

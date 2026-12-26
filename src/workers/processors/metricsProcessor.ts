@@ -239,7 +239,7 @@ export async function processMetrics(context: EsiMetricsContext) {
       cloneStatus,
     };
 
-    if (walletStatus === 'Red') {
+    if (walletResult?.status === 'Red') {
       payload['isk'] = undefined;
     } else if (isk !== undefined) {
       payload['isk'] = isk;
