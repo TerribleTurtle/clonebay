@@ -10,7 +10,7 @@ import { buildPilotCardSummary } from '../../src/utils/workbench/pilotCardSummar
 const FIXED_NOW_MS = 1_760_000_000_000;
 
 describe('buildPilotCardSummary', () => {
-  it('computes compact 4-column metrics and primary alert footer for red, yellow, and green pilots', () => {
+  it('computes 4-column metrics without repeating them in secondaryAlerts and surfaces WAR/AUTH only', () => {
     const { characters, configs } = buildPreviewFleetSnapshot(FIXED_NOW_MS);
 
     const kestrelStatus = characters['90000002']!;
@@ -21,7 +21,12 @@ describe('buildPilotCardSummary', () => {
       DEFAULT_WALLET_MIN_THRESHOLD,
       DEFAULT_WALLET_YELLOW_THRESHOLD
     );
-    const kestrelCard = buildPilotCardSummary(kestrelSummary, kestrelStatus, configs['90000002'], FIXED_NOW_MS);
+    const kestrelCard = buildPilotCardSummary(
+      kestrelSummary,
+      kestrelStatus,
+      configs['90000002'],
+      FIXED_NOW_MS
+    );
 
     expect(kestrelCard.subtitle).toBe('WH Scout');
     expect(kestrelCard.metrics.skill.value).toBe('Empty');
@@ -29,23 +34,41 @@ describe('buildPilotCardSummary', () => {
     expect(kestrelCard.metrics.pi.value).toBe('15h');
     expect(kestrelCard.metrics.indy.value).toBe('20h');
     expect(kestrelCard.metrics.isk.tone).toBe('red');
-    expect(kestrelCard.footer.tone).toBe('red');
-    expect(kestrelCard.footer.text).toBe('Skill queue empty');
-    expect(kestrelCard.footer.extraAlertCount).toBe(2);
+    expect(kestrelCard.secondaryAlerts).toEqual([
+      { domain: 'WAR', severity: 'red', label: 'Active war' },
+    ]);
 
-    const omegaStatus = characters['90000005']!;
-    const omegaSummary = summarizePilot(
-      '90000005',
-      omegaStatus,
-      configs['90000005'],
+    const vexStatus = characters['90000001']!;
+    const vexSummary = summarizePilot(
+      '90000001',
+      vexStatus,
+      configs['90000001'],
       DEFAULT_WALLET_MIN_THRESHOLD,
       DEFAULT_WALLET_YELLOW_THRESHOLD
     );
-    const omegaCard = buildPilotCardSummary(omegaSummary, omegaStatus, configs['90000005'], FIXED_NOW_MS);
+    const vexCard = buildPilotCardSummary(vexSummary, vexStatus, configs['90000001'], FIXED_NOW_MS);
+    expect(vexCard.metrics.pi.value).toBe('DUE');
+    expect(vexCard.secondaryAlerts).toEqual([]);
+  });
 
-    expect(omegaCard.footer.tone).toBe('green');
-    expect(omegaCard.footer.text).toBe('All systems nominal');
-    expect(omegaCard.footer.extraAlertCount).toBe(0);
+  it('uses total SP as subtitle fallback instead of generic Pilot filler when role and location are absent', () => {
+    const { characters } = buildPreviewFleetSnapshot(FIXED_NOW_MS);
+    const base = characters['90000005']!;
+    const strippedStatus = {
+      ...base,
+      shipTypeName: undefined,
+      locationName: undefined,
+      totalSp: 42_500_000,
+    };
+    const summary = summarizePilot(
+      '90000005',
+      strippedStatus,
+      undefined,
+      DEFAULT_WALLET_MIN_THRESHOLD,
+      DEFAULT_WALLET_YELLOW_THRESHOLD
+    );
+    const card = buildPilotCardSummary(summary, strippedStatus, undefined, FIXED_NOW_MS);
+    expect(card.subtitle).toBe('42.5M SP');
   });
 
   it('handles exact zero boundary for PI and Industry timers as DUE and READY', () => {

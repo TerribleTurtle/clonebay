@@ -139,4 +139,60 @@ describe('LoginPage', () => {
     const url = new URL(window.location.href);
     expect((url.searchParams.get('scope') ?? '').split(' ')).toEqual([...CORE_CHORES_SCOPES]);
   });
+
+  it('clearly displays target character portrait, name, granted packs, and Switch Account reminder on scope pack upgrade', async () => {
+    mockSearchParams = new URLSearchParams('characterId=2112345678&packs=corp');
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: {
+        ...originalLocation,
+        href: '',
+        origin: 'http://localhost:3000',
+        search: '?characterId=2112345678&packs=corp',
+        assign: vi.fn(),
+        replace: vi.fn(),
+      },
+    });
+
+    await addOrUpdateCharacter('2112345678', {
+      accessToken: 'tok-intel',
+      refreshToken: 'ref-intel',
+      characterName: 'Imagine Wagons Wah-ell',
+      scopes: [...CORE_CHORES_SCOPES, ...INTEL_COMMS_SCOPES],
+    });
+
+    render(<LoginPage />);
+
+    expect(
+      await screen.findByRole('heading', { name: /Update Scopes for Imagine Wagons Wah-ell/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Changing scopes for/i)).toBeInTheDocument();
+    expect(screen.getByAltText(/Imagine Wagons Wah-ell portrait/i)).toBeInTheDocument();
+    expect(screen.getByText(/Switch Account/i)).toBeInTheDocument();
+
+    // Both existing granted Intel & Comms and newly requested Corp Director are checked
+    expect(screen.getByLabelText(/Intel & Comms/i)).toBeChecked();
+    expect(screen.getByLabelText(/Corp Director/i)).toBeChecked();
+    expect(screen.getByRole('button', { name: /Continue to CCP \(15 scopes\)/i })).toBeInTheDocument();
+
+    // Uncheck Intel & Comms while keeping Corp Director, then submit
+    fireEvent.click(screen.getByLabelText(/Intel & Comms/i));
+    fireEvent.click(screen.getByRole('button', { name: /Continue to CCP \(10 scopes\)/i }));
+
+    await waitFor(() => {
+      expect(window.location.href).toContain('https://login.eveonline.com/v2/oauth/authorize');
+    });
+
+    const url = new URL(window.location.href);
+    expect((url.searchParams.get('scope') ?? '').split(' ')).toEqual([
+      ...CORE_CHORES_SCOPES,
+      ...CORP_DIRECTOR_SCOPES,
+    ]);
+    expect(PkceStorage.getPendingAuthTarget()).toEqual({
+      characterId: '2112345678',
+      characterName: 'Imagine Wagons Wah-ell',
+      hasRequestedPacks: true,
+    });
+  });
 });

@@ -38,15 +38,15 @@ const MetricCellView: React.FC<{ cell: CardMetricCell }> = ({ cell }) => (
     <div className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
       {cell.label}
     </div>
-    <div className="mt-1 flex items-center gap-1.5 min-w-0">
+    <div className="mt-1.5 flex items-center gap-1.5 min-w-0">
       {cell.showDot && (
         <span
           aria-hidden="true"
-          className={`w-1.5 h-1.5 rounded-full shrink-0 ${DOT_TONE_CLASS[cell.tone]}`}
+          className={`w-2 h-2 rounded-full shrink-0 ${DOT_TONE_CLASS[cell.tone]}`}
         />
       )}
       <span
-        className={`font-mono text-sm font-medium tabular-nums truncate ${VALUE_TONE_CLASS[cell.tone]}`}
+        className={`font-mono text-base sm:text-[17px] font-semibold tabular-nums truncate ${VALUE_TONE_CLASS[cell.tone]}`}
       >
         {cell.value}
       </span>
@@ -72,28 +72,19 @@ export const PilotOverviewCard: React.FC<PilotOverviewCardProps> = ({
         ? 'border-line/80 border-l-2 border-l-status-yellow hover:border-control'
         : 'border-line/70 hover:border-control';
 
-  const footerTone =
-    card.footer.tone === 'red'
-      ? 'text-status-red'
-      : card.footer.tone === 'yellow'
-        ? 'text-status-yellow'
-        : card.footer.tone === 'green'
-          ? 'text-status-green'
-          : 'text-ink-muted';
-
   return (
     <article
-      className={`relative bg-panel hover:bg-elevated/70 border rounded-none p-4 space-y-4 transition-colors duration-150 focus-within:ring-2 focus-within:ring-accent ${accentBorder}`}
+      className={`relative bg-panel hover:bg-elevated/70 border rounded-none p-5 space-y-5 transition-colors duration-150 focus-within:ring-2 focus-within:ring-accent ${accentBorder}`}
     >
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-3.5 min-w-0">
         <CharacterPortrait
           characterId={pilot.characterId}
           characterName={pilot.displayName}
           isMockMode={isMockOrPreview}
-          size="sm"
+          size="card"
         />
         <div className="min-w-0 flex-1">
-          <h2 className="font-sans text-[15px] font-semibold text-ink-primary truncate">
+          <h2 className="font-sans text-base font-semibold text-ink-primary truncate">
             <button
               type="button"
               onClick={() => onSelect(pilot.characterId)}
@@ -103,28 +94,34 @@ export const PilotOverviewCard: React.FC<PilotOverviewCardProps> = ({
               {pilot.displayName}
             </button>
           </h2>
-          <p className="font-sans text-xs text-ink-muted truncate">{card.subtitle}</p>
+          {card.subtitle && (
+            <p className="mt-0.5 font-sans text-xs text-ink-secondary truncate">{card.subtitle}</p>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-4 gap-3">
         <MetricCellView cell={card.metrics.skill} />
         <MetricCellView cell={card.metrics.pi} />
         <MetricCellView cell={card.metrics.indy} />
         <MetricCellView cell={card.metrics.isk} />
       </div>
 
-      <div className="pt-2.5 border-t border-line/40 flex items-center gap-2 min-w-0">
-        <StatusGlyph status={card.footer.tone} size="sm" quiet={card.footer.tone === 'green'} />
-        <span className={`font-sans text-xs font-medium truncate ${footerTone}`}>
-          {card.footer.text}
-        </span>
-        {card.footer.extraAlertCount > 0 && (
-          <span className={`font-mono text-xs tabular-nums shrink-0 ${footerTone}`}>
-            +{card.footer.extraAlertCount}
-          </span>
-        )}
-      </div>
+      {card.secondaryAlerts.length > 0 && (
+        <div className="pt-3 border-t border-line/40 flex flex-wrap items-center gap-x-4 gap-y-1">
+          {card.secondaryAlerts.map((alert) => (
+            <span
+              key={alert.domain}
+              className={`inline-flex items-center gap-1.5 font-sans text-xs font-medium ${
+                alert.severity === 'red' ? 'text-status-red' : 'text-status-yellow'
+              }`}
+            >
+              <StatusGlyph status={alert.severity} size="sm" />
+              <span>{alert.label}</span>
+            </span>
+          ))}
+        </div>
+      )}
     </article>
   );
 };

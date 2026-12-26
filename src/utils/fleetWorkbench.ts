@@ -8,5 +8,6 @@ export {
   buildPilotCardSummary,
   type CardMetricCell,
   type CardMetricTone,
+  type CardSecondaryAlert,
   type PilotCardSummary,
 } from './workbench/pilotCardSummary';
