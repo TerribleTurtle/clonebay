@@ -1,5 +1,3 @@
-"use client";
-
 import { StatePersistenceService } from '../services/StatePersistenceService';
 import { getWindowHostname, isLegacyHost } from '../utils/legacyHost';
 

@@ -2,9 +2,16 @@ import { useState, useSyncExternalStore, type SetStateAction } from 'react';
 import { configSchema } from '../../lib/schemas/configSchema';
 import { useSettingsStore } from '../../store/useSettingsStore';
 
-interface DraftSettings {
+export interface DraftSettings {
   walletYellowThreshold: number;
   walletRedThreshold: number;
+}
+
+export type SettingsErrorField = 'walletYellowThreshold' | 'walletRedThreshold';
+
+export interface SaveSettingsResult {
+  ok: boolean;
+  firstErrorField?: SettingsErrorField;
 }
 
 interface DraftOverride {
@@ -46,12 +53,14 @@ export function useSettingsForm() {
   const activeOverride = storeChanged ? null : override;
   const draftSettings = activeOverride?.draft ?? storeDraft;
   const errors = activeOverride?.errors ?? {};
+  const isDirty =
+    draftSettings.walletYellowThreshold !== settings.walletYellowThreshold ||
+    draftSettings.walletRedThreshold !== settings.walletRedThreshold;
 
   const setDraftSettings = (updater: SetStateAction<DraftSettings>) => {
     setOverride((prev) => {
       const currentDraft = prev?.draft ?? storeDraft;
-      const nextDraft =
-        typeof updater === 'function' ? updater(currentDraft) : updater;
+      const nextDraft = typeof updater === 'function' ? updater(currentDraft) : updater;
       return {
         draft: nextDraft,
         errors: prev?.errors ?? {},
@@ -59,30 +68,36 @@ export function useSettingsForm() {
     });
   };
 
-  const handleSave = () => {
+  const handleSave = (): SaveSettingsResult => {
     const result = configSchema.safeParse(draftSettings);
     if (!result.success) {
       const fieldErrors = result.error.flatten().fieldErrors;
+      const yellowErr = fieldErrors['walletYellowThreshold']?.[0] || '';
+      const redErr = fieldErrors['walletRedThreshold']?.[0] || '';
       setOverride({
         draft: draftSettings,
         errors: {
-          walletYellowThreshold: fieldErrors['walletYellowThreshold']?.[0] || '',
-          walletRedThreshold: fieldErrors['walletRedThreshold']?.[0] || '',
+          walletYellowThreshold: yellowErr,
+          walletRedThreshold: redErr,
         },
       });
-      return;
+      return {
+        ok: false,
+        firstErrorField: yellowErr ? 'walletYellowThreshold' : 'walletRedThreshold',
+      };
     }
 
     setOverride(null);
     settings.setWalletYellowThreshold(draftSettings.walletYellowThreshold);
     settings.setWalletRedThreshold(draftSettings.walletRedThreshold);
+    return { ok: true };
   };
 
   const formSettings = {
     ...settings,
     resetToDefaults: () => {
       setOverride(null);
-      settings.resetToDefaults();
+      settings.resetWalletThresholds();
     },
   };
 
@@ -90,6 +105,7 @@ export function useSettingsForm() {
     mounted,
     draftSettings,
     setDraftSettings,
+    isDirty,
     errors,
     handleSave,
     settings: formSettings,

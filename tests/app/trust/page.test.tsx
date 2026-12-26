@@ -9,12 +9,13 @@ vi.mock('../../../src/hooks/useDataWipe', () => ({
 }));
 
 describe('TrustPage', () => {
-  it('calls handleWipeData on Execute Terminal Wipe', () => {
+  it('calls handleWipeData on Wipe All Local Browser Data', () => {
     const mockHandleWipeData = vi.fn();
     (useDataWipe as ReturnType<typeof vi.fn>).mockReturnValue({ handleWipeData: mockHandleWipeData });
 
     render(<TrustPage />);
-    const wipeBtn = screen.getByRole('button', { name: /Execute Terminal Wipe/i });
+    expect(screen.getByRole('heading', { level: 1, name: /Trust & Legal Protocol/i })).toBeInTheDocument();
+    const wipeBtn = screen.getByRole('button', { name: /Wipe All Local Browser Data/i });
     fireEvent.click(wipeBtn);
 
     expect(mockHandleWipeData).toHaveBeenCalledWith(expect.stringContaining('Are you sure?'));

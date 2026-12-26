@@ -40,12 +40,12 @@ const baseRestrictedSyntax = [
     "message": "FAIL LOUDLY: useContext is banned in React 19. Use the new 'use()' API instead."
   },
   {
-    "selector": "Literal[value=/(?:^|\\s|:)(?:rounded(?:-(?:sm|md|lg|xl|2xl|3xl))?|shadow-(?:sm|md|lg|xl|2xl|inner))(?=\\s|$)/]",
-    "message": "FAIL LOUDLY: Generic rounding and soft shadows are BANNED. Use sharp corners and glowing accents to match the EVE aesthetic."
+    "selector": "Literal[value=/(?:^|\\s|:)(?:rounded(?:-(?:md|lg|xl|2xl|3xl))?|shadow-(?:sm|md|lg|xl|2xl|inner))(?=\\s|$)/]",
+    "message": "FAIL LOUDLY: Generic rounding and soft shadows are BANNED. Use rounded-none (0px) for shells or rounded-sm (2px) for controls."
   },
   {
-    "selector": "TemplateElement[value.raw=/(?:^|\\s|:)(?:rounded(?:-(?:sm|md|lg|xl|2xl|3xl))?|shadow-(?:sm|md|lg|xl|2xl|inner))(?=\\s|$)/]",
-    "message": "FAIL LOUDLY: Generic rounding and soft shadows are BANNED in template strings. Use sharp corners and glowing accents."
+    "selector": "TemplateElement[value.raw=/(?:^|\\s|:)(?:rounded(?:-(?:md|lg|xl|2xl|3xl))?|shadow-(?:sm|md|lg|xl|2xl|inner))(?=\\s|$)/]",
+    "message": "FAIL LOUDLY: Generic rounding and soft shadows are BANNED in template strings. Use rounded-none (0px) or rounded-sm (2px)."
   },
   {
     "selector": "ImportSpecifier[imported.name='forwardRef']",
@@ -181,12 +181,17 @@ const eslintConfig = defineConfig([
       ]
     },
     rules: {
-      "jsx-a11y/alt-text": "warn",
-      "jsx-a11y/aria-props": "warn",
-      "jsx-a11y/aria-proptypes": "warn",
-      "jsx-a11y/aria-unsupported-elements": "warn",
-      "jsx-a11y/role-has-required-aria-props": "warn",
-      "jsx-a11y/role-supports-aria-props": "warn",
+      "jsx-a11y/alt-text": "error",
+      "jsx-a11y/aria-props": "error",
+      "jsx-a11y/aria-proptypes": "error",
+      "jsx-a11y/aria-unsupported-elements": "error",
+      "jsx-a11y/role-has-required-aria-props": "error",
+      "jsx-a11y/role-supports-aria-props": "error",
+      "jsx-a11y/label-has-associated-control": "error",
+      "jsx-a11y/click-events-have-key-events": "error",
+      "jsx-a11y/no-static-element-interactions": "error",
+      "jsx-a11y/interactive-supports-focus": "error",
+      "jsx-a11y/heading-has-content": "error",
       "@typescript-eslint/no-unused-vars": [
         "warn",
         {

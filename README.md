@@ -3,32 +3,32 @@
 
 A zero-install, browser-only "chore radar" for EVE Online multiboxers (3-15+ alts). Check skill queues, planetary extraction timers, industry jobs, and wallet alerts across all your characters in one tab without alt-tabbing between clients or handing tokens to a third-party server.
 
-Live App: [clonebay.terribleturtles.dev](https://clonebay.terribleturtles.dev) (click **Try Demo Fleet** to explore the full UI with zero login)
+Live App: [clonebay.terribleturtles.dev](https://clonebay.terribleturtles.dev) (opens directly into an interactive 6-pilot cockpit preview with zero login)
 
 > [!NOTE]
 > **Unofficial Fan Project Callout**: Clone Bay is an unofficial, community-created open-source fan project. It is not affiliated with, endorsed by, or sponsored by CCP Games. All EVE Online assets and intellectual property belong to CCP hf. See the [Legal Notice](#legal--ccp-games-notice) below.
 
 ---
 
-## Visual Preview (Live Demo Fleet)
+## Visual Preview (Live Cockpit Preview)
 
-### Command Bar & Cards View
+### Ops Desk (24h/72h Expiry Timeline, Action Queue & Docked Inspector)
 
-Alert-first sorting, fleet-wide Red/Yellow/Green counts, combined ISK, inline urgent warnings, and live tab badge (`(N!) Clone Bay`).
+Edge-to-edge EVE NeoCom cockpit with a vertical left NeoCom rail, top fleet telemetry strip (severity filters, search, Total ISK, Total SP, clickable Next Expiry), interactive 24H/72H expiry timeline, grouped action queue, and persistent split-pane Pilot Inspector with inline role tags and notes.
 
-![Clone Bay Demo Fleet Cards view showing Command Bar and four pilot cards](docs/screenshots/demo-cards.png)
+![Clone Bay Ops Desk showing 24h expiry timeline, grouped action queue, and docked pilot inspector](docs/screenshots/demo-ops.png)
 
-### Compact Table View
+### PI Colonies Board
 
-Dense, scannable layout designed for 3-15+ alts with next-timer countdowns and one-click detail inspection.
+Cross-alt Planetary Interaction board with Expired / under-4h / under-24h / Healthy KPI filters, urgency or pilot grouping, and live extractor depletion bars.
 
-![Clone Bay Demo Fleet Compact Table view showing pilot rows, telemetry lights, and next timers](docs/screenshots/demo-table.png)
+![Clone Bay PI Colonies board showing cross-alt extractor depletion bars and urgency buckets](docs/screenshots/demo-pi.png)
 
-### Pilot Detail Drawer
+### Fleet Matrix
 
-Native `<dialog>` drawer with live 1-second countdowns for skills, PI, and industry jobs, plus per-pilot progressive OAuth scope packs.
+Dense full-viewport multibox matrix with custom role tags, active ship and system, skill/PI/industry telemetry lights, jump clones, fatigue timers, wallet balances, and next-expiry countdowns.
 
-![Clone Bay Pilot Detail Drawer showing skill queue, PI, industry timers, and OAuth scope packs](docs/screenshots/demo-drawer.png)
+![Clone Bay Fleet Matrix showing multibox pilots, role tags, telemetry lights, and docked inspector](docs/screenshots/demo-matrix.png)
 
 ---
 
@@ -40,9 +40,10 @@ Clone Bay is built to answer one question in five seconds from any browser tab: 
 
 ### Core Features
 
-- Action-first fleet triage: Fleet summary bar (Red/Yellow/Green pilot counts, combined ISK, last-updated timestamp with manual Refresh Now), Alert-First / Pilot Name / Highest ISK sorting, Cards and Compact Table views, inline urgent alerts, and a `(N!) Clone Bay` browser tab alert badge.
-- Pilot Detail Drawer: Live 1-second countdowns for active skills, queue completion, PI extractors, and industry jobs, plus jump clones, fatigue, active ship, orders/mail, and per-pilot scope-pack controls.
-- Instant isolated Demo Fleet: Click Try Demo Fleet on the landing screen to preview Cards, Table, and Detail Drawer flows immediately without logging in or modifying any saved live browser data.
+- Full-viewport EVE NeoCom Cockpit: Vertical left NeoCom rail with `1`-`4` keyboard workbench switching, top fleet telemetry strip (Red/Yellow/Green filters, `/` search, Total ISK, Total SP, clickable Next Expiry), and a `(N!) Clone Bay` browser tab alert badge.
+- Dedicated cross-alt workbenches: Ops Desk (24H/72H expiry timeline and grouped Action Needed Now / Next 4 Hours / Next 24 Hours / Nominal queue), Fleet Matrix (dense sortable table with role tags, ship/system, clones, fatigue, wallet, and timers), PI Colonies (urgency KPIs, urgency/pilot grouping, and extractor depletion bars), and Industry & Skills (active jobs, idle-slot alerts, and fleet skill queues with SP/hr).
+- Docked Pilot Inspector: Persistent right split-pane on desktop (`>=1024px`) and native `<dialog>` sheet on mobile, with inline editable Role Tags and Notes, `J`/`K` pilot stepping, live 1-second countdowns, per-pilot visibility and wallet overrides, confirmed pilot removal, and scope-pack controls.
+- Instant live-cockpit preview: First-time visitors land directly inside the interactive cockpit using a pure in-memory 6-pilot Demo Fleet snapshot with zero writes to `localStorage` or `IndexedDB`. Click Run Live Demo Worker for polling demo mode, or Connect with EVE SSO to replace the preview with live pilots.
 - Progressive OAuth scopes (per pilot): Start small and add scopes per character only if you want them:
   - Core Chores (Default, 7 scopes): Skill queue, skills, industry jobs, planetary interaction (`esi-planets.manage_planets.v1` - CCP does not offer a `read_planets` scope name; ESI PI endpoints are strictly read-only), wallet balance, jump clones, and jump fatigue.
   - Intel & Comms (Opt-in, 5 scopes): Current location, active ship, unread mail, contracts, and market orders.
@@ -72,7 +73,7 @@ Clone Bay has no backend server, user accounts, central token database, or analy
 - Client-side storage stays in your browser:
   - `eve_auth_tokens` (IndexedDB): Access and refresh tokens plus granted scope lists stored locally as plain JSON and isolated by the browser's Same-Origin Policy (no application-level encryption).
   - ESI, name, SDE, and notification caches (IndexedDB): Cached `GET` ESI responses keyed by full URL, `eve_name_cache`, `sde_system_*`, and `eve_notifications_<characterId>` (legacy `eve_wallet_journal_<characterId>` entries are no longer fetched and are purged on pilot removal or wipe).
-  - Local preferences & cached dashboard state (`localStorage`): `clonebay-settings`, `clonebay-storage`, `eve-character-config-storage`, `eve-log-store` (with automatic token/JWT redaction), and `eve_mock_mode`. Persisted envelopes, IndexedDB records, and Web Worker messages are validated with strict Zod schemas at runtime. Demo Fleet / Mock Mode suppresses live `clonebay-storage` writes and isolates name/ESI lookups.
+  - Local preferences & cached dashboard state (`localStorage`): `clonebay-settings`, `clonebay-storage`, `eve-character-config-storage` (per-pilot visibility, overrides, role tags, and notes), `eve-log-store` (with automatic token/JWT redaction), and `eve_mock_mode`. Persisted envelopes, IndexedDB records, and Web Worker messages are validated with strict Zod schemas at runtime. Preview mode writes nothing to browser storage, and Demo Worker mode suppresses live `clonebay-storage` writes and isolates name/ESI lookups.
   - Ephemeral PKCE parameters (`sessionStorage`): `oauth_state` and `code_verifier`, purged alongside callback URL query parameters as soon as login completes or fails.
 - Per-pilot removal & full local kill-switch: Removing a pilot purges that character's tokens, caches, orphaned structure caches, config, and logs across open tabs. Full local wipes on `/trust` and `/settings` stop polling, cancel pending persistence writes, reset all in-memory stores, and clear `IndexedDB`, `localStorage`, and `sessionStorage` across open tabs. You can also revoke tokens on CCP's side anytime via [developers.eveonline.com/authorized-apps](https://developers.eveonline.com/authorized-apps).
 - Zero telemetry: No Google Analytics, Sentry, tracking scripts, or tracking cookies.
@@ -85,7 +86,7 @@ You can verify all of this in 30 seconds on [/trust](https://clonebay.terribletu
 
 AI coding tools write most of the code; I own the product design, EVE domain choices, security boundaries, testing, and ongoing maintenance.
 
-Rather than asking anyone to take that on faith, the architecture is designed to keep the trust surface small and verifiable: no backend server to store or leak tokens, a browser-enforced `script-src 'self'` CSP locking network egress to CCP only, minimal opt-in OAuth scopes, MIT-licensed source code in this repository, and 480+ automated tests plus dist/CSP verification running in CI.
+Rather than asking anyone to take that on faith, the architecture is designed to keep the trust surface small and verifiable: no backend server to store or leak tokens, a browser-enforced `script-src 'self'` CSP locking network egress to CCP only, minimal opt-in OAuth scopes, MIT-licensed source code in this repository, and 470+ automated tests plus dist/CSP verification running in CI.
 
 ---
 

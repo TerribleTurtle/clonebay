@@ -93,6 +93,14 @@ export function formatRelativeTime(timestampMs: number | null, nowMs: number): s
   return `${elapsedHours}h ago`;
 }
 
+export function formatCompactSp(sp: number): string {
+  if (!Number.isFinite(sp) || sp <= 0) return '0';
+  if (sp >= ISK_BILLION) return `${(sp / ISK_BILLION).toFixed(COMPACT_DECIMALS)}B`;
+  if (sp >= ISK_MILLION) return `${(sp / ISK_MILLION).toFixed(COMPACT_MILLION_DECIMALS)}M`;
+  if (sp >= ISK_THOUSAND) return `${Math.round(sp / ISK_THOUSAND)}K`;
+  return Math.round(sp).toLocaleString();
+}
+
 export function formatActivityName(activityId: number): string {
   return INDUSTRY_ACTIVITY_NAMES[activityId] ?? `Activity ${activityId}`;
 }

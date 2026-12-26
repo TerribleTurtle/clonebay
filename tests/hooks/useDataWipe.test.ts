@@ -1,7 +1,8 @@
-/* eslint-disable max-lines */
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useDataWipe } from '../../src/hooks/useDataWipe';
+import { useConfirmStore } from '../../src/hooks/useConfirm';
+import { useToastStore } from '../../src/hooks/use-toast';
 import * as AuthRepository from '../../src/auth/AuthRepository';
 import { BrowserStorageService } from '../../src/services/BrowserStorageService';
 import { StatePersistenceService } from '../../src/services/StatePersistenceService';
@@ -14,18 +15,36 @@ import { useSettingsStore } from '../../src/store/useSettingsStore';
 
 const mockPush = vi.fn();
 vi.mock('../../src/lib/navigation', () => ({
-  useAppRouter: () => ({ push: mockPush, replace: vi.fn() })
+  useAppRouter: () => ({ push: mockPush, replace: vi.fn() }),
 }));
 
 vi.mock('../../src/auth/AuthRepository', () => ({
-  clearAuthDictionary: vi.fn()
+  clearAuthDictionary: vi.fn(),
 }));
 
 vi.mock('../../src/services/BrowserStorageService', () => ({
   BrowserStorageService: {
-    clearAllStorage: vi.fn()
-  }
+    clearAllStorage: vi.fn(),
+  },
 }));
+
+async function triggerAndRespond(
+  handleWipeData: (message: string) => Promise<boolean>,
+  message: string,
+  confirmed: boolean
+): Promise<boolean> {
+  let promise!: Promise<boolean>;
+  act(() => {
+    promise = handleWipeData(message);
+  });
+  expect(useConfirmStore.getState().pending?.description).toBe(message);
+  let didWipe = false;
+  await act(async () => {
+    useConfirmStore.getState().respond(confirmed);
+    didWipe = await promise;
+  });
+  return didWipe;
+}
 
 describe('useDataWipe', () => {
   beforeEach(() => {
@@ -40,8 +59,6 @@ describe('useDataWipe', () => {
   });
 
   it('wipes all data, stops the worker first, and returns true on confirm', async () => {
-    const originalConfirm = window.confirm;
-    window.confirm = vi.fn(() => true);
     const callOrder: string[] = [];
     const stopSpy = vi.spyOn(WorkerService.getManager(), 'stop').mockImplementation(() => {
       callOrder.push('worker.stop');
@@ -51,14 +68,9 @@ describe('useDataWipe', () => {
     });
 
     const { result } = renderHook(() => useDataWipe());
-    
-    let didWipe: boolean | undefined;
-    await act(async () => {
-      didWipe = await result.current.handleWipeData('Are you sure?');
-    });
+    const didWipe = await triggerAndRespond(result.current.handleWipeData, 'Are you sure?', true);
 
     expect(didWipe).toBe(true);
-    expect(window.confirm).toHaveBeenCalledWith('Are you sure?');
     expect(stopSpy).toHaveBeenCalledTimes(1);
     expect(callOrder).toEqual(['worker.stop', 'clearAuthDictionary']);
     expect(AuthRepository.clearAuthDictionary).toHaveBeenCalledTimes(1);
@@ -66,20 +78,13 @@ describe('useDataWipe', () => {
     expect(mockPush).toHaveBeenCalledWith('/');
 
     stopSpy.mockRestore();
-    window.confirm = originalConfirm;
   });
 
   it('returns false without wiping or stopping worker when confirm is cancelled', async () => {
-    const originalConfirm = window.confirm;
-    window.confirm = vi.fn(() => false);
     const stopSpy = vi.spyOn(WorkerService.getManager(), 'stop');
 
     const { result } = renderHook(() => useDataWipe());
-
-    let didWipe: boolean | undefined;
-    await act(async () => {
-      didWipe = await result.current.handleWipeData('Cancel me?');
-    });
+    const didWipe = await triggerAndRespond(result.current.handleWipeData, 'Cancel me?', false);
 
     expect(didWipe).toBe(false);
     expect(stopSpy).not.toHaveBeenCalled();
@@ -88,37 +93,28 @@ describe('useDataWipe', () => {
     expect(mockPush).not.toHaveBeenCalled();
 
     stopSpy.mockRestore();
-    window.confirm = originalConfirm;
   });
 
-  it('returns false and alerts when storage wipe throws', async () => {
-    const originalConfirm = window.confirm;
-    const originalAlert = window.alert;
-    window.confirm = vi.fn(() => true);
-    window.alert = vi.fn();
+  it('returns false and dispatches error toast when storage wipe throws', async () => {
     vi.mocked(AuthRepository.clearAuthDictionary).mockRejectedValueOnce(new Error('IDB locked'));
 
     const { result } = renderHook(() => useDataWipe());
-
-    let didWipe: boolean | undefined;
-    await act(async () => {
-      didWipe = await result.current.handleWipeData('Fail wipe?');
-    });
+    const didWipe = await triggerAndRespond(result.current.handleWipeData, 'Fail wipe?', true);
 
     expect(didWipe).toBe(false);
-    expect(window.alert).toHaveBeenCalledWith(
-      'CRITICAL ERROR: Failed to wipe data. Tokens may still exist.'
+    expect(useToastStore.getState().toasts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'error',
+          description: 'CRITICAL ERROR: Failed to wipe data. Tokens may still exist.',
+        }),
+      ])
     );
     expect(mockPush).not.toHaveBeenCalled();
-
-    window.confirm = originalConfirm;
-    window.alert = originalAlert;
   });
 
   it('cancels pending persistence timers and resets all four stores so wiped PII and logs never resurrect', async () => {
     vi.useFakeTimers();
-    const originalConfirm = window.confirm;
-    window.confirm = vi.fn(() => true);
     vi.mocked(AuthRepository.clearAuthDictionary).mockResolvedValue();
     vi.mocked(BrowserStorageService.clearAllStorage).mockImplementation(() => {
       localStorage.clear();
@@ -127,7 +123,6 @@ describe('useDataWipe', () => {
 
     StatePersistenceService.subscribe();
 
-    // Populate all 4 stores + queue pending debounced writes
     useBoundStore.getState().updateCharacterStatus('char-pii', {
       ...DEFAULT_OFFLINE_STATUS,
       name: 'Sensitive Pilot',
@@ -147,12 +142,8 @@ describe('useDataWipe', () => {
     useSettingsStore.getState().setMockMode(true);
 
     const { result } = renderHook(() => useDataWipe());
+    await triggerAndRespond(result.current.handleWipeData, 'Confirm total wipe?', true);
 
-    await act(async () => {
-      await result.current.handleWipeData('Confirm total wipe?');
-    });
-
-    // Advance well past the 1000ms persistence debounce window
     act(() => {
       vi.advanceTimersByTime(5000);
     });
@@ -167,16 +158,10 @@ describe('useDataWipe', () => {
     expect(localStorage.getItem('eve-character-config-storage')).toBeNull();
     expect(localStorage.getItem('eve-log-store')).toBeNull();
     expect(localStorage.getItem('clonebay-settings')).toBeNull();
-
-    window.confirm = originalConfirm;
   });
 
   it('wipes stores and browser storage before awaiting clearAuthDictionary and keeps storage empty when IDB fails', async () => {
     vi.useFakeTimers();
-    const originalConfirm = window.confirm;
-    const originalAlert = window.alert;
-    window.confirm = vi.fn(() => true);
-    window.alert = vi.fn();
 
     const sequence: string[] = [];
     const stopSpy = vi.spyOn(WorkerService.getManager(), 'stop').mockImplementation(() => {
@@ -190,7 +175,6 @@ describe('useDataWipe', () => {
     });
     vi.mocked(AuthRepository.clearAuthDictionary).mockImplementation(async () => {
       sequence.push('clearAuthDictionary');
-      // Stores and browser storage must ALREADY be wiped before IDB clear settles
       expect(useBoundStore.getState().characters).toEqual({});
       expect(localStorage.length).toBe(0);
       expect(sessionStorage.length).toBe(0);
@@ -208,10 +192,11 @@ describe('useDataWipe', () => {
     sessionStorage.setItem('eve_sso_code_verifier', 'pkce-secret');
 
     const { result } = renderHook(() => useDataWipe());
-    let didWipe: boolean | undefined;
-    await act(async () => {
-      didWipe = await result.current.handleWipeData('Wipe despite IDB failure?');
-    });
+    const didWipe = await triggerAndRespond(
+      result.current.handleWipeData,
+      'Wipe despite IDB failure?',
+      true
+    );
 
     act(() => {
       vi.advanceTimersByTime(5000);
@@ -229,8 +214,6 @@ describe('useDataWipe', () => {
 
     resetSpy.mockRestore();
     stopSpy.mockRestore();
-    window.confirm = originalConfirm;
-    window.alert = originalAlert;
   });
 
   it('isolates localStorage and sessionStorage clears and guarantees a clear broadcast even when localStorage is empty', async () => {
@@ -253,7 +236,6 @@ describe('useDataWipe', () => {
     setItemSpy.mockRestore();
     clearSpy.mockRestore();
 
-    // Now force localStorage.clear() to throw and verify sessionStorage.clear() still runs
     localStorage.setItem('clonebay-storage', '{"state":{}}');
     sessionStorage.setItem('eve_sso_code_verifier', 'must-still-clear');
     const origProtoClear = Storage.prototype.clear;
@@ -276,27 +258,18 @@ describe('useDataWipe', () => {
   });
 
   it('advances the wipe epoch before clearAuthDictionary settles and leaves it unchanged when cancelled', async () => {
-    const originalConfirm = window.confirm;
-    window.confirm = vi.fn(() => false);
     const epochBeforeCancel = StatePersistenceService.getWipeEpoch();
 
     const { result } = renderHook(() => useDataWipe());
-    await act(async () => {
-      await result.current.handleWipeData('Cancel wipe?');
-    });
+    await triggerAndRespond(result.current.handleWipeData, 'Cancel wipe?', false);
     expect(StatePersistenceService.getWipeEpoch()).toBe(epochBeforeCancel);
 
-    window.confirm = vi.fn(() => true);
     let epochDuringIdbClear = -1;
     vi.mocked(AuthRepository.clearAuthDictionary).mockImplementationOnce(async () => {
       epochDuringIdbClear = StatePersistenceService.getWipeEpoch();
     });
 
-    await act(async () => {
-      await result.current.handleWipeData('Confirm wipe?');
-    });
+    await triggerAndRespond(result.current.handleWipeData, 'Confirm wipe?', true);
     expect(epochDuringIdbClear).toBeGreaterThan(epochBeforeCancel);
-
-    window.confirm = originalConfirm;
   });
 });

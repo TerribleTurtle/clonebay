@@ -6,20 +6,29 @@ describe('useSettingsStore', () => {
     useSettingsStore.getState().resetToDefaults();
   });
 
-  it('initializes with defaults', () => {
+  it('initializes with defaults including fleet sort and density preferences', () => {
     const state = useSettingsStore.getState();
     expect(state.walletYellowThreshold).toBe(500000000);
     expect(state.walletRedThreshold).toBe(100000000);
+    expect(state.sortBy).toBe('alerts');
+    expect(state.tableDensity).toBe('triage');
   });
 
-  it('updates thresholds', () => {
+  it('updates thresholds and cockpit preferences and resets cleanly', () => {
     useSettingsStore.getState().setWalletYellowThreshold(200);
     useSettingsStore.getState().setWalletRedThreshold(100);
+    useSettingsStore.getState().setSortBy('timer');
+    useSettingsStore.getState().setTableDensity('expanded');
 
-    const state = useSettingsStore.getState();
+    let state = useSettingsStore.getState();
     expect(state.walletYellowThreshold).toBe(200);
     expect(state.walletRedThreshold).toBe(100);
+    expect(state.sortBy).toBe('timer');
+    expect(state.tableDensity).toBe('expanded');
+
+    useSettingsStore.getState().resetToDefaults();
+    state = useSettingsStore.getState();
+    expect(state.sortBy).toBe('alerts');
+    expect(state.tableDensity).toBe('triage');
   });
-
-
 });

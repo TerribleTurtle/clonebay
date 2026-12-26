@@ -66,10 +66,15 @@ export const CharacterOverridesSchema = z
 
 export type CharacterOverrides = z.infer<typeof CharacterOverridesSchema>;
 
+export const ROLE_TAG_MAX_LENGTH = 24;
+export const PILOT_NOTE_MAX_LENGTH = 160;
+
 export const CharacterConfigSchema = z
   .object({
     visibility: CharacterVisibilitySchema,
     overrides: CharacterOverridesSchema,
+    roleTag: z.string().max(ROLE_TAG_MAX_LENGTH).exactOptional(),
+    note: z.string().max(PILOT_NOTE_MAX_LENGTH).exactOptional(),
   })
   .strict();
 
@@ -246,6 +251,11 @@ export const PersistedSettingsStateSchema = z
     walletYellowThreshold: z.number().min(0),
     walletRedThreshold: z.number().min(0),
     isMockMode: z.boolean().exactOptional(),
+    viewMode: z.enum(['cards', 'table']).exactOptional(),
+    sortBy: z.enum(['alerts', 'name', 'isk', 'timer']).exactOptional(),
+    tableDensity: z.enum(['triage', 'expanded']).exactOptional(),
+    audioAlertsEnabled: z.boolean().exactOptional(),
+    desktopAlertsEnabled: z.boolean().exactOptional(),
   })
   .strict()
   .refine((data) => data.walletYellowThreshold > data.walletRedThreshold, {

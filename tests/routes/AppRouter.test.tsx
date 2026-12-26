@@ -41,8 +41,44 @@ describe('App SPA client routing, trailing slashes, metadata & zodCspConfig boot
     }> = [
       {
         url: '/',
-        heading: /CLONE_BAY/i,
+        heading: /^Fleet Overview$/i,
         expectedTitle: 'Clone Bay | Unofficial Multibox Command Center',
+        expectedRobots: null,
+      },
+      {
+        url: '/fleet',
+        heading: /^Fleet Matrix$/i,
+        expectedTitle: 'Fleet Matrix | Clone Bay (Unofficial)',
+        expectedRobots: null,
+      },
+      {
+        url: '/fleet/',
+        heading: /^Fleet Matrix$/i,
+        expectedTitle: 'Fleet Matrix | Clone Bay (Unofficial)',
+        expectedRobots: null,
+      },
+      {
+        url: '/pi',
+        heading: /^PI Colonies$/i,
+        expectedTitle: 'PI Colonies | Clone Bay (Unofficial)',
+        expectedRobots: null,
+      },
+      {
+        url: '/pi/',
+        heading: /^PI Colonies$/i,
+        expectedTitle: 'PI Colonies | Clone Bay (Unofficial)',
+        expectedRobots: null,
+      },
+      {
+        url: '/industry',
+        heading: /^Industry & Skills$/i,
+        expectedTitle: 'Industry & Skills | Clone Bay (Unofficial)',
+        expectedRobots: null,
+      },
+      {
+        url: '/industry/',
+        heading: /^Industry & Skills$/i,
+        expectedTitle: 'Industry & Skills | Clone Bay (Unofficial)',
         expectedRobots: null,
       },
       {
@@ -71,13 +107,13 @@ describe('App SPA client routing, trailing slashes, metadata & zodCspConfig boot
       },
       {
         url: '/settings',
-        heading: /System Configuration/i,
+        heading: /^Settings$/i,
         expectedTitle: 'Settings | Clone Bay (Unofficial)',
         expectedRobots: 'noindex, nofollow',
       },
       {
         url: '/settings/',
-        heading: /System Configuration/i,
+        heading: /^Settings$/i,
         expectedTitle: 'Settings | Clone Bay (Unofficial)',
         expectedRobots: 'noindex, nofollow',
       },
@@ -124,7 +160,10 @@ describe('App SPA client routing, trailing slashes, metadata & zodCspConfig boot
     for (const loginPath of ['/auth/login', '/auth/login/']) {
       window.history.replaceState(null, '', loginPath);
       const { unmount } = render(<App />);
-      expect(screen.getByText(/Establishing Neural Link/i)).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { level: 1, name: /Connect EVE Character/i })
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Continue to CCP/i }));
       await waitFor(() => {
         expect(startLoginSpy).toHaveBeenCalled();
       });
@@ -145,11 +184,11 @@ describe('App SPA client routing, trailing slashes, metadata & zodCspConfig boot
 
     window.history.replaceState(null, '', '/unknown-sector');
     const { unmount } = render(<App />);
-    expect(screen.getByRole('heading', { name: /404 \/\/ Signal Lost/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /404: Page Not Found/i })).toBeInTheDocument();
     unmount();
   });
 
-  it('catches render errors in AppErrorBoundary and recovers on Reboot Subsystem', () => {
+  it('catches render errors in AppErrorBoundary and recovers on Reload View', () => {
     let shouldCrash = true;
     function VolatileComponent() {
       if (shouldCrash) {
@@ -166,11 +205,11 @@ describe('App SPA client routing, trailing slashes, metadata & zodCspConfig boot
         </AppErrorBoundary>
       );
 
-      expect(screen.getByText('Critical Subsystem Failure')).toBeInTheDocument();
+      expect(screen.getByText('Unexpected Application Error')).toBeInTheDocument();
       expect(screen.getByText('Subsystem fault')).toBeInTheDocument();
 
       shouldCrash = false;
-      fireEvent.click(screen.getByRole('button', { name: /Reboot Subsystem/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Reload View/i }));
       expect(screen.getByText('Subsystem online')).toBeInTheDocument();
     } finally {
       consoleErrorSpy.mockRestore();

@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest';
+import type { CharacterStatus } from '../../src/schemas/storage';
+import { DEFAULT_OFFLINE_STATUS } from '../../src/store/slices/types';
+import { summarizeFleet } from '../../src/utils/fleetSummary';
+import {
+  buildIndustrySkillRows,
+  buildPiColonyRows,
+  calculateFleetTotalSp,
+} from '../../src/utils/fleetWorkbench';
+import { MS_PER_HOUR } from '../../src/utils/formatters';
+import {
+  DEFAULT_WALLET_MIN_THRESHOLD,
+  DEFAULT_WALLET_YELLOW_THRESHOLD,
+} from '../../src/utils/thresholds';
+
+const BASE_NOW = 1_780_000_000_000;
+
+function makePilot(overrides: Partial<CharacterStatus>): CharacterStatus {
+  return {
+    ...DEFAULT_OFFLINE_STATUS,
+    skills: 'Green',
+    industry: 'Green',
+    pi: 'Green',
+    walletStatus: 'Green',
+    mailStatus: 'Green',
+    cloneStatus: 'Green',
+    locationStatus: 'Green',
+    structureStatus: 'Green',
+    warStatus: 'Green',
+    isk: 1_500_000_000,
+    totalSp: 40_000_000,
+    ...overrides,
+  };
+}
+
+describe('fleetWorkbench selectors', () => {
+  it('builds PI colony rows and KPI counts including exact-zero boundary', () => {
+    const characters: Record<string, CharacterStatus> = {
+      '1': makePilot({
+        name: 'PI Main',
+        pi: 'Red',
+        piTimers: [
+          {
+            planetId: 1,
+            planetName: 'Sasta I',
+            systemName: 'Sasta',
+            planetType: 'temperate',
+            expiresAt: BASE_NOW,
+            status: 'Red',
+          },
+          {
+            planetId: 2,
+            planetName: 'Sasta II',
+            systemName: 'Sasta',
+            planetType: 'barren',
+            expiresAt: BASE_NOW + 2 * MS_PER_HOUR,
+            status: 'Yellow',
+          },
+          {
+            planetId: 3,
+            planetName: 'Sasta III',
+            systemName: 'Sasta',
+            planetType: 'gas',
+            expiresAt: BASE_NOW + 16 * MS_PER_HOUR,
+            status: 'Green',
+          },
+          {
+            planetId: 4,
+            planetName: 'Sasta IV',
+            systemName: 'Sasta',
+            planetType: 'lava',
+            expiresAt: BASE_NOW + 30 * MS_PER_HOUR,
+            status: 'Green',
+          },
+        ],
+      }),
+    };
+    const { pilots } = summarizeFleet(
+      characters,
+      {},
+      DEFAULT_WALLET_MIN_THRESHOLD,
+      DEFAULT_WALLET_YELLOW_THRESHOLD
+    );
+    const pi = buildPiColonyRows(pilots, characters, {}, BASE_NOW);
+
+    expect(pi.totals).toEqual({
+      total: 4,
+      expired: 1,
+      under4h: 1,
+      under24h: 1,
+      healthy: 1,
+    });
+    expect(pi.rows[0]?.bucket).toBe('expired');
+    expect(pi.rows[0]?.status).toBe('Red');
+    expect(pi.rows[0]?.depletionPct).toBe(0);
+    expect(pi.rows[3]?.bucket).toBe('healthy');
+    expect(pi.rows[3]?.depletionPct).toBe(100);
+  });
+
+  it('builds industry jobs, idle slot alerts, skill queue rows, and total SP', () => {
+    const characters: Record<string, CharacterStatus> = {
+      '1': makePilot({
+        name: 'Indy Alt',
+        totalSp: 48_200_000,
+        industry: 'Red',
+        indyContext: { alerts: ['Empty Slot'] },
+        indyTimers: [
+          {
+            jobId: 1,
+            activityId: 1,
+            blueprintName: 'Rifter Blueprint',
+            locationName: 'Jita IV - Moon 4',
+            runs: 10,
+            endAt: BASE_NOW,
+            jobStatus: 'active',
+            status: 'Green',
+          },
+        ],
+        spContext: { current: 48_200_000, unallocated: 120_000, ratePerHour: 2400 },
+        skillsContext: {
+          activeSkill: 'Drones IV',
+          timeRemaining: 12 * MS_PER_HOUR,
+          queue: ['Drones IV', 'Total Queue: 4d 2h'],
+          activeSkillFinishAt: BASE_NOW + 12 * MS_PER_HOUR,
+          queueFinishAt: BASE_NOW + 98 * MS_PER_HOUR,
+        },
+      }),
+      '2': makePilot({
+        name: 'Paused Alt',
+        totalSp: 14_800_000,
+        skills: 'Red',
+        skillsContext: {
+          activeSkill: 'None',
+          timeRemaining: 0,
+          queue: ['Skill Queue is Empty'],
+        },
+        spContext: { current: 14_800_000, unallocated: 0, ratePerHour: 0 },
+      }),
+    };
+
+    const { pilots } = summarizeFleet(
+      characters,
+      {},
+      DEFAULT_WALLET_MIN_THRESHOLD,
+      DEFAULT_WALLET_YELLOW_THRESHOLD
+    );
+    const board = buildIndustrySkillRows(pilots, characters, {}, BASE_NOW);
+
+    expect(board.jobs).toHaveLength(1);
+    expect(board.jobs[0]?.status).toBe('Red');
+    expect(board.jobs[0]?.activityName).toBe('Manufacturing');
+    expect(board.idleSlotAlerts).toHaveLength(1);
+    expect(board.idleSlotAlerts[0]?.characterId).toBe('1');
+    expect(board.skillQueues).toHaveLength(2);
+    expect(board.totals.readyOrDueJobs).toBe(1);
+    expect(board.totals.idleSlotPilots).toBe(1);
+    expect(board.totals.pausedQueues).toBe(1);
+    expect(board.totals.totalSpPerHour).toBe(2400);
+    expect(calculateFleetTotalSp(characters)).toBe(63_000_000);
+  });
+});

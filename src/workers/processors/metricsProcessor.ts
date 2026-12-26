@@ -34,8 +34,18 @@ import { buildMailContext } from "../../utils/metrics/buildMailContext";
 import { buildSpContext } from "../../utils/metrics/buildSpContext";
 
 const JITA_SOLAR_SYSTEM_ID = 30000142;
+const AMARR_SOLAR_SYSTEM_ID = 30002187;
+const THERA_SOLAR_SYSTEM_ID = 31000005;
+const PERIMETER_SOLAR_SYSTEM_ID = 30000144;
+const DODIXIE_SOLAR_SYSTEM_ID = 30002659;
+const HEK_SOLAR_SYSTEM_ID = 30002053;
 const MOCK_SYSTEM_NAMES: Readonly<Record<number, string>> = {
   [JITA_SOLAR_SYSTEM_ID]: "Jita",
+  [AMARR_SOLAR_SYSTEM_ID]: "Amarr",
+  [THERA_SOLAR_SYSTEM_ID]: "Thera",
+  [PERIMETER_SOLAR_SYSTEM_ID]: "Perimeter",
+  [DODIXIE_SOLAR_SYSTEM_ID]: "Dodixie",
+  [HEK_SOLAR_SYSTEM_ID]: "Hek",
 };
 
 export interface EsiMetricsContext {

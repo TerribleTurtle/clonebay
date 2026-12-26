@@ -1,4 +1,6 @@
-import { Dashboard } from '../components/Dashboard';
+import { CockpitProvider } from '../components/cockpit/CockpitContext';
+import { OpsDeskView } from '../components/cockpit/OpsDeskView';
+import { useOptionalCockpit } from '../components/cockpit/useCockpit';
 import { type RouteMetadata, useDocumentMetadata } from '../lib/routeMetadata';
 
 export const metadata: RouteMetadata = {
@@ -12,6 +14,15 @@ export const metadata: RouteMetadata = {
 
 export default function HomePage() {
   useDocumentMetadata(metadata);
+  const cockpit = useOptionalCockpit();
 
-  return <Dashboard />;
+  if (cockpit?.isInsideCockpit) {
+    return <OpsDeskView />;
+  }
+
+  return (
+    <CockpitProvider>
+      <OpsDeskView />
+    </CockpitProvider>
+  );
 }

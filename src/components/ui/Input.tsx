@@ -1,17 +1,24 @@
-import * as React from "react";
+import React from 'react';
 
-export type InputProps = React.InputHTMLAttributes<HTMLInputElement>;
+export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  tabularNums?: boolean;
+  ref?: React.Ref<HTMLInputElement>;
+}
 
-export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type, ...props }, ref) => {
-    return (
-      <input
-        type={type}
-        className={`flex h-10 w-full rounded-none border border-eve-border bg-zinc-950 px-3 py-2 text-sm text-status-cyan outline-none transition-colors focus:border-status-cyan focus:shadow-glow-cyan focus:ring-1 focus:ring-status-cyan disabled:cursor-not-allowed disabled:border-zinc-800 disabled:text-zinc-600 ${className || ""}`}
-        ref={ref}
-        {...props}
-      />
-    );
-  }
-);
-Input.displayName = "Input";
+export function Input({
+  className = '',
+  type = 'text',
+  tabularNums = false,
+  ref,
+  ...props
+}: InputProps) {
+  const numericClass = tabularNums ? 'font-mono tabular-nums' : '';
+  return (
+    <input
+      ref={ref}
+      type={type}
+      className={`flex min-h-[40px] w-full rounded-sm border border-control bg-canvas px-3 py-2 text-sm text-ink-primary placeholder:text-ink-muted outline-none transition-colors duration-150 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 aria-[invalid=true]:border-status-red aria-[invalid=true]:focus-visible:ring-status-red/40 disabled:cursor-not-allowed disabled:bg-panel disabled:border-line disabled:text-ink-muted disabled:opacity-70 ${numericClass} ${className}`.trim()}
+      {...props}
+    />
+  );
+}

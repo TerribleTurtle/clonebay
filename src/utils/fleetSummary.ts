@@ -8,13 +8,26 @@ import type {
 import { formatCompactIsk } from './formatters';
 import { calculateWalletStatus } from './thresholds/wallet';
 
-export type FleetSortKey = 'alerts' | 'name' | 'isk';
+export type FleetSortKey = 'alerts' | 'name' | 'isk' | 'timer';
 export type PilotSeverity = 'red' | 'yellow' | 'green' | 'offline';
+export type FleetStatusFilter = 'all' | 'red' | 'yellow' | 'green';
 
 export interface UrgentAlert {
   readonly domain: 'AUTH' | 'SKILL' | 'PI' | 'INDY' | 'WALLET' | 'MAIL' | 'WAR';
   readonly severity: 'red' | 'yellow';
   readonly message: string;
+}
+
+export interface NextTimerInfo {
+  readonly domain: 'SKILL' | 'PI' | 'INDY';
+  readonly label: string;
+  readonly expiresAt: number;
+  readonly severity: 'red' | 'yellow' | 'green';
+}
+
+export interface NextUpExpiry extends NextTimerInfo {
+  readonly characterId: string;
+  readonly displayName: string;
 }
 
 export interface PilotSummary {
@@ -28,6 +41,7 @@ export interface PilotSummary {
   readonly urgentAlerts: readonly UrgentAlert[];
   readonly lockedPacks: readonly ScopePackId[];
   readonly nextTimerMs: number | null;
+  readonly nextTimer: NextTimerInfo | null;
 }
 
 export interface FleetSummaryTotals {
@@ -59,6 +73,12 @@ const SEVERITY_ORDER: Readonly<Record<'red' | 'yellow', number>> = {
   yellow: 1,
 };
 
+function lightToSeverity(light: StatusLight): 'red' | 'yellow' | 'green' {
+  if (light === 'Red') return 'red';
+  if (light === 'Yellow') return 'yellow';
+  return 'green';
+}
+
 export function resolveEffectiveWalletStatus(
   status: CharacterStatus,
   config: CharacterConfig | undefined,
@@ -89,98 +109,133 @@ export function extractUrgentAlerts(
   walletStatus: StatusLight
 ): UrgentAlert[] {
   const alerts: UrgentAlert[] = [];
-
   if (status.authExpired) {
-    alerts.push({
-      domain: 'AUTH',
-      severity: 'red',
-      message: 'OAuth session expired',
-    });
+    alerts.push({ domain: 'AUTH', severity: 'red', message: 'OAuth session expired' });
   }
-
-  const pushDomainAlert = (
+  const push = (
     domain: UrgentAlert['domain'],
     light: StatusLight,
     detail: string | undefined,
     fallback: string
   ) => {
     if (light !== 'Red' && light !== 'Yellow') return;
-    alerts.push({
-      domain,
-      severity: light === 'Red' ? 'red' : 'yellow',
-      message: detail || fallback,
-    });
+    alerts.push({ domain, severity: light === 'Red' ? 'red' : 'yellow', message: detail || fallback });
   };
 
   if (visibility.trackSkills) {
-    const firstSkillMsg = status.skillsContext?.queue.find(
-      (line) => !line.startsWith('Total Queue:')
-    );
-    pushDomainAlert(
+    const firstSkillMsg = status.skillsContext?.queue.find((l) => !l.startsWith('Total Queue:'));
+    push(
       'SKILL',
       status.skills,
       status.skills === 'Red' && firstSkillMsg ? firstSkillMsg : undefined,
       status.skills === 'Red' ? 'Skill queue idle or paused' : 'Skill queue under 24h'
     );
   }
-
   if (visibility.trackPi) {
-    pushDomainAlert(
+    push(
       'PI',
       status.pi,
       status.piContext?.alerts[0],
       status.pi === 'Red' ? 'Extractor expired or storage full' : 'Extractor expiring soon'
     );
   }
-
   if (visibility.trackIndy) {
-    pushDomainAlert(
+    push(
       'INDY',
       status.industry,
       status.indyContext?.alerts[0],
       status.industry === 'Red' ? 'Industry slots idle or job ready' : 'Industry job finishing soon'
     );
   }
-
   if (walletStatus === 'Red' || walletStatus === 'Yellow') {
     const iskDetail =
       typeof status.isk === 'number'
         ? `Wallet low (${formatCompactIsk(status.isk)} ISK)`
         : 'Wallet telemetry failed';
-    pushDomainAlert('WALLET', walletStatus, iskDetail, iskDetail);
+    push('WALLET', walletStatus, iskDetail, iskDetail);
   }
-
   if (visibility.trackWar !== false) {
-    pushDomainAlert('WAR', status.warStatus, status.warContext?.alerts[0], 'Active war alert');
+    push('WAR', status.warStatus, status.warContext?.alerts[0], 'Active war alert');
   }
-
   if (visibility.trackMail && status.mailStatus === 'Red') {
-    pushDomainAlert('MAIL', 'Red', status.mailContext?.unreadSubjects[0], 'Unread mail alert');
+    push('MAIL', 'Red', status.mailContext?.unreadSubjects[0], 'Unread mail alert');
   }
 
   return alerts.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 }
 
-export function findSoonestTimerMs(status: CharacterStatus): number | null {
-  const candidates: number[] = [];
-  if (status.skills !== 'Offline') {
+export function findSoonestTimerInfo(
+  status: CharacterStatus,
+  visibility: CharacterVisibility = DEFAULT_VISIBILITY
+): NextTimerInfo | null {
+  const candidates: NextTimerInfo[] = [];
+
+  if (visibility.trackSkills && status.skills !== 'Offline') {
     const skillFinish = status.activeSkillFinishAt ?? status.skillsContext?.activeSkillFinishAt;
     if (typeof skillFinish === 'number' && Number.isFinite(skillFinish)) {
-      candidates.push(skillFinish);
+      candidates.push({
+        domain: 'SKILL',
+        label: status.skillsContext?.activeSkill || 'Skill Queue',
+        expiresAt: skillFinish,
+        severity: lightToSeverity(status.skills),
+      });
     }
   }
-  for (const timer of status.piTimers ?? []) {
-    if (timer.expiresAt !== null && Number.isFinite(timer.expiresAt)) {
-      candidates.push(timer.expiresAt);
+  if (visibility.trackPi) {
+    for (const timer of status.piTimers ?? []) {
+      if (timer.expiresAt !== null && Number.isFinite(timer.expiresAt)) {
+        candidates.push({
+          domain: 'PI',
+          label: `PI Extractor (${timer.planetName})`,
+          expiresAt: timer.expiresAt,
+          severity: lightToSeverity(timer.status),
+        });
+      }
     }
   }
-  for (const timer of status.indyTimers ?? []) {
-    if (Number.isFinite(timer.endAt)) {
-      candidates.push(timer.endAt);
+  if (visibility.trackIndy) {
+    for (const timer of status.indyTimers ?? []) {
+      if (Number.isFinite(timer.endAt)) {
+        candidates.push({
+          domain: 'INDY',
+          label: timer.blueprintName,
+          expiresAt: timer.endAt,
+          severity: lightToSeverity(timer.status),
+        });
+      }
     }
   }
+
   if (candidates.length === 0) return null;
-  return Math.min(...candidates);
+  candidates.sort((a, b) => a.expiresAt - b.expiresAt);
+  return candidates[0] ?? null;
+}
+
+export function findSoonestTimerMs(status: CharacterStatus): number | null {
+  return findSoonestTimerInfo(status)?.expiresAt ?? null;
+}
+
+export function findNextUpExpiry(pilots: readonly PilotSummary[], nowMs: number): NextUpExpiry | null {
+  let soonestUpcoming: NextUpExpiry | null = null;
+  let soonestOverdue: NextUpExpiry | null = null;
+
+  for (const pilot of pilots) {
+    if (!pilot.nextTimer) continue;
+    const entry: NextUpExpiry = {
+      characterId: pilot.characterId,
+      displayName: pilot.displayName,
+      ...pilot.nextTimer,
+    };
+    if (entry.expiresAt > nowMs) {
+      if (!soonestUpcoming || entry.expiresAt < soonestUpcoming.expiresAt) {
+        soonestUpcoming = entry;
+      }
+    } else if (!soonestOverdue || entry.expiresAt > soonestOverdue.expiresAt) {
+      soonestOverdue = entry;
+    }
+  }
+
+  return soonestUpcoming ?? soonestOverdue;
 }
 
 export function summarizePilot(
@@ -191,12 +246,7 @@ export function summarizePilot(
   globalWalletYellow: number
 ): PilotSummary {
   const visibility = config?.visibility ?? DEFAULT_VISIBILITY;
-  const walletStatus = resolveEffectiveWalletStatus(
-    status,
-    config,
-    globalWalletRed,
-    globalWalletYellow
-  );
+  const walletStatus = resolveEffectiveWalletStatus(status, config, globalWalletRed, globalWalletYellow);
   const trackedLights: StatusLight[] = [
     ...(visibility.trackSkills ? [status.skills] : []),
     ...(visibility.trackPi ? [status.pi] : []),
@@ -205,16 +255,12 @@ export function summarizePilot(
     ...(visibility.trackWar !== false ? [status.warStatus] : []),
     walletStatus,
   ];
-
-  const redCount =
-    trackedLights.filter((light) => light === 'Red').length + (status.authExpired ? 1 : 0);
-  const yellowCount = trackedLights.filter((light) => light === 'Yellow').length;
-  const greenCount = trackedLights.filter((light) => light === 'Green').length;
-
-  let severity: PilotSeverity = 'offline';
-  if (redCount > 0) severity = 'red';
-  else if (yellowCount > 0) severity = 'yellow';
-  else if (greenCount > 0) severity = 'green';
+  const redCount = trackedLights.filter((l) => l === 'Red').length + (status.authExpired ? 1 : 0);
+  const yellowCount = trackedLights.filter((l) => l === 'Yellow').length;
+  const greenCount = trackedLights.filter((l) => l === 'Green').length;
+  const severity: PilotSeverity =
+    redCount > 0 ? 'red' : yellowCount > 0 ? 'yellow' : greenCount > 0 ? 'green' : 'offline';
+  const nextTimer = findSoonestTimerInfo(status, visibility);
 
   return {
     characterId,
@@ -226,7 +272,8 @@ export function summarizePilot(
     isk: typeof status.isk === 'number' && Number.isFinite(status.isk) ? status.isk : 0,
     urgentAlerts: extractUrgentAlerts(status, visibility, walletStatus),
     lockedPacks: getLockedOptionalPacks(status.grantedScopes),
-    nextTimerMs: findSoonestTimerMs(status),
+    nextTimerMs: nextTimer?.expiresAt ?? null,
+    nextTimer,
   };
 }
 
@@ -242,11 +289,18 @@ export function summarizeFleet(
   );
 
   pilots.sort((a, b) => {
-    if (sortBy === 'name') {
-      return a.displayName.localeCompare(b.displayName);
-    }
+    if (sortBy === 'name') return a.displayName.localeCompare(b.displayName);
     if (sortBy === 'isk') {
       if (b.isk !== a.isk) return b.isk - a.isk;
+      return a.displayName.localeCompare(b.displayName);
+    }
+    if (sortBy === 'timer') {
+      if (a.nextTimerMs === null && b.nextTimerMs === null) {
+        return a.displayName.localeCompare(b.displayName);
+      }
+      if (a.nextTimerMs === null) return 1;
+      if (b.nextTimerMs === null) return -1;
+      if (a.nextTimerMs !== b.nextTimerMs) return a.nextTimerMs - b.nextTimerMs;
       return a.displayName.localeCompare(b.displayName);
     }
     const rankDiff = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
@@ -260,7 +314,6 @@ export function summarizeFleet(
   let yellowPilots = 0;
   let greenPilots = 0;
   let totalIsk = 0;
-
   for (const pilot of pilots) {
     if (pilot.severity === 'red') redPilots += 1;
     else if (pilot.severity === 'yellow') yellowPilots += 1;

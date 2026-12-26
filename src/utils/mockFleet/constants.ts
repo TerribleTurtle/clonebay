@@ -12,6 +12,8 @@ export const TEN_DAYS = 10;
 export const TWENTY_HOURS = 20;
 export const FIFTEEN_HOURS = 15;
 export const FIVE_HOURS = 5;
+export const FOUR_HOURS = 4;
+export const TWO_HOURS = 2;
 export const MOCK_IMPLANT_ID = 22118;
 
 // Clone helper to avoid mutating the imported raw JSON

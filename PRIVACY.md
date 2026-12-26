@@ -25,8 +25,8 @@ Persistent application data stays in your browser using standard web storage API
 ### LocalStorage
 
 - `clonebay-storage`: Cached dashboard character state keyed by character ID (character names, status lights, wallet ISK, SP/skills/PI/industry/war/clone summaries, ship and location/station details, jump clones and fatigue, unread mail subjects in `mailContext`, corporation `structures`, and `lastPolled`).
-- `clonebay-settings`: User preferences (wallet alert thresholds and the mock-mode flag).
-- `eve-character-config-storage`: Per-character visibility settings and alert threshold overrides.
+- `clonebay-settings`: User preferences (wallet alert thresholds, fleet matrix sort/density preferences, and the mock-mode flag).
+- `eve-character-config-storage`: Per-character visibility settings, alert threshold overrides, custom role tags, and pilot notes.
 - `eve-log-store`: Local client diagnostic logs for in-browser debugging (Bearer tokens, JWTs, OAuth parameters, and sensitive keys are redacted automatically before storage, and native `console.*` output is suppressed in production builds).
 - `eve_mock_mode`: Flag toggling local mock fixtures during offline development (Mock Mode skips live IndexedDB writes and live SDE lookups, and toggling Mock Mode cleans mock-fleet keys before reload).
 
@@ -59,6 +59,6 @@ Clone Bay includes no Google Analytics, Sentry, Mixpanel, telemetry scripts, or 
 
 You can clear your stored credentials and character data at any time:
 
-1. Single-pilot removal: Click `Remove` on any character card to stop polling, delete that pilot's IndexedDB credentials, notifications, wallet journal, character ESI caches, `eve_name_cache` entry, orphaned corporation structure caches (plus `eve_name_cache`, `/wars/*`, `/universe/systems/*`, and `sde_system_*` caches when removing the last pilot), character config, and diagnostic log references (by character ID and name), and reconcile removal across open tabs.
-2. Full local browser wipe: Open `/trust` or `/settings` in Clone Bay and click `Execute Terminal Wipe` or `Initiate Total Local Data Wipe`. This stops background polling, cancels pending debounced persistence timers, resets all in-memory Zustand stores (`useBoundStore`, `useCharacterConfigStore`, `useLogStore`, and `useSettingsStore`) and serialization caches, clears `localStorage` and `sessionStorage` in isolated steps (propagating the wipe across open tabs), and clears all IndexedDB entries (including `eve_auth_tokens`, ESI/SDE/name caches, notifications, and wallet journal records).
+1. Single-pilot removal: Open any pilot in the Pilot Inspector, switch to Config, and click `Remove Pilot` to stop polling, delete that pilot's IndexedDB credentials, notifications, wallet journal, character ESI caches, `eve_name_cache` entry, orphaned corporation structure caches (plus `eve_name_cache`, `/wars/*`, `/universe/systems/*`, and `sde_system_*` caches when removing the last pilot), character config, and diagnostic log references (by character ID and name), and reconcile removal across open tabs.
+2. Full local browser wipe: Open `/trust` or `/settings` in Clone Bay and click `Wipe All Local Browser Data`. This stops background polling, cancels pending debounced persistence timers, resets all in-memory Zustand stores (`useBoundStore`, `useCharacterConfigStore`, `useLogStore`, and `useSettingsStore`) and serialization caches, clears `localStorage` and `sessionStorage` in isolated steps (propagating the wipe across open tabs), and clears all IndexedDB entries (including `eve_auth_tokens`, ESI/SDE/name caches, notifications, and wallet journal records).
 3. Revoke EVE SSO grants: To invalidate refresh tokens on CCP's side so they cannot be used again, open [Manage Authorized Applications on developers.eveonline.com](https://developers.eveonline.com/authorized-apps), locate Clone Bay (or your personal developer application), and click Revoke.

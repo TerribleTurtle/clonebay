@@ -9,11 +9,12 @@ import { logger } from '../utils/logger';
 
 const BATCH_FLUSH_DELAY_MS = 50;
 
-export const useEsiWorkerManager = () => {
+export const useEsiWorkerManager = (enabled = true) => {
   const isMockMode = useSettingsStore((state) => state.isMockMode);
   const prevMockModeRef = useRef(isMockMode);
 
   useEffect(() => {
+    if (!enabled) return;
     let unsubscribe: () => void;
     let flushTimeout: ReturnType<typeof setTimeout> | null = null;
     try {
@@ -139,5 +140,5 @@ export const useEsiWorkerManager = () => {
       if (flushTimeout) clearTimeout(flushTimeout);
       WorkerService.getManager().stop();
     };
-  }, [isMockMode]);
+  }, [enabled, isMockMode]);
 };

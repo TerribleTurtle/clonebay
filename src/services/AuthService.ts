@@ -27,6 +27,7 @@ import { buildEsiAuthUrl, extractJwtScopes } from "@/auth/esiAuth";
 import { useBoundStore } from "@/store/useBoundStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { StatePersistenceService } from "@/services/StatePersistenceService";
+import { WorkerService } from "@/services/WorkerService";
 import { logger } from "@/utils/logger";
 
 export interface StartLoginOptions {
@@ -167,6 +168,7 @@ export class AuthService {
             ...(scopes !== undefined ? { grantedScopes: scopes } : {}),
           });
           StatePersistenceService.flush();
+          WorkerService.getManager().restartIfRunning();
         }
 
         if (pendingTarget && pendingTarget.characterId !== characterId) {

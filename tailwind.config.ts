@@ -11,17 +11,13 @@ const config: Config = {
     hoverOnlyWhenSupported: true,
   },
   theme: {
-    // 1. Enforce strict corners (No soft SaaS rounding)
+    // Structural shells use 0px (rounded-none); interactive controls/stamps use 2px (rounded-sm)
     borderRadius: {
       none: "0px",
       sm: "2px",
     },
-    // 2. Enforce strict glows (No soft drop shadows)
     boxShadow: {
       none: "0 0 #0000",
-      "glow-cyan": "0 0 15px hsla(185, 100%, 50%, 0.3)",
-      "glow-amber": "0 0 15px hsla(42, 96%, 63%, 0.3)",
-      "glow-red": "0 0 15px hsla(5, 100%, 44%, 0.3)",
     },
     extend: {
       fontFamily: {
@@ -29,43 +25,28 @@ const config: Config = {
         mono: ["var(--font-jetbrains-mono)", "monospace"],
       },
       colors: {
-        eve: {
-          void: "rgb(var(--color-void-black) / <alpha-value>)",
-          cryo: "rgb(var(--color-cryo) / <alpha-value>)",
-          bio: "rgb(var(--color-bio) / <alpha-value>)",
-          tactical: "hsl(var(--eve-tactical) / <alpha-value>)",
-          critical: "rgb(var(--color-critical) / <alpha-value>)",
-          bg: "hsl(var(--eve-bg))",
-          panel: "hsl(var(--eve-panel))",
-          border: "hsl(var(--eve-border))",
+        rail: "rgb(var(--surface-rail) / <alpha-value>)",
+        canvas: "rgb(var(--surface-canvas) / <alpha-value>)",
+        bay: "rgb(var(--surface-bay) / <alpha-value>)",
+        panel: "rgb(var(--surface-panel) / <alpha-value>)",
+        elevated: "rgb(var(--surface-elevated) / <alpha-value>)",
+        line: "rgb(var(--border-subtle) / <alpha-value>)",
+        control: "rgb(var(--border-control) / <alpha-value>)",
+        ink: {
+          primary: "rgb(var(--ink-primary) / <alpha-value>)",
+          secondary: "rgb(var(--ink-secondary) / <alpha-value>)",
+          muted: "rgb(var(--ink-muted) / <alpha-value>)",
+        },
+        accent: {
+          DEFAULT: "rgb(var(--accent-interactive) / <alpha-value>)",
+          hover: "rgb(var(--accent-interactive-hover) / <alpha-value>)",
+          tint: "var(--accent-interactive-tint)",
         },
         status: {
-          green: "hsl(var(--status-green))",
-          yellow: "hsl(var(--status-yellow))",
-          red: "hsl(var(--status-red))",
-          cyan: "hsl(var(--status-cyan))",
-        },
-        faction: {
-          amarr: {
-            DEFAULT: "hsl(var(--faction-amarr))",
-            brass: "hsl(var(--faction-amarr-brass))",
-          },
-          caldari: {
-            DEFAULT: "hsl(var(--faction-caldari))",
-            blue: "hsl(var(--faction-caldari-blue))",
-          },
-          gallente: {
-            DEFAULT: "hsl(var(--faction-gallente))",
-            green: "hsl(var(--faction-gallente-green))",
-          },
-          minmatar: {
-            DEFAULT: "hsl(var(--faction-minmatar))",
-            red: "hsl(var(--faction-minmatar-red))",
-          },
-          triglavian: {
-            DEFAULT: "hsl(var(--faction-triglavian))",
-            bronze: "hsl(var(--faction-triglavian-bronze))",
-          },
+          green: "rgb(var(--status-green) / <alpha-value>)",
+          yellow: "rgb(var(--status-yellow) / <alpha-value>)",
+          red: "rgb(var(--status-red) / <alpha-value>)",
+          offline: "rgb(var(--status-offline) / <alpha-value>)",
         },
       },
     },

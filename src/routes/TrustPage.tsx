@@ -1,3 +1,4 @@
+import { Button } from '../components/ui/Button';
 import { CCP_LEGAL_NOTICE, REPO_URL, SITE_URL } from '../config/constants';
 import { SCOPE_PACKS } from '../config/scopePacks';
 import { useDataWipe } from '../hooks/useDataWipe';
@@ -17,19 +18,16 @@ const siteHost = new URL(SITE_URL).hostname;
 
 const OPSEC_PILLARS = [
   {
-    title: 'Zero Backend or Secrets',
-    detail:
-      'Clone Bay ships static files only with EVE SSO PKCE. There is no application server, no central token database to breach, and no client_secret.',
+    title: 'Zero backend',
+    detail: 'Static files only with EVE SSO PKCE. No server, token database, or client secret.',
   },
   {
-    title: 'Browser-Only Storage',
-    detail:
-      'Access and refresh tokens stay inside your browser IndexedDB as plain JSON, isolated to this site origin by the Same-Origin Policy.',
+    title: 'Browser-only tokens',
+    detail: 'Tokens stay in IndexedDB as plain JSON, isolated to this site by the Same-Origin Policy.',
   },
   {
-    title: 'Direct-to-CCP Traffic',
-    detail:
-      'Every token exchange and ESI request goes straight from your browser to official CCP endpoints with no proxy in the middle.',
+    title: 'Direct to CCP',
+    detail: 'Every login and ESI request goes straight from your browser to official CCP hosts.',
   },
 ] as const;
 
@@ -50,190 +48,198 @@ export default function TrustPage() {
   const { handleWipeData } = useDataWipe();
 
   return (
-    <div className="w-full flex-1 bg-eve-void p-4 md:p-8 text-zinc-300 font-sans">
-      <div className="max-w-4xl mx-auto space-y-8">
-        <header className="border-b border-eve-border pb-4">
-          <p className="font-mono text-[11px] uppercase tracking-widest text-status-cyan mb-2">
-            Verify, Don&apos;t Trust // Browser-Only OpSec
-          </p>
-          <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-100">
-            Trust &amp; Legal Protocol
-          </h2>
-          <p className="text-sm text-zinc-400 mt-2 max-w-2xl leading-relaxed">
-            Clone Bay runs entirely in your browser tab. Instead of asking you to trust a hosted
-            backend or a developer&apos;s promise, every security boundary below can be inspected in
-            your own browser.
-          </p>
-        </header>
+    <div className="w-full max-w-3xl mx-auto space-y-8 text-ink-primary font-sans">
+      <header className="border-b border-line/70 pb-5 space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink-primary">
+          Trust &amp; Legal Protocol
+        </h1>
+        <p className="text-sm text-ink-secondary leading-relaxed text-pretty">
+          Clone Bay runs entirely in your browser tab. You can verify every security claim below in
+          browser DevTools before connecting a character.
+        </p>
+      </header>
 
-        <section className="bg-eve-panel border border-eve-border p-5 md:p-7 relative">
-          <div className="absolute top-0 left-0 w-1 h-full bg-status-green" aria-hidden="true" />
-          <h3 className="font-mono text-sm font-semibold text-status-green uppercase tracking-wider mb-3">
-            Zero-Backend OpSec Architecture
-          </h3>
-          <p className="text-sm text-zinc-400 mb-5 leading-relaxed">
-            There are no user accounts, no backend database, and no server-side relays. If this
-            static host goes offline, your credentials were never stored on a server to begin with.
-          </p>
-          <ul className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            {OPSEC_PILLARS.map((pillar) => (
-              <li key={pillar.title} className="bg-eve-void border border-eve-border p-4">
-                <strong className="block font-mono text-xs uppercase tracking-wider text-zinc-100 mb-2">
-                  {pillar.title}
-                </strong>
-                <p className="text-xs text-zinc-400 leading-relaxed">{pillar.detail}</p>
-              </li>
-            ))}
-          </ul>
-
-          <div className="bg-eve-void border border-eve-border p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong className="font-mono text-xs uppercase tracking-wider text-status-cyan">
-                Progressive Opt-In OAuth Scope Packs
+      <section aria-label="Core security guarantees">
+        <ul className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {OPSEC_PILLARS.map((pillar) => (
+            <li
+              key={pillar.title}
+              className="bg-panel border border-line/70 p-4 rounded-none space-y-1.5"
+            >
+              <strong className="block text-sm font-semibold text-ink-primary">
+                {pillar.title}
               </strong>
-              <span className="font-mono text-[11px] text-zinc-400">
-                Minimal default, expandable per pilot
-              </span>
-            </div>
-            <ul className="space-y-3">
-              {SCOPE_PACKS.map((pack) => (
-                <li key={pack.id} className="border-t border-eve-border/70 pt-3 first:border-t-0 first:pt-0">
-                  <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <span className="font-mono text-xs font-semibold text-zinc-100">{pack.label}</span>
-                    <span className="font-mono text-[11px] uppercase px-1.5 py-0.5 border border-eve-border text-zinc-400">
-                      {pack.defaultEnabled ? 'Default' : 'Opt-in'} ({pack.scopes.length} scopes)
-                    </span>
-                  </div>
-                  <p className="text-xs text-zinc-400 leading-relaxed">{pack.description}</p>
-                  {pack.scopeNotes &&
-                    Object.entries(pack.scopeNotes).map(([scope, note]) => (
-                      <p key={scope} className="mt-1.5 border-l-2 border-status-yellow/70 pl-2.5 text-[11px] text-zinc-400">
-                        <code className="font-mono text-zinc-300">{scope}</code>: {note}
-                      </p>
-                    ))}
+              <p className="text-xs text-ink-secondary leading-relaxed text-pretty">
+                {pillar.detail}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="verify-heading" className="space-y-4 pt-6 border-t border-line/60">
+        <div>
+          <h2 id="verify-heading" className="text-base font-semibold text-ink-primary">
+            Verify in 30 seconds
+          </h2>
+          <p className="mt-1 text-sm text-ink-secondary">
+            Open browser DevTools (F12) and confirm three things yourself:
+          </p>
+        </div>
+
+        <ol className="divide-y divide-line/50 border-t border-b border-line/60 text-sm">
+          <li className="py-3.5 space-y-1">
+            <strong className="block font-medium text-ink-primary">
+              1. Network tab goes straight to CCP
+            </strong>
+            <p className="text-xs text-ink-secondary leading-relaxed text-pretty">
+              Requests to <code className="font-mono text-ink-primary">{siteHost}</code> load static
+              files and self-hosted fonts only. All EVE traffic talks directly to CCP servers.
+            </p>
+          </li>
+          <li className="py-3.5 space-y-1">
+            <strong className="block font-medium text-ink-primary">
+              2. Browser-enforced static Content Security Policy
+            </strong>
+            <p className="text-xs text-ink-secondary leading-relaxed text-pretty">
+              Every route sends strict security headers locking scripts to{' '}
+              <code className="font-mono text-ink-primary">script-src &apos;self&apos;</code> and
+              blocking outbound connections outside this site and CCP.
+            </p>
+          </li>
+          <li className="py-3.5 space-y-1">
+            <strong className="block font-medium text-ink-primary">
+              3. Local storage and open-source code
+            </strong>
+            <p className="text-xs text-ink-secondary leading-relaxed text-pretty">
+              Inspect every stored record in DevTools Application storage, or read the MIT-licensed
+              source and CI checks on{' '}
+              <a
+                href={REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-accent hover:text-accent-hover underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
+              >
+                GitHub
+              </a>
+              .
+            </p>
+          </li>
+        </ol>
+
+        <details className="border border-line/70 bg-panel rounded-none">
+          <summary className="px-4 py-3 text-xs font-medium text-ink-secondary hover:text-ink-primary cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent">
+            Inspect exact CCP endpoints and static CSP header
+          </summary>
+          <div className="border-t border-line/60 p-4 space-y-4">
+            <ul className="space-y-1.5 text-xs font-mono text-ink-secondary">
+              {CCP_ENDPOINTS.map((endpoint) => (
+                <li key={endpoint.host}>
+                  <span className="text-ink-primary">{endpoint.host}</span> — {endpoint.purpose}
                 </li>
               ))}
             </ul>
+            <pre className="bg-canvas p-3 border border-line/70 text-xs text-ink-secondary font-mono overflow-x-auto whitespace-pre-wrap">
+              {CSP_SUMMARY}
+            </pre>
           </div>
-        </section>
+        </details>
+      </section>
 
-        <section className="bg-eve-panel border border-eve-border p-5 md:p-7 relative">
-          <div className="absolute top-0 left-0 w-1 h-full bg-status-yellow" aria-hidden="true" />
-          <h3 className="font-mono text-sm font-semibold text-status-yellow uppercase tracking-wider mb-3">
-            How to Verify in 30 Seconds
-          </h3>
-          <ol className="space-y-5 text-sm text-zinc-400">
-            <li className="border-l border-eve-border pl-4">
-              <strong className="font-mono text-xs text-zinc-100 uppercase tracking-wider">
-                1. Network Tab (Direct-to-CCP Only)
-              </strong>
-              <p className="mt-1.5 text-xs leading-relaxed">
-                Open DevTools (F12) &gt; Network. Requests to{' '}
-                <code className="font-mono text-zinc-200">{siteHost}</code> only load static HTML,
-                CSS, JS, and self-hosted fonts. All EVE data goes directly to CCP:
-              </p>
-              <ul className="bg-eve-void p-3.5 border border-eve-border mt-2.5 space-y-1.5 text-xs font-mono text-zinc-400">
-                {CCP_ENDPOINTS.map((endpoint) => (
-                  <li key={endpoint.host}>
-                    <span className="text-zinc-200">{endpoint.host}</span>: {endpoint.purpose}
-                  </li>
-                ))}
-              </ul>
-            </li>
-            <li className="border-l border-eve-border pl-4">
-              <strong className="font-mono text-xs text-zinc-100 uppercase tracking-wider">
-                2. Browser-Enforced Static CSP Header
-              </strong>
-              <p className="mt-1.5 text-xs leading-relaxed">
-                Every route ships Strict-Transport-Security, Cross-Origin-Opener-Policy, and a
-                static <code className="font-mono text-zinc-200">script-src &apos;self&apos;</code>{' '}
-                Content Security Policy that blocks inline scripts, form submissions, and outbound
-                connections to any origin outside this site and CCP.
-              </p>
-              <div className="bg-eve-void p-3.5 border border-eve-border mt-2.5 text-[11px] text-zinc-400 font-mono overflow-x-auto whitespace-pre-wrap">
-                {CSP_SUMMARY}
+      <section aria-labelledby="scopes-heading" className="space-y-4 pt-6 border-t border-line/60">
+        <div>
+          <h2 id="scopes-heading" className="text-base font-semibold text-ink-primary">
+            OAuth scope packs
+          </h2>
+          <p className="mt-1 text-sm text-ink-secondary">
+            Starts with minimal read scopes by default. Optional packs are enabled only per pilot.
+          </p>
+        </div>
+
+        <ul className="divide-y divide-line/50 border-t border-b border-line/60">
+          {SCOPE_PACKS.map((pack) => (
+            <li key={pack.id} className="py-3.5 space-y-1.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-sm font-medium text-ink-primary">{pack.label}</span>
+                <span className="font-mono text-xs text-ink-muted">
+                  {pack.defaultEnabled ? 'Default' : 'Opt-in'} · {pack.scopes.length} scopes
+                </span>
               </div>
-            </li>
-            <li className="border-l border-eve-border pl-4">
-              <strong className="font-mono text-xs text-zinc-100 uppercase tracking-wider">
-                3. Application Tab &amp; Open Source
-              </strong>
-              <p className="mt-1.5 text-xs leading-relaxed">
-                Inspect DevTools &gt; Application &gt; IndexedDB and localStorage to see every
-                stored record, or audit the MIT-licensed source code and CI verification workflow on{' '}
-                <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="text-status-cyan underline hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-cyan">
-                  GitHub
-                </a>
-                .
+              <p className="text-xs text-ink-secondary leading-relaxed text-pretty">
+                {pack.description}
               </p>
+              {pack.scopeNotes &&
+                Object.entries(pack.scopeNotes).map(([scope, note]) => (
+                  <p key={scope} className="text-xs text-ink-muted leading-relaxed text-pretty">
+                    <code className="font-mono text-ink-secondary">{scope}</code>: {note}
+                  </p>
+                ))}
             </li>
-          </ol>
-        </section>
+          ))}
+        </ul>
+      </section>
 
-        <section className="bg-eve-panel border border-eve-border p-5 md:p-7 relative">
-          <div className="absolute top-0 left-0 w-1 h-full bg-status-cyan" aria-hidden="true" />
-          <h3 className="font-mono text-sm font-semibold text-status-cyan uppercase tracking-wider mb-3">
-            How Clone Bay Is Built (AI Transparency)
-          </h3>
-          <p className="text-xs text-zinc-400 leading-relaxed mb-3">
-            AI coding tools write most of the implementation; I own the product design, EVE domain
-            decisions, security boundaries, testing, and ongoing maintenance.
-          </p>
-          <p className="text-xs text-zinc-400 leading-relaxed">
-            No browser app is immune to bugs or a compromised local machine, so the goal is keeping
-            the security model small and auditable: zero backend server to collect tokens, a static
-            CSP locking outbound traffic to CCP only, opt-in OAuth scopes, full source on GitHub,
-            and automated type, schema, boundary, and unit test gates running in CI on every change.
-          </p>
-        </section>
+      <section aria-labelledby="ai-transparency-heading" className="space-y-2.5 pt-6 border-t border-line/60">
+        <h2 id="ai-transparency-heading" className="text-base font-semibold text-ink-primary">
+          How Clone Bay is built (AI Transparency)
+        </h2>
+        <p className="text-sm text-ink-secondary max-w-[65ch] leading-relaxed text-pretty">
+          AI coding tools write most of the implementation. I own the product design, EVE domain
+          decisions, security boundaries, testing, and maintenance. Because no browser app is immune
+          to bugs, the security surface stays small and auditable: no backend collecting tokens,
+          strict CSP locking outbound calls to CCP, opt-in scopes, and public CI checks on GitHub.
+        </p>
+      </section>
 
-        <section className="bg-eve-panel border border-eve-border p-5 md:p-7 space-y-4">
-          <h3 className="font-mono text-sm font-semibold text-zinc-100 uppercase tracking-wider">
-            Privacy &amp; CCP Games Legal Notice
-          </h3>
-          <div className="bg-eve-void border border-eve-border p-4 text-xs text-zinc-400 leading-relaxed">
-            No Google Analytics, Sentry, ad scripts, or tracking cookies are included. Browser
-            storage is used solely for your local dashboard state, ESI caches, and SSO tokens. Read
-            the full breakdown on the{' '}
-            <Link href="/privacy" className="text-status-cyan underline hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-cyan">
-              Privacy Protocol
-            </Link>{' '}
-            page.
-          </div>
-          <div className="bg-eve-void border border-eve-border border-l-2 border-l-zinc-600 p-4">
-            <p className="text-[11px] font-mono text-zinc-500 leading-relaxed">{CCP_LEGAL_NOTICE}</p>
-          </div>
-        </section>
+      <section aria-labelledby="privacy-legal-heading" className="space-y-3 pt-6 border-t border-line/60">
+        <h2 id="privacy-legal-heading" className="text-base font-semibold text-ink-primary">
+          Privacy &amp; CCP Games notice
+        </h2>
+        <p className="text-sm text-ink-secondary leading-relaxed text-pretty">
+          Clone Bay includes zero analytics, error trackers, or tracking cookies. Read the full
+          local storage breakdown on the{' '}
+          <Link
+            href="/privacy"
+            className="text-accent hover:text-accent-hover underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
+          >
+            Privacy Protocol
+          </Link>{' '}
+          page.
+        </p>
 
-        <section className="p-5 md:p-7 border border-status-red/50 bg-status-red/5 relative">
-          <div className="absolute top-0 left-0 w-1 h-full bg-status-red" aria-hidden="true" />
-          <h3 className="font-mono text-sm font-semibold text-status-red uppercase tracking-wider mb-2">
-            Local Kill-Switch &amp; Token Revocation
-          </h3>
-          <p className="mb-5 text-xs text-zinc-400 leading-relaxed">
-            On a shared machine or finished using Clone Bay? Execute Terminal Wipe stops background
-            polling, cancels pending persistence writes, resets all in-memory stores, and clears
-            IndexedDB, localStorage, and sessionStorage across open tabs in this browser.
+        <details className="border border-line/70 bg-panel rounded-none">
+          <summary className="px-4 py-3 text-xs font-medium text-ink-secondary hover:text-ink-primary cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent">
+            CCP Games trademark and legal notice
+          </summary>
+          <p className="border-t border-line/60 p-4 text-xs font-mono text-ink-muted leading-relaxed">
+            {CCP_LEGAL_NOTICE}
           </p>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            <button
-              type="button"
-              onClick={() => handleWipeData(WIPE_CONFIRM_MESSAGE)}
-              className="px-6 py-3 min-h-[44px] bg-transparent border border-status-red text-status-red hover:bg-status-red/20 transition-colors font-mono uppercase tracking-widest font-semibold text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-red"
-            >
-              Execute Terminal Wipe
-            </button>
-            <a
-              href="https://developers.eveonline.com/authorized-apps"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-5 py-3 min-h-[44px] inline-flex items-center justify-center border border-eve-border bg-eve-void text-zinc-300 hover:border-status-yellow/60 hover:text-status-yellow transition-colors font-mono uppercase tracking-wider text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-yellow"
-            >
-              Revoke on CCP Portal
-            </a>
-          </div>
-        </section>
-      </div>
+        </details>
+      </section>
+
+      <section aria-labelledby="wipe-heading" className="space-y-3 pt-6 border-t border-status-red/40">
+        <h2 id="wipe-heading" className="text-base font-semibold text-status-red">
+          Wipe local data &amp; revoke tokens
+        </h2>
+        <p className="text-sm text-ink-secondary max-w-[65ch] leading-relaxed text-pretty">
+          On a shared machine or finished using Clone Bay? Wipe clears local IndexedDB tokens, ESI
+          caches, settings, and open-tab stores at once. You can also revoke Clone Bay on CCP&apos;s
+          portal to invalidate refresh tokens permanently.
+        </p>
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <Button variant="destructive" onClick={() => void handleWipeData(WIPE_CONFIRM_MESSAGE)}>
+            Wipe All Local Browser Data
+          </Button>
+          <a
+            href="https://developers.eveonline.com/authorized-apps"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[40px] px-4 inline-flex items-center justify-center border border-control bg-panel rounded-sm text-xs font-medium text-ink-primary hover:border-accent hover:text-accent transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            Revoke on CCP Portal
+          </a>
+        </div>
+      </section>
     </div>
   );
 }
