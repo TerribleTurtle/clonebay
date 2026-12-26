@@ -1,5 +1,10 @@
-import type { CharacterConfig, CharacterStatus, StatusLight } from '../../schemas/storage';
-import type { PilotSummary } from '../fleetSummary';
+import type {
+  CharacterConfig,
+  CharacterStatus,
+  CharacterVisibility,
+  StatusLight,
+} from '../../schemas/storage';
+import type { PilotSeverity, PilotSummary } from '../fleetSummary';
 import { formatActivityName, MS_PER_DAY, MS_PER_HOUR } from '../formatters';
 import { YELLOW_THRESHOLD_HOURS } from '../thresholds/core';
 import type {
@@ -11,7 +16,32 @@ import type {
   PiUrgencyBucket,
   SkillQueueRow,
 } from '../fleetWorkbenchTypes';
-import { getVisibility, lightToSeverity, SEVERITY_RANK } from './actionQueue';
+
+const DEFAULT_VISIBILITY: CharacterVisibility = {
+  trackSkills: true,
+  trackPi: true,
+  trackIndy: true,
+  trackMail: true,
+  trackWar: true,
+};
+
+const SEVERITY_RANK: Readonly<Record<PilotSeverity, number>> = {
+  red: 0,
+  yellow: 1,
+  green: 2,
+  offline: 3,
+};
+
+function getVisibility(config: CharacterConfig | undefined): CharacterVisibility {
+  return config?.visibility ?? DEFAULT_VISIBILITY;
+}
+
+function lightToSeverity(light: StatusLight): PilotSeverity {
+  if (light === 'Red') return 'red';
+  if (light === 'Yellow') return 'yellow';
+  if (light === 'Green') return 'green';
+  return 'offline';
+}
 
 const URGENT_WINDOW_HOURS = 4;
 const FOUR_HOURS_MS = URGENT_WINDOW_HOURS * MS_PER_HOUR;

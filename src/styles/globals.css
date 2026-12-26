@@ -151,6 +151,7 @@ dialog.cb-drawer[open]::backdrop {
 /* Native right-edge drawer entry/exit */
 dialog.cb-drawer {
   opacity: 0;
+  box-shadow: -16px 0 40px rgb(0 0 0 / 0.45);
   transition-property: opacity, transform, display, overlay;
   transition-duration: 220ms;
   transition-timing-function: var(--ease-drawer);

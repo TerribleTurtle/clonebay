@@ -53,7 +53,7 @@ describe('IndustrySkillsPage', () => {
       </CockpitShell>
     );
 
-    expect(screen.getByRole('button', { name: /^Red\s*2$/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^Urgent\s*2$/i })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('button', { name: /Omega Prime/i })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^All\s*6$/i }));

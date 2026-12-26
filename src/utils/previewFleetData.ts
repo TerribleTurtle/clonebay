@@ -58,7 +58,7 @@ export const DEMO_PILOT_ROLES: Readonly<
   },
   '90000002': {
     roleTag: 'WH Scout',
-    note: 'Queue paused after Thera scan run; top up wallet from corp hanger.',
+    note: 'Queue paused after Thera scan run; top up wallet from corp hangar.',
   },
   '90000003': {
     roleTag: 'DST Hauler',

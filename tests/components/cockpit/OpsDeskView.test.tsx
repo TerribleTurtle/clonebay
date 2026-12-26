@@ -21,7 +21,7 @@ describe('OpsDeskView', () => {
     useSettingsStore.getState().resetToDefaults();
   });
 
-  it('renders quiet preview strip, 24h/72h timeline, flat action queue, and docked inspector without storage writes', async () => {
+  it('renders glanceable pilot cards with drawer closed by default and opens slide-over details on click', async () => {
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
     const toggleSpy = vi.spyOn(CharacterService, 'toggleMockMode').mockResolvedValue();
 
@@ -31,15 +31,24 @@ describe('OpsDeskView', () => {
       </CockpitShell>
     );
 
-    expect(screen.getByRole('heading', { level: 1, name: /^Ops Desk$/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /^Fleet Overview$/i })).toBeInTheDocument();
     expect(screen.getByText(/Previewing 6 demo pilots/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Connect EVE SSO/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Zero-backend proof/i })).toHaveAttribute('href', '/trust');
 
-    expect(screen.getByRole('heading', { level: 2, name: /Expiry Timeline/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: /Action Needed Now/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: /Next 4 Hours/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: /Nominal Fleet/i })).toBeInTheDocument();
+    // Level 1 cards visible, Level 2 drawer closed by default
+    expect(screen.getByRole('heading', { level: 2, name: 'Kestrel Scout' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Vex Industrial' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /^Timers$/i })).not.toBeInTheDocument();
+
+    // Clicking a card opens Level 2 Slide-Over Drawer
+    fireEvent.click(screen.getByRole('button', { name: /Kestrel Scout/i }));
+    expect(screen.getByRole('tab', { name: /^Timers$/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { level: 3, name: /^Active Alerts$/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: /^Live Timers$/i })).toBeInTheDocument();
+
+    // Closing drawer returns to clean card grid
+    fireEvent.click(screen.getByRole('button', { name: /Close pilot details/i }));
+    expect(screen.queryByRole('tab', { name: /^Timers$/i })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Run live demo/i }));
     await waitFor(() => {

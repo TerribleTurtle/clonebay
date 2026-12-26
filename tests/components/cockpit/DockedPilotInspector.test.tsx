@@ -2,8 +2,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CockpitProvider } from '../../../src/components/cockpit/CockpitContext';
+import { CockpitShell } from '../../../src/components/cockpit/CockpitShell';
 import { DockedPilotInspector } from '../../../src/components/cockpit/DockedPilotInspector';
-import { TelemetryStrip } from '../../../src/components/cockpit/TelemetryStrip';
+import { OpsDeskView } from '../../../src/components/cockpit/OpsDeskView';
 import { ConfirmDialogHost } from '../../../src/components/ui/ConfirmDialog';
 import { CharacterService } from '../../../src/services/CharacterService';
 import { DEFAULT_OFFLINE_STATUS } from '../../../src/store/slices/types';
@@ -23,7 +24,7 @@ describe('DockedPilotInspector', () => {
     useSettingsStore.getState().resetToDefaults();
   });
 
-  it('reveals click-to-edit Role Tag and Note in live mode and persists to useCharacterConfigStore', () => {
+  it('stays closed by default, opens on pilot card click, and persists Role/Note edits in Config tab', () => {
     useBoundStore.getState().updateMultipleCharacters({
       '1001': {
         ...DEFAULT_OFFLINE_STATUS,
@@ -51,16 +52,16 @@ describe('DockedPilotInspector', () => {
 
     render(
       <CockpitProvider enableWorker={false}>
-        <DockedPilotInspector />
+        <OpsDeskView />
       </CockpitProvider>
     );
 
-    expect(screen.getAllByText('Beta Pilot').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('tab', { name: /^Timers$/i })).not.toBeInTheDocument();
 
-    // Progressive disclosure: Role/Note inputs are hidden until Edit is clicked
-    expect(screen.queryByLabelText(/^Role$/i)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Edit role & note/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Beta Pilot/i }));
+    expect(screen.getByRole('tab', { name: /^Timers$/i })).toHaveAttribute('aria-selected', 'true');
 
+    fireEvent.click(screen.getByRole('tab', { name: /^Config$/i }));
     const roleInput = screen.getByLabelText(/^Role$/i);
     fireEvent.change(roleInput, { target: { value: 'Cynosural Alt' } });
     fireEvent.blur(roleInput);
@@ -74,17 +75,13 @@ describe('DockedPilotInspector', () => {
       'Keep liquid ozone in cargo.'
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
-    expect(screen.queryByLabelText(/^Role$/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Cynosural Alt')).toBeInTheDocument();
-
-    const nextBtn = screen.getByRole('button', { name: /Next pilot/i });
-    fireEvent.click(nextBtn);
-    expect(screen.getAllByText('Alpha Pilot').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /Next pilot/i }));
+    expect(screen.getAllByText('Alpha Pilot').length).toBeGreaterThan(1);
   });
 
-  it('switches Telemetry/Config/Scopes tabs and confirms pilot removal in live mode', async () => {
+  it('switches Timers/Config/Scopes tabs and confirms pilot removal in live mode', async () => {
     const removeSpy = vi.spyOn(CharacterService, 'removeAndReload').mockResolvedValue();
+    window.history.replaceState(null, '', '/?pilot=2001');
     useBoundStore.getState().updateCharacterStatus('2001', {
       ...DEFAULT_OFFLINE_STATUS,
       name: 'Removable Pilot',
@@ -125,49 +122,48 @@ describe('DockedPilotInspector', () => {
       expect(removeSpy).toHaveBeenCalledWith('2001');
     });
 
-    // Desktop inspector stays mounted instead of collapsing on removal
-    expect(screen.getByRole('complementary', { name: /Pilot Inspector/i })).toBeInTheDocument();
-
     removeSpy.mockRestore();
   });
 
-  it('trims whitespace-only role/note drafts and toggles desktop inspector Hide/Re-open', () => {
+  it('keeps browser storage untouched when editing preview role tags in Config tab', () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+    window.history.replaceState(null, '', '/?pilot=90000002');
+
     render(
       <CockpitProvider enableWorker={false}>
-        <TelemetryStrip />
         <DockedPilotInspector />
       </CockpitProvider>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Edit role & note/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Config$/i }));
     const roleInput = screen.getByLabelText(/^Role$/i);
     fireEvent.change(roleInput, { target: { value: '   ' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
-    expect(screen.getByText('No role tag')).toBeInTheDocument();
+    fireEvent.blur(roleInput);
+    expect(roleInput).toHaveValue('');
 
-    fireEvent.click(screen.getByRole('button', { name: /Hide pilot inspector/i }));
-    expect(screen.queryByRole('complementary', { name: /Pilot Inspector/i })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /^Inspector$/i }));
-    expect(screen.getByRole('complementary', { name: /Pilot Inspector/i })).toBeInTheDocument();
-  });
-
-  it('keeps browser storage untouched when editing preview role tags', () => {
-    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
-
-    render(
-      <CockpitProvider enableWorker={false}>
-        <DockedPilotInspector />
-      </CockpitProvider>
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /Edit role & note/i }));
-    const roleInput = screen.getByLabelText(/^Role$/i);
     fireEvent.change(roleInput, { target: { value: 'Custom Preview Role' } });
     fireEvent.blur(roleInput);
 
     expect(setItemSpy).not.toHaveBeenCalled();
     expect(useCharacterConfigStore.getState().configs).toEqual({});
     setItemSpy.mockRestore();
+  });
+
+  it('keeps drawer closed on invalid ?pilot= query and blocks background 1-3 shortcuts while open', () => {
+    window.history.replaceState(null, '', '/?pilot=999999999');
+
+    render(
+      <CockpitShell enableWorker={false}>
+        <OpsDeskView />
+      </CockpitShell>
+    );
+
+    expect(screen.queryByRole('tab', { name: /^Timers$/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kestrel Scout' }));
+    expect(screen.getByRole('tab', { name: /^Timers$/i })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: '2' });
+    expect(window.location.pathname).toBe('/');
   });
 });

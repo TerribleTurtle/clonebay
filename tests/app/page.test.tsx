@@ -18,11 +18,10 @@ vi.mock('../../src/lib/navigation', () => ({
   ),
 }));
 
-test('renders the live Ops Desk cockpit with preview strip and Trust link', () => {
+test('renders the Fleet Overview card grid with preview strip and Trust link', () => {
   render(<Home />);
-  expect(screen.getByRole('heading', { level: 1, name: /^Ops Desk$/i })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /Connect EVE SSO/i })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: /^Fleet Overview$/i })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Run live demo/i })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Zero-backend proof/i })).toHaveAttribute('href', '/trust');
-  expect(screen.getByRole('heading', { level: 2, name: /Expiry Timeline/i })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 2, name: 'Kestrel Scout' })).toBeInTheDocument();
 });

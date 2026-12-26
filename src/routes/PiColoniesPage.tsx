@@ -150,11 +150,11 @@ const PiColoniesContent: React.FC = () => {
   ];
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden">
-        <div className="shrink-0 px-5 pt-4 pb-2 border-b border-line/60 flex flex-wrap items-baseline justify-between gap-3">
-          <div className="flex flex-wrap items-baseline gap-5">
-            <h1 className="font-sans text-lg font-semibold tracking-tight text-ink-primary">
+    <div className="w-full">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        <div className="pb-3 border-b border-line/60 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-5">
+            <h1 className="font-sans text-xl font-semibold tracking-tight text-ink-primary">
               PI Colonies
             </h1>
             <div
@@ -213,7 +213,7 @@ const PiColoniesContent: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto cb-scroll px-5 py-4 space-y-6 font-mono text-xs tabular-nums">
+        <div className="space-y-6 font-mono text-xs tabular-nums">
           {visibleRows.length === 0 ? (
             <p className="font-sans text-sm text-ink-secondary text-center py-8">
               No Planetary Interaction colonies match this view.

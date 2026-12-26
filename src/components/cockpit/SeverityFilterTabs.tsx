@@ -4,7 +4,7 @@ import { useCockpit } from './useCockpit';
 
 const FILTER_OPTIONS: ReadonlyArray<{ id: FleetStatusFilter; label: string }> = [
   { id: 'all', label: 'All' },
-  { id: 'red', label: 'Red' },
+  { id: 'red', label: 'Urgent' },
   { id: 'yellow', label: 'Warn' },
   { id: 'green', label: 'OK' },
 ];
@@ -22,7 +22,7 @@ export const SeverityFilterTabs: React.FC = () => {
     <div
       role="group"
       aria-label="Filter fleet by severity"
-      className="inline-flex items-center gap-3 font-sans text-xs tabular-nums"
+      className="inline-flex flex-wrap items-center gap-1.5 font-sans text-xs tabular-nums"
     >
       {FILTER_OPTIONS.map((opt) => {
         const active = statusFilter === opt.id;
@@ -38,14 +38,14 @@ export const SeverityFilterTabs: React.FC = () => {
             type="button"
             aria-pressed={active}
             onClick={() => setStatusFilter(opt.id)}
-            className={`min-h-[32px] py-1 inline-flex items-center gap-1.5 border-b-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-none ${
+            className={`h-8 px-2.5 inline-flex items-center gap-1.5 rounded-sm border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
               active
-                ? 'border-b-accent text-ink-primary font-medium'
-                : 'border-b-transparent text-ink-secondary hover:text-ink-primary'
+                ? 'bg-panel border-control text-ink-primary font-medium'
+                : 'border-transparent text-ink-secondary hover:text-ink-primary hover:bg-panel/50'
             }`}
           >
             <span>{opt.label}</span>
-            <span className={`font-mono text-[11px] ${active ? 'text-accent' : countTone}`}>
+            <span className={`font-mono text-[11px] ${active ? 'text-ink-primary' : countTone}`}>
               {counts[opt.id]}
             </span>
           </button>

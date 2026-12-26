@@ -13,7 +13,6 @@ import { useBoundStore } from '../../store/useBoundStore';
 import { useCharacterConfigStore } from '../../store/useCharacterConfigStore';
 import { useSettingsStore, type TableDensityMode } from '../../store/useSettingsStore';
 import {
-  findNextUpExpiry,
   summarizeFleet,
   type FleetSortKey,
   type FleetStatusFilter,
@@ -26,7 +25,6 @@ import { isWorkbenchRoute, normalizePathname, resolveRouteTitle } from './cockpi
 import { CockpitContext, type CockpitContextValue } from './useCockpit';
 
 const AUTH_WARNING_TOAST_MS = 9000;
-const DESKTOP_BREAKPOINT_PX = 1024;
 const DEFAULT_DASHBOARD_TITLE = 'Clone Bay | Unofficial Multibox Command Center';
 
 interface CockpitProviderProps {
@@ -39,7 +37,6 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
   enableWorker = true,
 }) => {
   const storeCharacters = useBoundStore((state) => state.characters);
-  const storeLastPolled = useBoundStore((state) => state.lastPolled);
   const storeConfigs = useCharacterConfigStore((state) => state.configs);
   const setStoreRoleTag = useCharacterConfigStore((state) => state.setRoleTag);
   const setStoreNote = useCharacterConfigStore((state) => state.setNote);
@@ -68,8 +65,20 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
   const [explicitPilotId, setExplicitPilotId] = useState<string | null>(
     () => queryParams.get('pilot')
   );
-  const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
-  const [desktopInspectorOpen, setDesktopInspectorOpen] = useState(true);
+  const [inspectorRequested, setInspectorRequested] = useState<boolean>(
+    () => Boolean(queryParams.get('pilot'))
+  );
+  const [prevUrlPilot, setPrevUrlPilot] = useState<string | null>(() => queryParams.get('pilot'));
+  const urlPilot = queryParams.get('pilot');
+  if (urlPilot !== prevUrlPilot) {
+    setPrevUrlPilot(urlPilot);
+    if (urlPilot) {
+      setExplicitPilotId(urlPilot);
+      setInspectorRequested(true);
+    } else {
+      setInspectorRequested(false);
+    }
+  }
 
   useEsiWorkerManager(enableWorker);
 
@@ -106,7 +115,6 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
     if (!isPreviewMode || !previewSnapshot) return storeConfigs;
     return { ...previewSnapshot.configs, ...previewConfigEdits };
   }, [isPreviewMode, previewSnapshot, previewConfigEdits, storeConfigs]);
-  const lastPolled = isPreviewMode && previewSnapshot ? previewSnapshot.lastPolled : storeLastPolled;
 
   const { pilots, totals } = useMemo(
     () => summarizeFleet(characters, configs, walletRed, walletYellow, sortBy),
@@ -130,31 +138,30 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
 
   const nowMs = useNowMs(pilots.length > 0);
   const totalSp = useMemo(() => calculateFleetTotalSp(characters), [characters]);
-  const nextUp = useMemo(() => findNextUpExpiry(pilots, nowMs), [pilots, nowMs]);
+
+  const hasValidExplicitPilot = Boolean(explicitPilotId && explicitPilotId in characters);
+  const inspectorOpen = inspectorRequested && hasValidExplicitPilot;
 
   const selectedPilotId = useMemo(() => {
-    if (explicitPilotId && explicitPilotId in characters) return explicitPilotId;
+    if (hasValidExplicitPilot) return explicitPilotId;
     return filteredPilots[0]?.characterId ?? pilots[0]?.characterId ?? null;
-  }, [explicitPilotId, characters, filteredPilots, pilots]);
+  }, [hasValidExplicitPilot, explicitPilotId, filteredPilots, pilots]);
 
-  const selectPilot = useCallback((charId: string, revealInspector = false) => {
+  const selectPilot = useCallback((charId: string, openDrawer = false) => {
     setExplicitPilotId(charId);
-    if (!revealInspector) return;
-    const isDesktop =
-      typeof window !== 'undefined' && window.innerWidth >= DESKTOP_BREAKPOINT_PX;
-    if (isDesktop) {
-      setDesktopInspectorOpen(true);
-    } else {
-      setMobileInspectorOpen(true);
+    if (openDrawer) {
+      setInspectorRequested(true);
     }
   }, []);
 
-  const closeMobileInspector = useCallback(() => setMobileInspectorOpen(false), []);
+  const closeInspector = useCallback(() => {
+    setInspectorRequested(false);
+  }, []);
 
   const toggleMockMode = useCallback(async () => {
     try {
       setExplicitPilotId(null);
-      setMobileInspectorOpen(false);
+      setInspectorRequested(false);
       setStatusFilter('all');
       setSearchQuery('');
       await CharacterService.toggleMockMode(isMockMode);
@@ -229,7 +236,7 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
     if (!isWorkbenchRoute(pathname) || (isMockMode && pilots.length === 0)) return;
     const nextParams = new URLSearchParams();
     if (statusFilter !== 'all') nextParams.set('filter', statusFilter);
-    if (explicitPilotId && explicitPilotId in characters) {
+    if (inspectorOpen && explicitPilotId && explicitPilotId in characters) {
       nextParams.set('pilot', explicitPilotId);
     }
     const nextSearch = nextParams.toString();
@@ -237,7 +244,7 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
     if (nextSearch !== currentSearch) {
       router.replace(nextSearch ? `${pathname}?${nextSearch}` : pathname);
     }
-  }, [pathname, isMockMode, pilots.length, statusFilter, explicitPilotId, characters, queryParams, router]);
+  }, [pathname, isMockMode, pilots.length, statusFilter, inspectorOpen, explicitPilotId, characters, queryParams, router]);
 
   useEffect(() => {
     if (!isWorkbenchRoute(pathname) || isPreviewMode) return;
@@ -263,8 +270,6 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
       filteredPilots,
       totals,
       totalSp,
-      nextUp,
-      lastPolled,
       nowMs,
       statusFilter,
       setStatusFilter,
@@ -276,11 +281,9 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
       setSearchQuery,
       searchInputRef,
       selectedPilotId,
-      mobileInspectorOpen,
-      desktopInspectorOpen,
-      setDesktopInspectorOpen,
+      inspectorOpen,
       selectPilot,
-      closeMobileInspector,
+      closeInspector,
       toggleMockMode,
       refreshFleet,
       addPilot,
@@ -297,8 +300,6 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
       filteredPilots,
       totals,
       totalSp,
-      nextUp,
-      lastPolled,
       nowMs,
       statusFilter,
       sortBy,
@@ -307,10 +308,9 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
       setTableDensity,
       searchQuery,
       selectedPilotId,
-      mobileInspectorOpen,
-      desktopInspectorOpen,
+      inspectorOpen,
       selectPilot,
-      closeMobileInspector,
+      closeInspector,
       toggleMockMode,
       refreshFleet,
       addPilot,

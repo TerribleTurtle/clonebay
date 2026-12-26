@@ -39,11 +39,11 @@ const IndustrySkillsContent: React.FC = () => {
   );
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden">
-        <div className="shrink-0 px-5 pt-4 pb-2.5 border-b border-line/60 flex flex-wrap items-baseline justify-between gap-3 font-mono text-xs tabular-nums">
-          <div className="flex flex-wrap items-baseline gap-5">
-            <h1 className="font-sans text-lg font-semibold tracking-tight text-ink-primary">
+    <div className="w-full">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        <div className="pb-3 border-b border-line/60 flex flex-wrap items-center justify-between gap-3 font-mono text-xs tabular-nums">
+          <div className="flex flex-wrap items-center gap-5">
+            <h1 className="font-sans text-xl font-semibold tracking-tight text-ink-primary">
               Industry &amp; Skills
             </h1>
             <div className="flex flex-wrap items-center gap-4 font-sans text-xs text-ink-secondary">
@@ -89,7 +89,7 @@ const IndustrySkillsContent: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto cb-scroll px-5 py-4 space-y-6 font-mono text-xs tabular-nums">
+        <div className="space-y-6 font-mono text-xs tabular-nums">
           {board.idleSlotAlerts.length > 0 && (
             <section aria-label="Idle industry slot alerts" className="space-y-1">
               <div className="flex items-baseline gap-2 border-b border-line/60 pb-1.5">

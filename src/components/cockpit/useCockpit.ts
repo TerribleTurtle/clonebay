@@ -6,7 +6,6 @@ import type {
   FleetSortKey,
   FleetStatusFilter,
   FleetSummaryTotals,
-  NextUpExpiry,
   PilotSummary,
 } from '../../utils/fleetSummary';
 
@@ -20,8 +19,6 @@ export interface CockpitContextValue {
   readonly filteredPilots: readonly PilotSummary[];
   readonly totals: FleetSummaryTotals;
   readonly totalSp: number;
-  readonly nextUp: NextUpExpiry | null;
-  readonly lastPolled: number | null;
   readonly nowMs: number;
   readonly statusFilter: FleetStatusFilter;
   readonly setStatusFilter: (next: FleetStatusFilter) => void;
@@ -33,11 +30,9 @@ export interface CockpitContextValue {
   readonly setSearchQuery: (next: string) => void;
   readonly searchInputRef: React.RefObject<HTMLInputElement | null>;
   readonly selectedPilotId: string | null;
-  readonly mobileInspectorOpen: boolean;
-  readonly desktopInspectorOpen: boolean;
-  readonly setDesktopInspectorOpen: (open: boolean) => void;
-  readonly selectPilot: (charId: string, openMobileSheet?: boolean) => void;
-  readonly closeMobileInspector: () => void;
+  readonly inspectorOpen: boolean;
+  readonly selectPilot: (charId: string, openDrawer?: boolean) => void;
+  readonly closeInspector: () => void;
   readonly toggleMockMode: () => Promise<void>;
   readonly refreshFleet: () => void;
   readonly addPilot: () => void;

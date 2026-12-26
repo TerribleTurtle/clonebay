@@ -50,8 +50,8 @@ describe('PiColoniesPage', () => {
       </CockpitShell>
     );
 
-    const redBtn = screen.getByRole('button', { name: /^Red\s*2$/i });
-    expect(redBtn).toHaveAttribute('aria-pressed', 'true');
+    const urgentBtn = screen.getByRole('button', { name: /^Urgent\s*2$/i });
+    expect(urgentBtn).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('heading', { level: 2, name: /Healthy/i })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^All\s*6$/i }));

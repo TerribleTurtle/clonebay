@@ -1,15 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Link } from '../../lib/navigation';
-import {
-  buildActionQueue,
-  buildTimelineEvents,
-  TIMELINE_WINDOW_24H,
-  type TimelineWindowHours,
-} from '../../utils/fleetWorkbench';
-import { ActionQueue } from './ActionQueue';
+import { formatCompactIsk, formatCompactSp } from '../../utils/formatters';
 import { DockedPilotInspector } from './DockedPilotInspector';
-import { ExpiryTimeline } from './ExpiryTimeline';
 import { OnboardingDock } from './OnboardingDock';
+import { PilotOverviewCard } from './PilotOverviewCard';
 import { SeverityFilterTabs } from './SeverityFilterTabs';
 import { useCockpit } from './useCockpit';
 
@@ -19,6 +13,8 @@ export const OpsDeskView: React.FC = () => {
     configs,
     pilots,
     filteredPilots,
+    totals,
+    totalSp,
     isMockMode,
     isPreviewMode,
     nowMs,
@@ -27,12 +23,10 @@ export const OpsDeskView: React.FC = () => {
     searchQuery,
     setSearchQuery,
     selectedPilotId,
+    inspectorOpen,
     selectPilot,
     toggleMockMode,
-    addPilot,
   } = useCockpit();
-
-  const [windowHours, setWindowHours] = useState<TimelineWindowHours>(TIMELINE_WINDOW_24H);
 
   const expiredPilots = useMemo(
     () =>
@@ -42,52 +36,59 @@ export const OpsDeskView: React.FC = () => {
     [isMockMode, isPreviewMode, pilots, characters]
   );
 
-  const timelineView = useMemo(
-    () => buildTimelineEvents(filteredPilots, characters, configs, nowMs, windowHours),
-    [filteredPilots, characters, configs, nowMs, windowHours]
-  );
-
-  const actionGroups = useMemo(
-    () => buildActionQueue(filteredPilots, characters, configs, nowMs),
-    [filteredPilots, characters, configs, nowMs]
-  );
-
   const hasActiveFilters = statusFilter !== 'all' || searchQuery.trim().length > 0;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden">
-        {isPreviewMode && (
-          <OnboardingDock
-            onConnect={addPilot}
-            onStartDemo={() => {
-              void toggleMockMode();
-            }}
-          />
-        )}
+    <div className="w-full">
+      {isPreviewMode && (
+        <OnboardingDock
+          onStartDemo={() => {
+            void toggleMockMode();
+          }}
+        />
+      )}
 
-        <div className="shrink-0 px-5 pt-4 pb-2 flex flex-wrap items-baseline justify-between gap-3 border-b border-line/60">
-          <h1 className="font-sans text-lg font-semibold tracking-tight text-ink-primary">
-            Ops Desk
-          </h1>
-          <SeverityFilterTabs />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <h1 className="font-sans text-xl font-semibold tracking-tight text-ink-primary">
+              Fleet Overview
+            </h1>
+            <SeverityFilterTabs />
+          </div>
+
+          <div className="font-mono text-xs text-ink-secondary tabular-nums flex items-center gap-2">
+            <span>
+              <strong className="text-ink-primary font-medium">
+                {formatCompactIsk(totals.totalIsk)}
+              </strong>{' '}
+              ISK
+            </span>
+            <span aria-hidden="true" className="text-ink-muted">
+              ·
+            </span>
+            <span>
+              <strong className="text-ink-primary font-medium">{formatCompactSp(totalSp)}</strong>{' '}
+              SP
+            </span>
+          </div>
         </div>
 
         {expiredPilots.length > 0 && (
           <section
             aria-label="Pilots requiring re-authentication"
-            className="shrink-0 border-b border-status-yellow/40 bg-status-yellow/10 px-5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+            className="border border-status-yellow/40 bg-status-yellow/10 rounded-sm px-4 py-3 flex flex-wrap items-center justify-between gap-3"
           >
             <div>
               <p className="font-sans text-xs font-medium text-status-yellow">
                 {expiredPilots.length}{' '}
                 {expiredPilots.length === 1 ? 'pilot needs' : 'pilots need'} EVE SSO Re-Auth
               </p>
-              <p className="font-sans text-xs text-ink-secondary">
+              <p className="font-sans text-xs text-ink-secondary mt-0.5">
                 Use Switch Account on CCP&apos;s screen if a pilot belongs to another EVE account.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-3">
               {expiredPilots.map((pilot) => (
                 <Link
                   key={pilot.characterId}
@@ -103,33 +104,51 @@ export const OpsDeskView: React.FC = () => {
 
         {isMockMode && pilots.length === 0 ? (
           <div
-            className="flex-1 flex items-center justify-center p-6 font-mono text-xs text-ink-secondary"
+            className="py-16 text-center font-mono text-xs text-ink-secondary"
             role="status"
             aria-live="polite"
           >
             Loading Demo Fleet...
           </div>
-        ) : (
-          <div className="flex-1 min-h-0 flex flex-col lg:overflow-y-auto cb-scroll">
-            <ExpiryTimeline
-              view={timelineView}
-              nowMs={nowMs}
-              selectedPilotId={selectedPilotId}
-              onWindowChange={setWindowHours}
-              onSelectEvent={(ev) => selectPilot(ev.characterId, true)}
-            />
-            <ActionQueue
-              groups={actionGroups}
-              nowMs={nowMs}
-              selectedPilotId={selectedPilotId}
-              hasActiveFilters={hasActiveFilters}
-              onSelectPilot={(id) => selectPilot(id, true)}
-              onClearFilters={() => {
-                setStatusFilter('all');
-                setSearchQuery('');
-              }}
-            />
+        ) : filteredPilots.length === 0 ? (
+          <div className="py-16 text-center space-y-3 border border-line/60 bg-panel/40 rounded-sm">
+            <p className="font-sans text-sm text-ink-secondary">
+              No pilots match the current filter.
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('all');
+                  setSearchQuery('');
+                }}
+                className="font-sans text-xs font-medium text-accent hover:text-accent-hover underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
+        ) : (
+          <section aria-label="Pilot status cards">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {filteredPilots.map((pilot) => {
+                const status = characters[pilot.characterId];
+                if (!status) return null;
+                return (
+                  <PilotOverviewCard
+                    key={pilot.characterId}
+                    pilot={pilot}
+                    status={status}
+                    config={configs[pilot.characterId]}
+                    nowMs={nowMs}
+                    isMockOrPreview={isMockMode || isPreviewMode}
+                    isSelected={inspectorOpen && pilot.characterId === selectedPilotId}
+                    onSelect={(id) => selectPilot(id, true)}
+                  />
+                );
+              })}
+            </div>
+          </section>
         )}
       </div>
 
