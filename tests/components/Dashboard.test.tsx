@@ -155,7 +155,7 @@ describe('Dashboard', () => {
 
     // Next Up ticker opens drawer directly
     fireEvent.click(screen.getByRole('button', { name: /Next Up.*Table Pilot/i }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Table Pilot' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Close pilot details/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Close pilot details/i }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Table' }));
@@ -163,10 +163,10 @@ describe('Dashboard', () => {
     expect(screen.getByRole('button', { name: 'Triage' })).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: /^Inspect$/i }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Table Pilot' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Table Pilot' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Close pilot details/i }));
-    expect(screen.queryByRole('heading', { level: 1, name: 'Table Pilot' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Close pilot details/i })).not.toBeInTheDocument();
   });
 
   it('toggles Demo Fleet in-place without reloading the page', async () => {

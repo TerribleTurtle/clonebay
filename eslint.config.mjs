@@ -338,7 +338,6 @@ const eslintConfig = defineConfig([
   },
   {
     files: [
-      "src/components/ui/ThresholdsTab.tsx",
       "src/routes/AuthLoginPage.tsx",
     ],
     rules: {

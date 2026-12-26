@@ -1,6 +1,7 @@
 import React from 'react';
-import type { CharacterStatus, IndyTimerEntry, PiTimerEntry } from '../../schemas/storage';
+import type { CharacterStatus, IndyTimerEntry, PiTimerEntry, StatusLight } from '../../schemas/storage';
 import { formatActivityName, formatLiveCountdown } from '../../utils/formatters';
+import { StatusGlyph, type StatusGlyphLevel } from './StatusGlyph';
 
 export interface DrawerTimersSectionProps {
   status: CharacterStatus;
@@ -13,12 +14,19 @@ export interface DrawerTimersSectionProps {
   nowMs: number;
 }
 
-const TIMER_BADGE_STYLE = {
+const TIMER_BADGE_STYLE: Readonly<Record<StatusLight, string>> = {
   Green: 'border-status-green/50 bg-status-green/10 text-status-green',
-  Yellow: 'border-status-yellow/50 bg-status-yellow/10 text-status-yellow',
+  Yellow: 'border-status-yellow/60 bg-status-yellow/10 text-status-yellow',
   Red: 'border-status-red/60 bg-status-red/10 text-status-red',
-  Offline: 'border-eve-border bg-eve-void text-zinc-500',
-} as const;
+  Offline: 'border-line bg-canvas text-ink-muted',
+};
+
+function toGlyph(light: StatusLight): StatusGlyphLevel {
+  if (light === 'Red') return 'red';
+  if (light === 'Yellow') return 'yellow';
+  if (light === 'Green') return 'green';
+  return 'offline';
+}
 
 export const DrawerTimersSection: React.FC<DrawerTimersSectionProps> = ({
   status,
@@ -31,57 +39,55 @@ export const DrawerTimersSection: React.FC<DrawerTimersSectionProps> = ({
   nowMs,
 }) => {
   const activeSkillCountdown =
-    activeSkillFinishAt !== undefined
-      ? formatLiveCountdown(activeSkillFinishAt, nowMs)
-      : null;
+    activeSkillFinishAt !== undefined ? formatLiveCountdown(activeSkillFinishAt, nowMs) : null;
   const queueCountdown =
     queueFinishAt !== undefined ? formatLiveCountdown(queueFinishAt, nowMs) : null;
 
   return (
-    <>
-      {/* Skill Queue */}
+    <div className="space-y-4">
       <section aria-label="Skill queue countdowns" className="space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
             Skill Queue
-          </h2>
+          </h3>
           <span
-            className={`px-2 py-0.5 text-[10px] border uppercase ${TIMER_BADGE_STYLE[status.skills]}`}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] border rounded-sm uppercase ${TIMER_BADGE_STYLE[status.skills]}`}
           >
-            {status.skills}
+            <StatusGlyph status={toGlyph(status.skills)} size="sm" />
+            <span>{status.skills}</span>
           </span>
         </div>
-        <div className="border border-eve-border bg-eve-panel p-3 space-y-2">
+        <div className="border border-line bg-panel p-3 space-y-2 rounded-sm">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-sans text-sm text-zinc-100 truncate">
+            <span className="font-sans text-sm text-ink-primary truncate">
               {status.skillsContext?.activeSkill || 'No active skill'}
             </span>
-            <span className="text-status-cyan font-semibold shrink-0">
+            <span className="text-accent font-semibold shrink-0 tabular-nums">
               {activeSkillCountdown ?? 'Idle'}
             </span>
           </div>
           {queueCountdown && (
-            <div className="flex items-center justify-between text-[11px] text-zinc-400 border-t border-eve-border pt-2">
+            <div className="flex items-center justify-between text-[11px] text-ink-secondary border-t border-line pt-2 tabular-nums">
               <span>Total Queue Remaining</span>
-              <span className="text-zinc-200">{queueCountdown}</span>
+              <span className="text-ink-primary">{queueCountdown}</span>
             </div>
           )}
         </div>
       </section>
 
-      {/* Planetary Interaction */}
       <section aria-label="Planetary interaction timers" className="space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
             Planetary Interaction
-          </h2>
+          </h3>
           <span
-            className={`px-2 py-0.5 text-[10px] border uppercase ${TIMER_BADGE_STYLE[status.pi]}`}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] border rounded-sm uppercase ${TIMER_BADGE_STYLE[status.pi]}`}
           >
-            {status.pi}
+            <StatusGlyph status={toGlyph(status.pi)} size="sm" />
+            <span>{status.pi}</span>
           </span>
         </div>
-        <div className="border border-eve-border bg-eve-panel divide-y divide-eve-border">
+        <div className="border border-line bg-panel divide-y divide-line rounded-sm">
           {piTimers && piTimers.length > 0 ? (
             piTimers.map((entry, index) => {
               const isExpired = entry.expiresAt === null || entry.expiresAt <= nowMs;
@@ -91,15 +97,15 @@ export const DrawerTimersSection: React.FC<DrawerTimersSectionProps> = ({
                   className="p-2.5 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <p className="font-sans text-xs text-zinc-100 truncate">
+                    <p className="font-sans text-xs text-ink-primary truncate">
                       {entry.systemName} - {entry.planetName}
                     </p>
                     {entry.planetType && (
-                      <p className="text-[11px] text-zinc-500 capitalize">{entry.planetType}</p>
+                      <p className="text-[11px] text-ink-muted capitalize">{entry.planetType}</p>
                     )}
                   </div>
                   <span
-                    className={`shrink-0 px-2 py-0.5 border text-[11px] font-semibold ${TIMER_BADGE_STYLE[entry.status]}`}
+                    className={`shrink-0 px-2 py-0.5 border rounded-sm text-[11px] font-semibold tabular-nums ${TIMER_BADGE_STYLE[entry.status]}`}
                   >
                     {isExpired ? 'Expired' : formatLiveCountdown(entry.expiresAt, nowMs)}
                   </span>
@@ -108,47 +114,47 @@ export const DrawerTimersSection: React.FC<DrawerTimersSectionProps> = ({
             })
           ) : piAlerts && piAlerts.length > 0 ? (
             piAlerts.map((line, index) => (
-              <div key={index} className="p-2.5 font-sans text-xs text-zinc-300">
+              <div key={index} className="p-2.5 font-sans text-xs text-ink-secondary">
                 {line}
               </div>
             ))
           ) : (
-            <div className="p-2.5 font-sans text-xs text-zinc-500">
+            <div className="p-2.5 font-sans text-xs text-ink-muted">
               No active PI extractors detected.
             </div>
           )}
         </div>
       </section>
 
-      {/* Industry Jobs */}
       <section aria-label="Industry job timers" className="space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
             Industry Jobs
-          </h2>
+          </h3>
           <span
-            className={`px-2 py-0.5 text-[10px] border uppercase ${TIMER_BADGE_STYLE[status.industry]}`}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] border rounded-sm uppercase ${TIMER_BADGE_STYLE[status.industry]}`}
           >
-            {status.industry}
+            <StatusGlyph status={toGlyph(status.industry)} size="sm" />
+            <span>{status.industry}</span>
           </span>
         </div>
-        <div className="border border-eve-border bg-eve-panel divide-y divide-eve-border">
+        <div className="border border-line bg-panel divide-y divide-line rounded-sm">
           {indyTimers && indyTimers.length > 0 ? (
             indyTimers.map((job) => {
               const isReady = job.jobStatus === 'ready' || job.endAt <= nowMs;
               return (
                 <div key={job.jobId} className="p-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-sans text-xs text-zinc-100 truncate">
-                      {job.blueprintName} <span className="text-zinc-400">x{job.runs}</span>
+                    <p className="font-sans text-xs text-ink-primary truncate">
+                      {job.blueprintName} <span className="text-ink-secondary">x{job.runs}</span>
                     </p>
-                    <p className="text-[11px] text-zinc-500 truncate">
+                    <p className="text-[11px] text-ink-muted truncate">
                       {formatActivityName(job.activityId)}
                       {job.locationName ? ` · ${job.locationName}` : ''}
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 px-2 py-0.5 border text-[11px] font-semibold ${TIMER_BADGE_STYLE[job.status]}`}
+                    className={`shrink-0 px-2 py-0.5 border rounded-sm text-[11px] font-semibold tabular-nums ${TIMER_BADGE_STYLE[job.status]}`}
                   >
                     {isReady ? 'Ready' : formatLiveCountdown(job.endAt, nowMs)}
                   </span>
@@ -157,15 +163,15 @@ export const DrawerTimersSection: React.FC<DrawerTimersSectionProps> = ({
             })
           ) : indyAlerts && indyAlerts.length > 0 ? (
             indyAlerts.map((line, index) => (
-              <div key={index} className="p-2.5 font-sans text-xs text-zinc-300">
+              <div key={index} className="p-2.5 font-sans text-xs text-ink-secondary">
                 {line}
               </div>
             ))
           ) : (
-            <div className="p-2.5 font-sans text-xs text-zinc-500">No active industry jobs.</div>
+            <div className="p-2.5 font-sans text-xs text-ink-muted">No active industry jobs.</div>
           )}
         </div>
       </section>
-    </>
+    </div>
   );
 };

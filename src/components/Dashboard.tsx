@@ -302,6 +302,9 @@ export const Dashboard: React.FC = () => {
 
       <PilotDetailDrawer
         characterId={activeDrawerId}
+        pilotIds={filteredPilots.map((pilot) => pilot.characterId)}
+        onSelectPilot={setSelectedCharacterId}
+        onRemovePilot={(removedId) => CharacterService.removeAndReload(removedId)}
         onClose={() => setSelectedCharacterId(null)}
       />
     </div>
