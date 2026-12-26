@@ -73,7 +73,7 @@ Clone Bay has no backend server, user accounts, central token database, or analy
 - Client-side storage stays in your browser:
   - `eve_auth_tokens` (IndexedDB): Access and refresh tokens plus granted scope lists stored locally as plain JSON and isolated by the browser's Same-Origin Policy (no application-level encryption).
   - ESI, name, SDE, and notification caches (IndexedDB): Cached `GET` ESI responses keyed by full URL, `eve_name_cache`, `sde_system_*`, and `eve_notifications_<characterId>` (legacy `eve_wallet_journal_<characterId>` entries are no longer fetched and are purged on pilot removal or wipe).
-  - Local preferences & cached dashboard state (`localStorage`): `clonebay-settings`, `clonebay-storage`, `eve-character-config-storage`, `eve-log-store` (with automatic token/JWT redaction), and `eve_mock_mode`. Persisted envelopes, IndexedDB records, and Web Worker messages are validated with strict Zod schemas at runtime. Demo Fleet / Mock Mode suppresses live `clonebay-storage` writes and isolates name/ESI lookups.
+  - Local preferences & cached dashboard state (`localStorage`): `clonebay-settings`, `clonebay-storage`, `eve-character-config-storage` (per-pilot visibility, overrides, role tags, and notes), `eve-log-store` (with automatic token/JWT redaction), and `eve_mock_mode`. Persisted envelopes, IndexedDB records, and Web Worker messages are validated with strict Zod schemas at runtime. Preview mode writes nothing to browser storage, and Demo Worker mode suppresses live `clonebay-storage` writes and isolates name/ESI lookups.
   - Ephemeral PKCE parameters (`sessionStorage`): `oauth_state` and `code_verifier`, purged alongside callback URL query parameters as soon as login completes or fails.
 - Per-pilot removal & full local kill-switch: Removing a pilot purges that character's tokens, caches, orphaned structure caches, config, and logs across open tabs. Full local wipes on `/trust` and `/settings` stop polling, cancel pending persistence writes, reset all in-memory stores, and clear `IndexedDB`, `localStorage`, and `sessionStorage` across open tabs. You can also revoke tokens on CCP's side anytime via [developers.eveonline.com/authorized-apps](https://developers.eveonline.com/authorized-apps).
 - Zero telemetry: No Google Analytics, Sentry, tracking scripts, or tracking cookies.
@@ -86,7 +86,7 @@ You can verify all of this in 30 seconds on [/trust](https://clonebay.terribletu
 
 AI coding tools write most of the code; I own the product design, EVE domain choices, security boundaries, testing, and ongoing maintenance.
 
-Rather than asking anyone to take that on faith, the architecture is designed to keep the trust surface small and verifiable: no backend server to store or leak tokens, a browser-enforced `script-src 'self'` CSP locking network egress to CCP only, minimal opt-in OAuth scopes, MIT-licensed source code in this repository, and 480+ automated tests plus dist/CSP verification running in CI.
+Rather than asking anyone to take that on faith, the architecture is designed to keep the trust surface small and verifiable: no backend server to store or leak tokens, a browser-enforced `script-src 'self'` CSP locking network egress to CCP only, minimal opt-in OAuth scopes, MIT-licensed source code in this repository, and 470+ automated tests plus dist/CSP verification running in CI.
 
 ---
 
