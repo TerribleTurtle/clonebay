@@ -46,6 +46,42 @@ describe('App SPA client routing, trailing slashes, metadata & zodCspConfig boot
         expectedRobots: null,
       },
       {
+        url: '/fleet',
+        heading: /^Fleet Matrix$/i,
+        expectedTitle: 'Fleet Matrix | Clone Bay (Unofficial)',
+        expectedRobots: null,
+      },
+      {
+        url: '/fleet/',
+        heading: /^Fleet Matrix$/i,
+        expectedTitle: 'Fleet Matrix | Clone Bay (Unofficial)',
+        expectedRobots: null,
+      },
+      {
+        url: '/pi',
+        heading: /^PI Colonies$/i,
+        expectedTitle: 'PI Colonies | Clone Bay (Unofficial)',
+        expectedRobots: null,
+      },
+      {
+        url: '/pi/',
+        heading: /^PI Colonies$/i,
+        expectedTitle: 'PI Colonies | Clone Bay (Unofficial)',
+        expectedRobots: null,
+      },
+      {
+        url: '/industry',
+        heading: /^Industry & Skills$/i,
+        expectedTitle: 'Industry & Skills | Clone Bay (Unofficial)',
+        expectedRobots: null,
+      },
+      {
+        url: '/industry/',
+        heading: /^Industry & Skills$/i,
+        expectedTitle: 'Industry & Skills | Clone Bay (Unofficial)',
+        expectedRobots: null,
+      },
+      {
         url: '/trust',
         heading: /Trust & Legal Protocol/i,
         expectedTitle: 'Trust & Legal | Clone Bay (Unofficial)',

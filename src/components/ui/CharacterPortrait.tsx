@@ -6,6 +6,7 @@ interface CharacterPortraitProps {
   characterId: string | number;
   characterName: string;
   isMockMode?: boolean;
+  size?: 'sm' | 'md';
 }
 
 function getInitials(name: string): string {
@@ -30,16 +31,18 @@ export function CharacterPortrait({
   characterId,
   characterName,
   isMockMode = false,
+  size = 'md',
 }: CharacterPortraitProps) {
   const normalizedId = String(characterId).trim();
   const isNumericId = NUMERIC_CHARACTER_ID_REGEX.test(normalizedId);
+  const boxClass = size === 'sm' ? 'w-11 h-11 text-sm' : 'w-16 h-16 sm:w-20 sm:h-20 text-lg sm:text-xl';
 
   if (isMockMode || !isNumericId) {
     return (
       <div
         role="img"
         aria-label={`${characterName} portrait`}
-        className="w-16 h-16 sm:w-20 sm:h-20 border border-line bg-elevated shrink-0 flex items-center justify-center font-mono font-semibold text-lg sm:text-xl text-ink-secondary tracking-wider select-none rounded-none"
+        className={`${boxClass} border border-line bg-elevated shrink-0 flex items-center justify-center font-mono font-semibold text-ink-secondary tracking-wider select-none rounded-none`}
       >
         {getInitials(characterName)}
       </div>
@@ -47,7 +50,7 @@ export function CharacterPortrait({
   }
 
   return (
-    <div className="w-16 h-16 sm:w-20 sm:h-20 border border-line bg-elevated shrink-0 rounded-none overflow-hidden">
+    <div className={`${boxClass} border border-line bg-elevated shrink-0 rounded-none overflow-hidden`}>
       <img
         src={`https://images.evetech.net/characters/${normalizedId}/portrait?size=128`}
         alt={`${characterName} portrait`}

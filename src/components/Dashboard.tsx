@@ -19,6 +19,7 @@ import { CommandBar } from './CommandBar';
 import { OnboardingHero } from './OnboardingHero';
 import { PilotDetailDrawer } from './PilotDetailDrawer';
 import { PilotTable } from './PilotTable';
+import { useOptionalCockpit } from './cockpit/useCockpit';
 import { Button } from './ui/Button';
 
 const DEFAULT_DASHBOARD_TITLE = 'Clone Bay | Unofficial Multibox Command Center';
@@ -68,7 +69,8 @@ export const Dashboard: React.FC = () => {
     () => queryParams.get('pilot')
   );
 
-  useEsiWorkerManager();
+  const cockpit = useOptionalCockpit();
+  useEsiWorkerManager(!cockpit?.isInsideCockpit);
 
   // Apply one-time URL overrides for view/sort on mount
   const initializedFromUrlRef = useRef(false);

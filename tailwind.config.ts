@@ -25,7 +25,9 @@ const config: Config = {
         mono: ["var(--font-jetbrains-mono)", "monospace"],
       },
       colors: {
+        rail: "rgb(var(--surface-rail) / <alpha-value>)",
         canvas: "rgb(var(--surface-canvas) / <alpha-value>)",
+        bay: "rgb(var(--surface-bay) / <alpha-value>)",
         panel: "rgb(var(--surface-panel) / <alpha-value>)",
         elevated: "rgb(var(--surface-elevated) / <alpha-value>)",
         line: "rgb(var(--border-subtle) / <alpha-value>)",

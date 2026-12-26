@@ -7,12 +7,18 @@
   --font-inter: "Inter Variable", sans-serif;
   --font-jetbrains-mono: "JetBrains Mono Variable", monospace;
 
-  /* Matte Carbon Surfaces */
+  /* Matte Carbon & EVE NeoCom Instrument Surfaces */
+  --surface-rail: 13 15 18;
   --surface-canvas: 17 19 22;
+  --surface-bay: 20 23 28;
   --surface-panel: 25 28 33;
   --surface-elevated: 34 38 46;
   --border-subtle: 43 48 59;
   --border-control: 69 77 94;
+
+  /* Scrollbar Tokens (>= 3:1 contrast against canvas for WCAG 1.4.11) */
+  --scrollbar-thumb: rgb(88 98 118);
+  --scrollbar-track: rgb(17 19 22);
 
   /* Bone-Ivory & Neutral Ink (WCAG 2.1 AA/AAA) */
   --ink-primary: 240 237 230;
@@ -40,6 +46,73 @@
     background-color: rgb(var(--surface-canvas));
     color: rgb(var(--ink-primary));
   }
+}
+
+/* Thin tactical scrollbars (Modern Web Guidance standard + WebKit fallback) */
+.cb-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  .cb-scroll {
+    scrollbar-width: auto;
+  }
+
+  .cb-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .cb-scroll::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+  }
+
+  .cb-scroll::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+/* Corner reticle accent for active instrument panels */
+.cb-reticle {
+  position: relative;
+}
+
+.cb-reticle::before,
+.cb-reticle::after {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  pointer-events: none;
+}
+
+.cb-reticle::before {
+  top: -1px;
+  left: -1px;
+  border-top: 1px solid rgb(var(--accent-interactive) / 0.7);
+  border-left: 1px solid rgb(var(--accent-interactive) / 0.7);
+}
+
+.cb-reticle::after {
+  right: -1px;
+  bottom: -1px;
+  border-right: 1px solid rgb(var(--accent-interactive) / 0.7);
+  border-bottom: 1px solid rgb(var(--accent-interactive) / 0.7);
+}
+
+/* Horizontal depletion bar for PI extractors & skill timers */
+.cb-depletion-track {
+  position: relative;
+  height: 5px;
+  width: 100%;
+  background-color: rgb(var(--surface-elevated));
+  overflow: hidden;
+}
+
+.cb-depletion-fill {
+  height: 100%;
+  transition: width 180ms var(--ease-out);
 }
 
 /* Native <dialog> scroll containment (Modern Web Guidance) */
@@ -171,7 +244,8 @@ dialog.cb-drawer[open] {
     transition-duration: 100ms;
   }
 
-  .cb-tooltip-content {
+  .cb-tooltip-content,
+  .cb-depletion-fill {
     transition-duration: 100ms;
   }
 }
