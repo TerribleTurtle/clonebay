@@ -10,6 +10,7 @@ import { ActionQueue } from './ActionQueue';
 import { DockedPilotInspector } from './DockedPilotInspector';
 import { ExpiryTimeline } from './ExpiryTimeline';
 import { OnboardingDock } from './OnboardingDock';
+import { SeverityFilterTabs } from './SeverityFilterTabs';
 import { useCockpit } from './useCockpit';
 
 export const OpsDeskView: React.FC = () => {
@@ -56,15 +57,6 @@ export const OpsDeskView: React.FC = () => {
   return (
     <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
       <div className="flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden">
-        <div className="shrink-0 border-b border-line bg-bay px-4 py-2 flex items-center justify-between gap-2">
-          <h1 className="font-sans text-base font-semibold tracking-tight text-ink-primary">
-            Ops Desk
-          </h1>
-          <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-            {filteredPilots.length} pilots tracked
-          </span>
-        </div>
-
         {isPreviewMode && (
           <OnboardingDock
             onConnect={addPilot}
@@ -74,13 +66,20 @@ export const OpsDeskView: React.FC = () => {
           />
         )}
 
+        <div className="shrink-0 px-5 pt-4 pb-2 flex flex-wrap items-baseline justify-between gap-3 border-b border-line/60">
+          <h1 className="font-sans text-lg font-semibold tracking-tight text-ink-primary">
+            Ops Desk
+          </h1>
+          <SeverityFilterTabs />
+        </div>
+
         {expiredPilots.length > 0 && (
           <section
             aria-label="Pilots requiring re-authentication"
-            className="shrink-0 border-b border-status-yellow/60 bg-status-yellow/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2"
+            className="shrink-0 border-b border-status-yellow/40 bg-status-yellow/10 px-5 py-2.5 flex flex-wrap items-center justify-between gap-2"
           >
             <div>
-              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-status-yellow">
+              <p className="font-sans text-xs font-medium text-status-yellow">
                 {expiredPilots.length}{' '}
                 {expiredPilots.length === 1 ? 'pilot needs' : 'pilots need'} EVE SSO Re-Auth
               </p>
@@ -88,12 +87,12 @@ export const OpsDeskView: React.FC = () => {
                 Use Switch Account on CCP&apos;s screen if a pilot belongs to another EVE account.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               {expiredPilots.map((pilot) => (
                 <Link
                   key={pilot.characterId}
                   href={`/auth/login?characterId=${encodeURIComponent(pilot.characterId)}`}
-                  className="border border-status-yellow bg-canvas px-2.5 py-1 rounded-sm font-mono text-xs font-semibold text-status-yellow hover:bg-status-yellow/15 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="text-xs font-medium text-status-yellow underline underline-offset-4 hover:text-ink-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                 >
                   Re-Auth {pilot.displayName}
                 </Link>

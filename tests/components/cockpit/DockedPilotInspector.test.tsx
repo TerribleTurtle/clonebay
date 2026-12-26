@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CockpitProvider } from '../../../src/components/cockpit/CockpitContext';
 import { DockedPilotInspector } from '../../../src/components/cockpit/DockedPilotInspector';
+import { TelemetryStrip } from '../../../src/components/cockpit/TelemetryStrip';
 import { ConfirmDialogHost } from '../../../src/components/ui/ConfirmDialog';
 import { CharacterService } from '../../../src/services/CharacterService';
 import { DEFAULT_OFFLINE_STATUS } from '../../../src/store/slices/types';
@@ -22,7 +23,7 @@ describe('DockedPilotInspector', () => {
     useSettingsStore.getState().resetToDefaults();
   });
 
-  it('edits Role Tag and Note in live mode and persists to useCharacterConfigStore', () => {
+  it('reveals click-to-edit Role Tag and Note in live mode and persists to useCharacterConfigStore', () => {
     useBoundStore.getState().updateMultipleCharacters({
       '1001': {
         ...DEFAULT_OFFLINE_STATUS,
@@ -54,14 +55,17 @@ describe('DockedPilotInspector', () => {
       </CockpitProvider>
     );
 
-    // Default sorts red severity first => Beta Pilot
     expect(screen.getAllByText('Beta Pilot').length).toBeGreaterThan(0);
 
-    const roleInput = screen.getAllByLabelText(/^Role$/i)[0]!;
+    // Progressive disclosure: Role/Note inputs are hidden until Edit is clicked
+    expect(screen.queryByLabelText(/^Role$/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Edit role & note/i }));
+
+    const roleInput = screen.getByLabelText(/^Role$/i);
     fireEvent.change(roleInput, { target: { value: 'Cynosural Alt' } });
     fireEvent.blur(roleInput);
 
-    const noteInput = screen.getAllByLabelText(/^Note$/i)[0]!;
+    const noteInput = screen.getByLabelText(/^Note$/i);
     fireEvent.change(noteInput, { target: { value: 'Keep liquid ozone in cargo.' } });
     fireEvent.blur(noteInput);
 
@@ -70,8 +74,11 @@ describe('DockedPilotInspector', () => {
       'Keep liquid ozone in cargo.'
     );
 
-    // Step to next pilot via Next button
-    const nextBtn = screen.getAllByRole('button', { name: /Next pilot/i })[0]!;
+    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
+    expect(screen.queryByLabelText(/^Role$/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Cynosural Alt')).toBeInTheDocument();
+
+    const nextBtn = screen.getByRole('button', { name: /Next pilot/i });
     fireEvent.click(nextBtn);
     expect(screen.getAllByText('Alpha Pilot').length).toBeGreaterThan(0);
   });
@@ -97,11 +104,15 @@ describe('DockedPilotInspector', () => {
       </>
     );
 
-    const configTab = screen.getAllByRole('tab', { name: /^Config$/i })[0]!;
+    const scopesTab = screen.getByRole('tab', { name: /^Scopes$/i });
+    fireEvent.click(scopesTab);
+    expect(scopesTab).toHaveAttribute('aria-selected', 'true');
+
+    const configTab = screen.getByRole('tab', { name: /^Config$/i });
     fireEvent.click(configTab);
     expect(configTab).toHaveAttribute('aria-selected', 'true');
 
-    const removeBtn = screen.getAllByRole('button', { name: /^Remove Pilot$/i })[0]!;
+    const removeBtn = screen.getByRole('button', { name: /^Remove Pilot$/i });
     fireEvent.click(removeBtn);
 
     const confirmHeading = await screen.findByText(/Remove Removable Pilot/i);
@@ -114,11 +125,31 @@ describe('DockedPilotInspector', () => {
       expect(removeSpy).toHaveBeenCalledWith('2001');
     });
 
-    const scopesTab = screen.getAllByRole('tab', { name: /^Scopes$/i })[0]!;
-    fireEvent.click(scopesTab);
-    expect(scopesTab).toHaveAttribute('aria-selected', 'true');
+    // Desktop inspector stays mounted instead of collapsing on removal
+    expect(screen.getByRole('complementary', { name: /Pilot Inspector/i })).toBeInTheDocument();
 
     removeSpy.mockRestore();
+  });
+
+  it('trims whitespace-only role/note drafts and toggles desktop inspector Hide/Re-open', () => {
+    render(
+      <CockpitProvider enableWorker={false}>
+        <TelemetryStrip />
+        <DockedPilotInspector />
+      </CockpitProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Edit role & note/i }));
+    const roleInput = screen.getByLabelText(/^Role$/i);
+    fireEvent.change(roleInput, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Done$/i }));
+    expect(screen.getByText('No role tag')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Hide pilot inspector/i }));
+    expect(screen.queryByRole('complementary', { name: /Pilot Inspector/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Inspector$/i }));
+    expect(screen.getByRole('complementary', { name: /Pilot Inspector/i })).toBeInTheDocument();
   });
 
   it('keeps browser storage untouched when editing preview role tags', () => {
@@ -130,7 +161,8 @@ describe('DockedPilotInspector', () => {
       </CockpitProvider>
     );
 
-    const roleInput = screen.getAllByLabelText(/^Role$/i)[0]!;
+    fireEvent.click(screen.getByRole('button', { name: /Edit role & note/i }));
+    const roleInput = screen.getByLabelText(/^Role$/i);
     fireEvent.change(roleInput, { target: { value: 'Custom Preview Role' } });
     fireEvent.blur(roleInput);
 

@@ -29,7 +29,7 @@ describe('IndustrySkillsPage', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: /^Industry & Skills$/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/Idle Industry Slots \(1\)/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /Idle Industry Slots/i })).toBeInTheDocument();
     expect(screen.getByText(/5 empty manufacturing slots/i)).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 2, name: /Active Manufacturing & Research Jobs/i })
@@ -42,5 +42,21 @@ describe('IndustrySkillsPage', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: /Nyx Researcher/i })[0]!);
     expect(screen.getAllByText('Nyx Researcher').length).toBeGreaterThan(1);
+  });
+
+  it('exposes fleet severity filter tabs on /industry so active ?filter=red can be cleared', () => {
+    window.history.replaceState(null, '', '/industry?filter=red');
+
+    render(
+      <CockpitShell enableWorker={false}>
+        <IndustrySkillsPage />
+      </CockpitShell>
+    );
+
+    expect(screen.getByRole('button', { name: /^Red\s*2$/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: /Omega Prime/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^All\s*6$/i }));
+    expect(screen.getAllByRole('button', { name: /Omega Prime/i }).length).toBeGreaterThan(0);
   });
 });

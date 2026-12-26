@@ -60,7 +60,7 @@ describe('ExpiryTimeline', () => {
       />
     );
 
-    expect(screen.getByText('1 Overdue')).toBeInTheDocument();
+    expect(screen.getByText('1 overdue')).toBeInTheDocument();
     expect(screen.getByText('+3 beyond 24H')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '24H' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '72H' })).toHaveAttribute('aria-pressed', 'false');

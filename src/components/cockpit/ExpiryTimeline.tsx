@@ -13,6 +13,7 @@ const AXIS_24H = ['NOW', '+6h', '+12h', '+18h', '+24h'] as const;
 const AXIS_72H = ['NOW', '+18h', '+36h', '+54h', '+72h'] as const;
 const MIN_TICK_PCT = 1;
 const MAX_TICK_PCT = 99;
+const MAX_HIGHLIGHT_EVENTS = 3;
 
 export interface ExpiryTimelineProps {
   view: TimelineView;
@@ -30,20 +31,19 @@ export const ExpiryTimeline: React.FC<ExpiryTimelineProps> = ({
   onSelectEvent,
 }) => {
   const axisLabels = view.windowHours === TIMELINE_WINDOW_24H ? AXIS_24H : AXIS_72H;
+  const highlights = view.events.slice(0, MAX_HIGHLIGHT_EVENTS);
 
   return (
     <section
       aria-label="Fleet expiry timeline"
-      className="shrink-0 border-b border-line bg-bay px-4 py-3 space-y-2.5 font-mono text-xs tabular-nums"
+      className="shrink-0 border-b border-line/60 px-5 py-3 space-y-2 font-mono text-xs tabular-nums"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-primary">
-            Expiry Timeline
-          </h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="font-sans text-xs font-medium text-ink-secondary">Expiry Timeline</h2>
           {view.overdueCount > 0 && (
-            <span className="px-1.5 py-0.5 border border-status-red/60 bg-status-red/15 text-status-red text-[11px] font-semibold uppercase rounded-sm">
-              {view.overdueCount} Overdue
+            <span className="text-[11px] font-medium text-status-red">
+              {view.overdueCount} overdue
             </span>
           )}
           {view.beyondWindowCount > 0 && (
@@ -53,11 +53,7 @@ export const ExpiryTimeline: React.FC<ExpiryTimelineProps> = ({
           )}
         </div>
 
-        <div
-          role="group"
-          aria-label="Timeline window"
-          className="inline-flex border border-line bg-canvas rounded-sm overflow-hidden"
-        >
+        <div role="group" aria-label="Timeline window" className="inline-flex items-center gap-3">
           {([TIMELINE_WINDOW_24H, TIMELINE_WINDOW_72H] as const).map((hours) => {
             const active = view.windowHours === hours;
             return (
@@ -66,10 +62,10 @@ export const ExpiryTimeline: React.FC<ExpiryTimelineProps> = ({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onWindowChange(hours)}
-                className={`h-7 px-2.5 text-[11px] uppercase tracking-wider transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+                className={`min-h-[28px] px-1 text-[11px] uppercase tracking-wider border-b-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   active
-                    ? 'bg-accent-tint text-accent font-semibold'
-                    : 'text-ink-secondary hover:bg-elevated hover:text-ink-primary'
+                    ? 'border-b-accent text-ink-primary font-semibold'
+                    : 'border-b-transparent text-ink-muted hover:text-ink-primary'
                 }`}
               >
                 {hours}H
@@ -79,13 +75,13 @@ export const ExpiryTimeline: React.FC<ExpiryTimelineProps> = ({
         </div>
       </div>
 
-      {/* Horizontal ruler rail */}
+      {/* Clean horizontal ruler rail */}
       <div className="space-y-1">
-        <div className="relative h-8 border border-line bg-canvas rounded-none overflow-hidden">
-          <div className="absolute inset-0 grid grid-cols-4 pointer-events-none" aria-hidden="true">
-            <div className="border-r border-line/50" />
-            <div className="border-r border-line/50" />
-            <div className="border-r border-line/50" />
+        <div className="relative h-3 bg-panel rounded-none overflow-hidden" aria-hidden="true">
+          <div className="absolute inset-0 grid grid-cols-4 pointer-events-none">
+            <div className="border-r border-line/60" />
+            <div className="border-r border-line/60" />
+            <div className="border-r border-line/60" />
             <div />
           </div>
 
@@ -97,13 +93,12 @@ export const ExpiryTimeline: React.FC<ExpiryTimelineProps> = ({
                 ? 'bg-status-red'
                 : ev.severity === 'yellow'
                   ? 'bg-status-yellow'
-                  : 'bg-status-green';
+                  : 'bg-status-green/80';
             return (
               <span
                 key={ev.id}
-                aria-hidden="true"
                 style={{ left: `${clampedPct}%` }}
-                className={`absolute top-1 bottom-1 -translate-x-1/2 w-1.5 rounded-none pointer-events-none ${barTone} ${
+                className={`absolute top-0 bottom-0 -translate-x-1/2 w-1 pointer-events-none ${barTone} ${
                   isSelected ? 'z-20 ring-1 ring-accent' : 'z-10'
                 }`}
               />
@@ -118,14 +113,14 @@ export const ExpiryTimeline: React.FC<ExpiryTimelineProps> = ({
         </div>
       </div>
 
-      {/* Scannable interactive event chips */}
-      {view.events.length === 0 ? (
-        <p className="font-sans text-xs text-ink-secondary">
+      {/* Quiet inline summary of the next 3 soonest events (zero boxes) */}
+      {highlights.length === 0 ? (
+        <p className="font-sans text-xs text-ink-muted">
           No monitored timers expiring inside the next {view.windowHours} hours.
         </p>
       ) : (
-        <ul className="flex flex-wrap gap-1.5">
-          {view.events.map((ev) => {
+        <ul className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          {highlights.map((ev) => {
             const isSelected = ev.characterId === selectedPilotId;
             const countdown = ev.isOverdue ? 'DUE' : formatLiveCountdown(ev.expiresAt, nowMs);
             return (
@@ -133,25 +128,19 @@ export const ExpiryTimeline: React.FC<ExpiryTimelineProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectEvent(ev)}
-                  className={`inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 border rounded-sm text-[11px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                    isSelected
-                      ? 'border-accent bg-accent-tint text-ink-primary'
-                      : 'border-line bg-panel text-ink-secondary hover:border-control hover:text-ink-primary'
+                  className={`inline-flex items-center gap-1.5 min-h-[28px] text-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm ${
+                    isSelected ? 'text-accent' : 'text-ink-secondary hover:text-ink-primary'
                   }`}
                 >
                   <StatusGlyph status={ev.severity} size="sm" />
-                  <span className="text-[11px] font-semibold uppercase text-ink-muted">
-                    {ev.domain}
-                  </span>
-                  <span className="font-sans text-ink-primary font-medium truncate max-w-[120px]">
-                    {ev.displayName}
-                  </span>
+                  <span className="font-sans font-medium text-ink-primary">{ev.displayName}</span>
+                  <span className="text-ink-muted">{ev.domain}</span>
                   <span
                     className={
                       ev.severity === 'red'
-                        ? 'text-status-red font-semibold'
+                        ? 'text-status-red font-medium'
                         : ev.severity === 'yellow'
-                          ? 'text-status-yellow font-semibold'
+                          ? 'text-status-yellow font-medium'
                           : 'text-ink-secondary'
                     }
                   >

@@ -21,7 +21,7 @@ export interface PilotTableProps {
 const SEVERITY_BAR: Readonly<Record<PilotSeverity, string>> = {
   red: 'bg-status-red',
   yellow: 'bg-status-yellow',
-  green: 'bg-status-green/60',
+  green: 'bg-status-green/50',
   offline: 'bg-status-offline',
 };
 
@@ -59,27 +59,33 @@ function SortHeader({
   const isActive = activeSort === sortKey;
   const ariaSort = isActive ? (sortKey === 'isk' ? 'descending' : 'ascending') : undefined;
   const alignClass = align === 'right' ? 'text-right justify-end' : 'text-left justify-start';
-  const stickyClass = sticky ? 'sticky left-0 z-20 bg-panel border-r border-line' : '';
+  const stickyClass = sticky ? 'sticky left-0 z-20 bg-canvas border-r border-line/50' : '';
 
   return (
-    <th scope="col" aria-sort={ariaSort} className={`p-0 font-semibold whitespace-nowrap border-b border-line ${stickyClass}`}>
+    <th
+      scope="col"
+      aria-sort={ariaSort}
+      className={`p-0 font-medium whitespace-nowrap border-b border-line/60 ${stickyClass}`}
+    >
       {onSort ? (
         <button
           type="button"
           onClick={() => onSort(sortKey)}
-          className={`w-full min-h-[36px] px-3 py-2 inline-flex items-center gap-1.5 uppercase tracking-wider transition-colors duration-150 hover:text-ink-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${alignClass} ${
-            isActive ? 'text-accent' : 'text-ink-secondary'
+          className={`w-full min-h-[34px] px-3 py-1.5 inline-flex items-center gap-1 font-sans text-[11px] transition-colors duration-150 hover:text-ink-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${alignClass} ${
+            isActive ? 'text-ink-primary font-semibold' : 'text-ink-muted'
           }`}
         >
           <span>{label}</span>
           {isActive && (
-            <span aria-hidden="true" className="text-[11px]">
+            <span aria-hidden="true" className="text-[11px] text-accent">
               {sortKey === 'isk' ? '▼' : '▲'}
             </span>
           )}
         </button>
       ) : (
-        <span className={`px-3 py-2 inline-flex items-center ${alignClass}`}>{label}</span>
+        <span className={`px-3 py-1.5 inline-flex items-center font-sans text-[11px] text-ink-muted ${alignClass}`}>
+          {label}
+        </span>
       )}
     </th>
   );
@@ -101,31 +107,28 @@ export const PilotTable: React.FC<PilotTableProps> = ({
       tabIndex={0}
       role="region"
       aria-label="Compact fleet telemetry table"
-      className="overflow-x-auto cb-scroll border-y border-line bg-panel rounded-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="overflow-x-auto cb-scroll bg-canvas rounded-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
-      <table className="w-full min-w-[920px] border-separate border-spacing-0 text-left font-mono text-xs tabular-nums">
+      <table className="w-full min-w-[820px] border-separate border-spacing-0 text-left font-mono text-xs tabular-nums">
         <caption className="sr-only">EVE Online fleet telemetry matrix sorted by priority</caption>
-        <thead className="sticky top-0 z-10 bg-panel text-[11px] uppercase tracking-wider text-ink-secondary">
+        <thead className="sticky top-0 z-10 bg-canvas text-[11px] text-ink-muted">
           <tr>
             <SortHeader label="Pilot" sortKey="name" activeSort={sortBy} sticky onSort={onSortChange} />
-            <th scope="col" className="py-2 px-3 font-semibold whitespace-nowrap border-b border-line">
-              Ship / System
+            <th scope="col" className="py-1.5 px-3 font-sans font-medium whitespace-nowrap border-b border-line/60">
+              Ship · System
             </th>
-            <th scope="col" className="py-2 px-3 font-semibold whitespace-nowrap border-b border-line">
-              Telemetry
+            <th scope="col" className="py-1.5 px-3 font-sans font-medium whitespace-nowrap border-b border-line/60">
+              Status
             </th>
             <SortHeader label="Alerts" sortKey="alerts" activeSort={sortBy} onSort={onSortChange} />
-            <th scope="col" className="py-2 px-3 font-semibold text-right whitespace-nowrap border-b border-line">
+            <th scope="col" className="py-1.5 px-3 font-sans font-medium text-right whitespace-nowrap border-b border-line/60">
               Clones
             </th>
-            <th scope="col" className="py-2 px-3 font-semibold text-right whitespace-nowrap border-b border-line">
+            <th scope="col" className="py-1.5 px-3 font-sans font-medium text-right whitespace-nowrap border-b border-line/60">
               Fatigue
             </th>
             <SortHeader label="ISK" sortKey="isk" activeSort={sortBy} align="right" onSort={onSortChange} />
             <SortHeader label="Next Timer" sortKey="timer" activeSort={sortBy} align="right" onSort={onSortChange} />
-            <th scope="col" className="py-2 px-3 font-semibold text-right whitespace-nowrap border-b border-line">
-              Actions
-            </th>
           </tr>
         </thead>
         <tbody>
@@ -137,7 +140,7 @@ export const PilotTable: React.FC<PilotTableProps> = ({
             const roleTag = charConfig?.roleTag;
             const isSelected = pilot.characterId === selectedPilotId;
             const isCompressed = density === 'triage' && pilot.severity === 'green';
-            const rowPad = isCompressed ? 'py-1.5' : 'py-2.5';
+            const rowPad = isCompressed ? 'py-2' : 'py-2.5';
             const locationText =
               status.locationName ||
               (status.location?.solar_system_id ? String(status.location.solar_system_id) : 'Unknown');
@@ -162,61 +165,64 @@ export const PilotTable: React.FC<PilotTableProps> = ({
               ...(vis?.trackWar !== false ? ([['WAR', status.warStatus]] as const) : []),
             ];
 
-            const rowTone = isSelected
-              ? 'bg-accent-tint'
-              : pilot.severity === 'red'
-                ? 'bg-status-red/[0.06] hover:bg-elevated'
-                : pilot.severity === 'yellow'
-                  ? 'bg-status-yellow/[0.05] hover:bg-elevated'
-                  : 'bg-canvas hover:bg-elevated';
+            const rowTone = isSelected ? 'bg-panel/80' : 'bg-canvas hover:bg-panel/45';
 
             return (
               <tr key={pilot.characterId} className={`group transition-colors duration-150 ${rowTone}`}>
                 <th
                   scope="row"
-                  className={`sticky left-0 z-10 ${rowPad} px-3 font-normal whitespace-nowrap border-b border-r border-line transition-colors duration-150 ${
-                    isSelected ? 'bg-panel' : 'bg-canvas group-hover:bg-elevated'
+                  className={`sticky left-0 z-10 ${rowPad} px-3 font-normal whitespace-nowrap border-b border-r border-line/40 transition-colors duration-150 ${
+                    isSelected ? 'bg-panel' : 'bg-canvas group-hover:bg-panel/60'
                   }`}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <span
-                      className={`${isCompressed ? 'h-4' : 'h-6'} w-1 shrink-0 ${SEVERITY_BAR[pilot.severity]}`}
+                      className={`${isCompressed ? 'h-3.5' : 'h-4'} w-0.5 shrink-0 ${
+                        isSelected ? 'bg-accent' : SEVERITY_BAR[pilot.severity]
+                      }`}
                       aria-hidden="true"
                     />
-                    <div className="min-w-0 flex items-center gap-1.5">
+                    <div className="min-w-0 flex items-baseline gap-2">
                       <button
                         type="button"
                         onClick={() => onInspect(pilot.characterId)}
-                        className={`font-sans ${isCompressed ? 'text-xs' : 'text-sm'} font-semibold text-ink-primary hover:text-accent transition-colors duration-150 text-left rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+                        className="font-sans text-[13px] font-medium text-ink-primary hover:text-accent transition-colors duration-150 text-left rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         {pilot.displayName}
                       </button>
                       {roleTag && (
-                        <span className="px-1.5 py-0.5 bg-panel border border-line text-[11px] text-accent rounded-sm">
-                          {roleTag}
-                        </span>
+                        <span className="font-sans text-[11px] text-ink-muted">{roleTag}</span>
+                      )}
+                      {status.authExpired && (
+                        <Link
+                          href={`/auth/login?characterId=${encodeURIComponent(pilot.characterId)}`}
+                          aria-label={`Re-Auth ${pilot.displayName}`}
+                          className="font-sans text-[11px] font-medium text-status-yellow underline underline-offset-4 hover:text-ink-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
+                        >
+                          Re-Auth
+                        </Link>
                       )}
                     </div>
                   </div>
                 </th>
 
-                <td className={`${rowPad} px-3 whitespace-nowrap border-b border-line`}>
+                <td className={`${rowPad} px-3 whitespace-nowrap border-b border-line/40 font-sans`}>
                   <span className="text-ink-primary">{shipText}</span>
                   <span className="text-ink-muted"> · {locationText}</span>
                 </td>
 
-                <td className={`${rowPad} px-3 whitespace-nowrap border-b border-line`}>
+                <td className={`${rowPad} px-3 whitespace-nowrap border-b border-line/40`}>
                   <div className="flex items-center gap-2">
                     {telemetryModules.map(([label, light]) => {
                       const glyph = toGlyphStatus(light);
                       return (
                         <span
                           key={label}
-                          className={`inline-flex items-center gap-1 text-[11px] tracking-wider ${
+                          className={`inline-flex items-center gap-1 text-[11px] ${
                             glyph === 'red'
-                              ? 'text-status-red font-semibold'
+                              ? 'text-status-red font-medium'
                               : glyph === 'yellow'
-                                ? 'text-status-yellow font-semibold'
+                                ? 'text-status-yellow font-medium'
                                 : 'text-ink-muted'
                           }`}
                         >
@@ -228,23 +234,21 @@ export const PilotTable: React.FC<PilotTableProps> = ({
                   </div>
                 </td>
 
-                <td className={`${rowPad} px-3 max-w-[260px] border-b border-line`}>
+                <td className={`${rowPad} px-3 max-w-[260px] border-b border-line/40`}>
                   {topAlert ? (
-                    <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex items-baseline gap-1.5 min-w-0">
                       <span
-                        className={`shrink-0 px-1.5 py-0.5 text-[11px] border rounded-sm font-semibold ${
-                          topAlert.severity === 'red'
-                            ? 'border-status-red/70 bg-canvas text-status-red'
-                            : 'border-status-yellow/70 bg-canvas text-status-yellow'
+                        className={`shrink-0 text-[11px] font-medium ${
+                          topAlert.severity === 'red' ? 'text-status-red' : 'text-status-yellow'
                         }`}
                       >
                         {topAlert.domain}
                       </span>
-                      <span className="font-sans text-xs text-ink-primary truncate">
+                      <span className="font-sans text-xs text-ink-secondary truncate">
                         {topAlert.message}
                       </span>
                       {extraAlerts > 0 && (
-                        <span className="shrink-0 text-[11px] text-ink-secondary">+{extraAlerts}</span>
+                        <span className="shrink-0 text-[11px] text-ink-muted">+{extraAlerts}</span>
                       )}
                     </div>
                   ) : (
@@ -252,54 +256,33 @@ export const PilotTable: React.FC<PilotTableProps> = ({
                   )}
                 </td>
 
-                <td className={`${rowPad} px-3 text-right whitespace-nowrap border-b border-line text-ink-secondary`}>
+                <td className={`${rowPad} px-3 text-right whitespace-nowrap border-b border-line/40 text-ink-secondary`}>
                   {clonesCount}/{maxClones}
                 </td>
 
                 <td
-                  className={`${rowPad} px-3 text-right whitespace-nowrap border-b border-line ${
-                    fatigueText !== '00:00:00' ? 'text-status-yellow font-semibold' : 'text-ink-muted'
+                  className={`${rowPad} px-3 text-right whitespace-nowrap border-b border-line/40 ${
+                    fatigueText !== '00:00:00' ? 'text-status-yellow font-medium' : 'text-ink-muted'
                   }`}
                 >
                   {fatigueText}
                 </td>
 
                 <td
-                  className={`${rowPad} px-3 text-right whitespace-nowrap font-semibold border-b border-line ${WALLET_TEXT_STYLE[pilot.walletStatus]}`}
+                  className={`${rowPad} px-3 text-right whitespace-nowrap font-medium border-b border-line/40 ${WALLET_TEXT_STYLE[pilot.walletStatus]}`}
                   title={typeof status.isk === 'number' ? status.isk.toLocaleString() : undefined}
                 >
                   {typeof status.isk === 'number' ? formatCompactIsk(status.isk) : '---'}
                 </td>
 
                 <td
-                  className={`${rowPad} px-3 text-right whitespace-nowrap border-b border-line ${
+                  className={`${rowPad} px-3 text-right whitespace-nowrap border-b border-line/40 ${
                     pilot.nextTimerMs !== null && pilot.nextTimerMs <= nowMs
-                      ? 'text-status-red font-semibold'
+                      ? 'text-status-red font-medium'
                       : 'text-ink-secondary'
                   }`}
                 >
                   {nextTimerLabel}
-                </td>
-
-                <td className={`${rowPad} px-3 text-right whitespace-nowrap border-b border-line`}>
-                  <div className="inline-flex items-center gap-1.5">
-                    {status.authExpired && (
-                      <Link
-                        href={`/auth/login?characterId=${encodeURIComponent(pilot.characterId)}`}
-                        aria-label={`Re-Auth ${pilot.displayName}`}
-                        className="border border-status-yellow bg-status-yellow/15 px-2.5 py-1 rounded-sm text-[11px] uppercase tracking-wider font-semibold text-status-yellow hover:bg-status-yellow/25 transition-colors duration-150 min-h-[30px] inline-flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                      >
-                        Re-Auth
-                      </Link>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => onInspect(pilot.characterId)}
-                      className="border border-control bg-panel px-2.5 py-1 rounded-sm text-[11px] uppercase tracking-wider text-ink-primary hover:border-accent hover:text-accent transition-colors duration-150 min-h-[30px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    >
-                      Inspect
-                    </button>
-                  </div>
                 </td>
               </tr>
             );

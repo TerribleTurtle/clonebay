@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { CockpitProvider } from '../components/cockpit/CockpitContext';
 import { DockedPilotInspector } from '../components/cockpit/DockedPilotInspector';
-import { OnboardingDock } from '../components/cockpit/OnboardingDock';
+import { SeverityFilterTabs } from '../components/cockpit/SeverityFilterTabs';
 import { useCockpit, useOptionalCockpit } from '../components/cockpit/useCockpit';
 import { StatusGlyph } from '../components/ui/StatusGlyph';
 import { type RouteMetadata, useDocumentMetadata } from '../lib/routeMetadata';
@@ -28,12 +28,9 @@ const IndustrySkillsContent: React.FC = () => {
     characters,
     configs,
     filteredPilots,
-    isPreviewMode,
     nowMs,
     selectedPilotId,
     selectPilot,
-    addPilot,
-    toggleMockMode,
   } = useCockpit();
 
   const board = useMemo(
@@ -44,80 +41,81 @@ const IndustrySkillsContent: React.FC = () => {
   return (
     <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
       <div className="flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden">
-        {isPreviewMode && (
-          <OnboardingDock
-            onConnect={addPilot}
-            onStartDemo={() => {
-              void toggleMockMode();
-            }}
-          />
-        )}
-
-        <div className="shrink-0 border-b border-line bg-bay px-4 py-3 space-y-2.5 font-mono text-xs tabular-nums">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="font-sans text-base font-semibold tracking-tight text-ink-primary">
+        <div className="shrink-0 px-5 pt-4 pb-2.5 border-b border-line/60 flex flex-wrap items-baseline justify-between gap-3 font-mono text-xs tabular-nums">
+          <div className="flex flex-wrap items-baseline gap-5">
+            <h1 className="font-sans text-lg font-semibold tracking-tight text-ink-primary">
               Industry &amp; Skills
             </h1>
-            <span className="text-[11px] text-accent font-semibold">
-              {board.totals.totalSpPerHour.toLocaleString()} SP/hr fleet
-            </span>
+            <div className="flex flex-wrap items-center gap-4 font-sans text-xs text-ink-secondary">
+              <span>
+                <strong className="font-mono text-ink-primary font-medium">{board.totals.activeJobs}</strong>{' '}
+                active jobs
+              </span>
+              {board.totals.readyOrDueJobs > 0 && (
+                <span>
+                  <strong className="font-mono text-status-red font-medium">
+                    {board.totals.readyOrDueJobs}
+                  </strong>{' '}
+                  ready
+                </span>
+              )}
+              {board.totals.idleSlotPilots > 0 && (
+                <span>
+                  <strong className="font-mono text-status-yellow font-medium">
+                    {board.totals.idleSlotPilots}
+                  </strong>{' '}
+                  idle slot
+                </span>
+              )}
+              {board.totals.pausedQueues > 0 && (
+                <span>
+                  <strong className="font-mono text-status-red font-medium">
+                    {board.totals.pausedQueues}
+                  </strong>{' '}
+                  paused queue
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div className="border border-line bg-panel p-2.5 rounded-sm">
-              <span className="block text-[11px] uppercase tracking-wider text-ink-muted">Active Jobs</span>
-              <span className="block text-base font-semibold text-ink-primary mt-0.5">
-                {board.totals.activeJobs}
-              </span>
-            </div>
-            <div className="border border-line bg-panel p-2.5 rounded-sm">
-              <span className="block text-[11px] uppercase tracking-wider text-ink-muted">Ready / Due</span>
-              <span className="block text-base font-semibold text-status-red mt-0.5">
-                {board.totals.readyOrDueJobs}
-              </span>
-            </div>
-            <div className="border border-line bg-panel p-2.5 rounded-sm">
-              <span className="block text-[11px] uppercase tracking-wider text-ink-muted">Idle Slot Pilots</span>
-              <span className="block text-base font-semibold text-status-yellow mt-0.5">
-                {board.totals.idleSlotPilots}
-              </span>
-            </div>
-            <div className="border border-line bg-panel p-2.5 rounded-sm">
-              <span className="block text-[11px] uppercase tracking-wider text-ink-muted">Paused Queues</span>
-              <span className="block text-base font-semibold text-status-red mt-0.5">
-                {board.totals.pausedQueues}
-              </span>
-            </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <SeverityFilterTabs />
+            <span className="text-xs text-ink-secondary">
+              <strong className="text-ink-primary font-medium">
+                {board.totals.totalSpPerHour.toLocaleString()}
+              </strong>{' '}
+              SP/hr fleet
+            </span>
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto cb-scroll p-4 space-y-6 font-mono text-xs tabular-nums">
+        <div className="flex-1 min-h-0 overflow-y-auto cb-scroll px-5 py-4 space-y-6 font-mono text-xs tabular-nums">
           {board.idleSlotAlerts.length > 0 && (
-            <section aria-label="Idle industry slot alerts" className="space-y-2">
-              <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-status-red">
-                Idle Industry Slots ({board.idleSlotAlerts.length})
-              </h2>
-              <ul className="space-y-1.5">
+            <section aria-label="Idle industry slot alerts" className="space-y-1">
+              <div className="flex items-baseline gap-2 border-b border-line/60 pb-1.5">
+                <h2 className="font-sans text-xs font-medium text-status-red">
+                  Idle Industry Slots
+                </h2>
+                <span className="text-[11px] text-status-red">{board.idleSlotAlerts.length}</span>
+              </div>
+              <ul className="divide-y divide-line/40">
                 {board.idleSlotAlerts.map((alert) => (
                   <li key={alert.characterId}>
                     <button
                       type="button"
                       onClick={() => selectPilot(alert.characterId, true)}
-                      className="w-full text-left border border-status-red/50 bg-status-red/10 px-3 py-2 rounded-sm flex flex-wrap items-center justify-between gap-2 hover:bg-status-red/15 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      className="w-full text-left py-2.5 pl-3 pr-2 border-l-2 border-l-status-red hover:bg-panel/45 flex flex-wrap items-baseline justify-between gap-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
                     >
-                      <span className="flex items-center gap-2">
-                        <StatusGlyph status="red" size="sm" />
-                        <span className="font-sans font-semibold text-ink-primary">{alert.displayName}</span>
+                      <span className="flex flex-wrap items-baseline gap-2">
+                        <span className="font-sans text-[13px] font-medium text-ink-primary">
+                          {alert.displayName}
+                        </span>
                         {alert.roleTag && (
-                          <span className="px-1.5 py-0.5 bg-canvas border border-line text-[11px] text-accent rounded-sm">
-                            {alert.roleTag}
-                          </span>
+                          <span className="font-sans text-[11px] text-ink-muted">{alert.roleTag}</span>
                         )}
-                        <span className="font-sans text-ink-secondary">{alert.message}</span>
+                        <span className="font-sans text-xs text-ink-secondary">{alert.message}</span>
                       </span>
-                      <span className="text-[11px] uppercase tracking-wider text-status-red font-semibold">
-                        Inspect
-                      </span>
+                      <span className="text-[11px] text-status-red font-medium">Idle</span>
                     </button>
                   </li>
                 ))}
@@ -125,20 +123,20 @@ const IndustrySkillsContent: React.FC = () => {
             </section>
           )}
 
-          <section aria-label="Active industry jobs" className="space-y-2">
-            <div className="flex items-center justify-between border-b border-line pb-1">
-              <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-primary">
+          <section aria-label="Active industry jobs" className="space-y-1">
+            <div className="flex items-baseline gap-2 border-b border-line/60 pb-1.5">
+              <h2 className="font-sans text-xs font-medium text-ink-secondary">
                 Active Manufacturing &amp; Research Jobs
               </h2>
               <span className="text-[11px] text-ink-muted">{board.jobs.length}</span>
             </div>
 
             {board.jobs.length === 0 ? (
-              <p className="border border-line bg-panel p-4 font-sans text-xs text-ink-secondary">
+              <p className="py-4 font-sans text-xs text-ink-muted">
                 No active manufacturing or research jobs tracked.
               </p>
             ) : (
-              <ul className="divide-y divide-line border border-line bg-panel">
+              <ul className="divide-y divide-line/40">
                 {board.jobs.map((job) => {
                   const glyph = job.status === 'Red' ? 'red' : job.status === 'Yellow' ? 'yellow' : 'green';
                   const isSelected = job.characterId === selectedPilotId;
@@ -151,36 +149,29 @@ const IndustrySkillsContent: React.FC = () => {
                         type="button"
                         onClick={() => selectPilot(job.characterId, true)}
                         aria-current={isSelected ? 'true' : undefined}
-                        className={`w-full text-left px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+                        className={`w-full text-left py-2.5 pl-3 pr-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 transition-colors duration-150 border-l-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
                           isSelected
-                            ? 'bg-accent-tint border-l-2 border-l-accent'
-                            : 'hover:bg-elevated border-l-2 border-l-transparent'
+                            ? 'bg-panel/80 border-l-accent'
+                            : 'hover:bg-panel/45 border-l-transparent'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-baseline gap-2.5 min-w-0">
                           <StatusGlyph status={glyph} size="sm" quiet={glyph === 'green'} />
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-sans font-semibold text-ink-primary">
-                                {job.displayName}
-                              </span>
-                              <span className="px-1.5 py-0.5 bg-canvas border border-line text-[11px] uppercase text-ink-secondary rounded-sm">
-                                {job.activityName}
-                              </span>
-                            </div>
-                            <p className="font-sans text-xs text-ink-secondary truncate">
-                              {job.blueprintName} ({job.runs}x)
-                              {job.locationName ? ` · ${job.locationName}` : ''}
-                            </p>
-                          </div>
+                          <span className="font-sans text-[13px] font-medium text-ink-primary shrink-0">
+                            {job.displayName}
+                          </span>
+                          <span className="font-sans text-xs text-ink-secondary truncate">
+                            {job.activityName} · {job.blueprintName} ({job.runs}x)
+                            {job.locationName ? ` · ${job.locationName}` : ''}
+                          </span>
                         </div>
 
                         <span
                           className={`shrink-0 ${
                             job.status === 'Red'
-                              ? 'text-status-red font-semibold'
+                              ? 'text-status-red font-medium'
                               : job.status === 'Yellow'
-                                ? 'text-status-yellow font-semibold'
+                                ? 'text-status-yellow font-medium'
                                 : 'text-ink-secondary'
                           }`}
                         >
@@ -194,15 +185,15 @@ const IndustrySkillsContent: React.FC = () => {
             )}
           </section>
 
-          <section aria-label="Fleet skill queues" className="space-y-2">
-            <div className="flex items-center justify-between border-b border-line pb-1">
-              <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-primary">
+          <section aria-label="Fleet skill queues" className="space-y-1">
+            <div className="flex items-baseline gap-2 border-b border-line/60 pb-1.5">
+              <h2 className="font-sans text-xs font-medium text-ink-secondary">
                 Fleet Skill Queues
               </h2>
-              <span className="text-[11px] text-ink-muted">{board.skillQueues.length} pilots</span>
+              <span className="text-[11px] text-ink-muted">{board.skillQueues.length}</span>
             </div>
 
-            <ul className="divide-y divide-line border border-line bg-panel">
+            <ul className="divide-y divide-line/40">
               {board.skillQueues.map((row) => {
                 const glyph =
                   row.status === 'Red'
@@ -226,35 +217,35 @@ const IndustrySkillsContent: React.FC = () => {
                       type="button"
                       onClick={() => selectPilot(row.characterId, true)}
                       aria-current={isSelected ? 'true' : undefined}
-                      className={`w-full text-left px-3 py-2.5 grid grid-cols-1 md:grid-cols-[minmax(160px,1.1fr)_minmax(160px,1.2fr)_minmax(130px,1fr)_auto] items-center gap-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+                      className={`w-full text-left py-2.5 pl-3 pr-2 grid grid-cols-1 md:grid-cols-[minmax(160px,1.1fr)_minmax(160px,1.2fr)_minmax(130px,1fr)_auto] items-center gap-2 transition-colors duration-150 border-l-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
                         isSelected
-                          ? 'bg-accent-tint border-l-2 border-l-accent'
-                          : 'hover:bg-elevated border-l-2 border-l-transparent'
+                          ? 'bg-panel/80 border-l-accent'
+                          : 'hover:bg-panel/45 border-l-transparent'
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-baseline gap-2 min-w-0">
                         <StatusGlyph status={glyph} size="sm" quiet={glyph === 'green'} />
-                        <span className="font-sans font-semibold text-ink-primary truncate">
+                        <span className="font-sans text-[13px] font-medium text-ink-primary truncate">
                           {row.displayName}
                         </span>
                         {row.roleTag && (
-                          <span className="px-1.5 py-0.5 bg-canvas border border-line text-[11px] text-accent rounded-sm shrink-0">
+                          <span className="font-sans text-[11px] text-ink-muted shrink-0">
                             {row.roleTag}
                           </span>
                         )}
                       </div>
 
-                      <div className="min-w-0">
-                        <span className={row.status === 'Red' ? 'text-status-red font-semibold' : 'text-ink-primary'}>
+                      <div className="min-w-0 font-sans">
+                        <span className={row.status === 'Red' ? 'text-status-red font-medium' : 'text-ink-primary'}>
                           {row.activeSkill === 'None' ? 'Queue Paused' : row.activeSkill}
                         </span>
-                        <span className="text-ink-muted">
+                        <span className="font-mono text-ink-muted">
                           {' '}
                           · {row.ratePerHour > 0 ? `${row.ratePerHour.toLocaleString()} SP/hr` : '0 SP/hr'}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5">
                         <div className="cb-depletion-track flex-1" aria-hidden="true">
                           <div
                             className={`cb-depletion-fill ${
@@ -262,12 +253,12 @@ const IndustrySkillsContent: React.FC = () => {
                                 ? 'bg-status-red'
                                 : row.status === 'Yellow'
                                   ? 'bg-status-yellow'
-                                  : 'bg-accent'
+                                  : 'bg-accent/80'
                             }`}
                             style={{ transform: `scaleX(${fillPct / PERCENT_MAX})` }}
                           />
                         </div>
-                        <span className="text-[11px] text-ink-secondary w-14 text-right">
+                        <span className="text-[11px] text-ink-secondary w-16 text-right">
                           {queueRemMs > 0 ? formatDuration(queueRemMs) : 'EMPTY'}
                         </span>
                       </div>

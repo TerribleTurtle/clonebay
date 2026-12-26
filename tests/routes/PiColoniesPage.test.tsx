@@ -27,7 +27,6 @@ describe('PiColoniesPage', () => {
     );
 
     expect(screen.getByRole('heading', { level: 1, name: /^PI Colonies$/i })).toBeInTheDocument();
-    expect(screen.getByText('6 colonies')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /Expired \/ Stopped/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /Expiring < 4 Hours/i })).toBeInTheDocument();
 
@@ -40,5 +39,22 @@ describe('PiColoniesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Expired\s*1/i }));
     fireEvent.click(screen.getByRole('button', { name: /By Pilot/i }));
     expect(screen.getByRole('heading', { level: 2, name: 'Sora Hauler' })).toBeInTheDocument();
+  });
+
+  it('exposes fleet severity filter tabs on /pi so active ?filter=red can be seen and cleared', () => {
+    window.history.replaceState(null, '', '/pi?filter=red');
+
+    render(
+      <CockpitShell enableWorker={false}>
+        <PiColoniesPage />
+      </CockpitShell>
+    );
+
+    const redBtn = screen.getByRole('button', { name: /^Red\s*2$/i });
+    expect(redBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('heading', { level: 2, name: /Healthy/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^All\s*6$/i }));
+    expect(screen.getByRole('heading', { level: 2, name: /Healthy/i })).toBeInTheDocument();
   });
 });

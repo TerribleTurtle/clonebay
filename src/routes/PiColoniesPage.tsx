@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CockpitProvider } from '../components/cockpit/CockpitContext';
 import { DockedPilotInspector } from '../components/cockpit/DockedPilotInspector';
-import { OnboardingDock } from '../components/cockpit/OnboardingDock';
+import { SeverityFilterTabs } from '../components/cockpit/SeverityFilterTabs';
 import { useCockpit, useOptionalCockpit } from '../components/cockpit/useCockpit';
 import { StatusGlyph } from '../components/ui/StatusGlyph';
 import { type RouteMetadata, useDocumentMetadata } from '../lib/routeMetadata';
@@ -35,7 +35,7 @@ const BUCKET_ORDER: readonly PiUrgencyBucket[] = ['expired', 'under4h', 'under24
 function statusBarColor(row: PiColonyRow): string {
   if (row.status === 'Red') return 'bg-status-red';
   if (row.status === 'Yellow') return 'bg-status-yellow';
-  return 'bg-status-green';
+  return 'bg-status-green/80';
 }
 
 const PiColonyRowButton: React.FC<{
@@ -56,26 +56,24 @@ const PiColonyRowButton: React.FC<{
         type="button"
         onClick={() => onSelect(row.characterId)}
         aria-current={isSelected ? 'true' : undefined}
-        className={`w-full text-left px-3 py-2.5 grid grid-cols-1 md:grid-cols-[minmax(160px,1.2fr)_minmax(160px,1.2fr)_minmax(140px,1fr)_auto] items-center gap-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+        className={`w-full text-left py-2.5 pl-3 pr-2 grid grid-cols-1 md:grid-cols-[minmax(160px,1.1fr)_minmax(160px,1.2fr)_minmax(130px,1fr)_auto] items-center gap-2 transition-colors duration-150 border-l-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
           isSelected
-            ? 'bg-accent-tint border-l-2 border-l-accent'
-            : 'hover:bg-elevated border-l-2 border-l-transparent'
+            ? 'bg-panel/80 border-l-accent'
+            : 'hover:bg-panel/45 border-l-transparent'
         }`}
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-baseline gap-2 min-w-0">
           <StatusGlyph status={glyph} size="sm" quiet={glyph === 'green'} />
-          <span className="font-sans text-xs font-semibold text-ink-primary truncate">
+          <span className="font-sans text-[13px] font-medium text-ink-primary truncate">
             {row.displayName}
           </span>
           {row.roleTag && (
-            <span className="px-1.5 py-0.5 bg-canvas border border-line text-[11px] text-accent rounded-sm shrink-0">
-              {row.roleTag}
-            </span>
+            <span className="font-sans text-[11px] text-ink-muted shrink-0">{row.roleTag}</span>
           )}
         </div>
 
-        <div className="min-w-0">
-          <span className="text-ink-primary font-semibold">{row.planetName}</span>
+        <div className="min-w-0 font-sans">
+          <span className="text-ink-primary">{row.planetName}</span>
           <span className="text-ink-muted">
             {' '}
             · {row.systemName}
@@ -83,23 +81,23 @@ const PiColonyRowButton: React.FC<{
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <div className="cb-depletion-track flex-1" aria-hidden="true">
             <div
               className={`cb-depletion-fill ${statusBarColor(row)}`}
               style={{ transform: `scaleX(${row.depletionPct / PERCENT_MAX})` }}
             />
           </div>
-          <span className="text-[11px] text-ink-muted w-8 text-right">{row.depletionPct}%</span>
+          <span className="text-[11px] text-ink-muted w-9 text-right">{row.depletionPct}%</span>
         </div>
 
         <div className="text-right">
           <span
             className={
               row.status === 'Red'
-                ? 'text-status-red font-semibold'
+                ? 'text-status-red font-medium'
                 : row.status === 'Yellow'
-                  ? 'text-status-yellow font-semibold'
+                  ? 'text-status-yellow font-medium'
                   : 'text-ink-secondary'
             }
           >
@@ -116,12 +114,9 @@ const PiColoniesContent: React.FC = () => {
     characters,
     configs,
     filteredPilots,
-    isPreviewMode,
     nowMs,
     selectedPilotId,
     selectPilot,
-    addPilot,
-    toggleMockMode,
   } = useCockpit();
 
   const [groupBy, setGroupBy] = useState<GroupMode>('urgency');
@@ -150,81 +145,75 @@ const PiColoniesContent: React.FC = () => {
   const kpis: ReadonlyArray<{ id: BucketFilter; label: string; count: number; tone: string }> = [
     { id: 'expired', label: 'Expired', count: board.totals.expired, tone: 'text-status-red' },
     { id: 'under4h', label: '< 4h', count: board.totals.under4h, tone: 'text-status-yellow' },
-    { id: 'under24h', label: '< 24h', count: board.totals.under24h, tone: 'text-accent' },
+    { id: 'under24h', label: '< 24h', count: board.totals.under24h, tone: 'text-ink-primary' },
     { id: 'healthy', label: 'Healthy', count: board.totals.healthy, tone: 'text-status-green' },
   ];
 
   return (
     <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
       <div className="flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden">
-        {isPreviewMode && (
-          <OnboardingDock
-            onConnect={addPilot}
-            onStartDemo={() => {
-              void toggleMockMode();
-            }}
-          />
-        )}
-
-        <div className="shrink-0 border-b border-line bg-bay px-4 py-3 space-y-2.5 font-mono text-xs tabular-nums">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <h1 className="font-sans text-base font-semibold tracking-tight text-ink-primary">
-                PI Colonies
-              </h1>
-              <span className="text-[11px] text-ink-muted">{board.totals.total} colonies</span>
-            </div>
-
-            <div role="group" aria-label="Group colonies" className="inline-flex border border-line bg-canvas rounded-sm overflow-hidden">
-              {(
-                [
-                  { id: 'urgency', label: 'By Urgency' },
-                  { id: 'pilot', label: 'By Pilot' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={groupBy === opt.id}
-                  onClick={() => setGroupBy(opt.id)}
-                  className={`h-7 px-2.5 text-[11px] uppercase tracking-wider transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
-                    groupBy === opt.id
-                      ? 'bg-accent-tint text-accent font-semibold'
-                      : 'text-ink-secondary hover:bg-elevated hover:text-ink-primary'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+        <div className="shrink-0 px-5 pt-4 pb-2 border-b border-line/60 flex flex-wrap items-baseline justify-between gap-3">
+          <div className="flex flex-wrap items-baseline gap-5">
+            <h1 className="font-sans text-lg font-semibold tracking-tight text-ink-primary">
+              PI Colonies
+            </h1>
+            <div
+              className="inline-flex flex-wrap items-center gap-4 font-sans text-xs tabular-nums"
+              role="group"
+              aria-label="Filter colonies by urgency"
+            >
+              {kpis.map((kpi) => {
+                const active = bucketFilter === kpi.id;
+                return (
+                  <button
+                    key={kpi.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setBucketFilter(active ? 'all' : kpi.id)}
+                    className={`min-h-[32px] py-1 inline-flex items-baseline gap-1.5 border-b-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                      active
+                        ? 'border-b-accent text-ink-primary font-medium'
+                        : 'border-b-transparent text-ink-secondary hover:text-ink-primary'
+                    }`}
+                  >
+                    <span>{kpi.label}</span>
+                    <span className={`font-mono text-[11px] font-medium ${kpi.tone}`}>
+                      {kpi.count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" role="group" aria-label="Filter colonies by urgency">
-            {kpis.map((kpi) => {
-              const active = bucketFilter === kpi.id;
-              return (
-                <button
-                  key={kpi.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setBucketFilter(active ? 'all' : kpi.id)}
-                  className={`border p-2.5 rounded-sm text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                    active ? 'border-accent bg-accent-tint' : 'border-line bg-panel hover:border-control'
-                  }`}
-                >
-                  <span className="block text-[11px] uppercase tracking-wider text-ink-muted">
-                    {kpi.label}
-                  </span>
-                  <span className={`block text-base font-semibold mt-0.5 ${kpi.tone}`}>
-                    {kpi.count}
-                  </span>
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-4">
+            <SeverityFilterTabs />
+            <div role="group" aria-label="Group colonies" className="inline-flex items-center gap-3 font-sans text-xs">
+            {(
+              [
+                { id: 'urgency', label: 'By Urgency' },
+                { id: 'pilot', label: 'By Pilot' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={groupBy === opt.id}
+                onClick={() => setGroupBy(opt.id)}
+                className={`min-h-[28px] border-b-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  groupBy === opt.id
+                    ? 'border-b-accent text-ink-primary font-medium'
+                    : 'border-b-transparent text-ink-muted hover:text-ink-primary'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+            </div>
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto cb-scroll p-4 space-y-5 font-mono text-xs tabular-nums">
+        <div className="flex-1 min-h-0 overflow-y-auto cb-scroll px-5 py-4 space-y-6 font-mono text-xs tabular-nums">
           {visibleRows.length === 0 ? (
             <p className="font-sans text-sm text-ink-secondary text-center py-8">
               No Planetary Interaction colonies match this view.
@@ -234,14 +223,14 @@ const PiColoniesContent: React.FC = () => {
               const rows = visibleRows.filter((row) => row.bucket === bucket);
               if (rows.length === 0) return null;
               return (
-                <section key={bucket} aria-label={BUCKET_LABELS[bucket]} className="space-y-2">
-                  <div className="flex items-center justify-between border-b border-line pb-1">
-                    <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-primary">
+                <section key={bucket} aria-label={BUCKET_LABELS[bucket]} className="space-y-1">
+                  <div className="flex items-baseline gap-2 border-b border-line/60 pb-1.5">
+                    <h2 className="font-sans text-xs font-medium text-ink-secondary">
                       {BUCKET_LABELS[bucket]}
                     </h2>
                     <span className="text-[11px] text-ink-muted">{rows.length}</span>
                   </div>
-                  <ul className="divide-y divide-line border border-line bg-panel">
+                  <ul className="divide-y divide-line/40">
                     {rows.map((row) => (
                       <PiColonyRowButton
                         key={row.id}
@@ -257,14 +246,12 @@ const PiColoniesContent: React.FC = () => {
             })
           ) : (
             pilotGroups.map(([charId, group]) => (
-              <section key={charId} aria-label={group.label} className="space-y-2">
-                <div className="flex items-center justify-between border-b border-line pb-1">
-                  <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-primary">
-                    {group.label}
-                  </h2>
-                  <span className="text-[11px] text-ink-muted">{group.rows.length} colonies</span>
+              <section key={charId} aria-label={group.label} className="space-y-1">
+                <div className="flex items-baseline gap-2 border-b border-line/60 pb-1.5">
+                  <h2 className="font-sans text-xs font-medium text-ink-secondary">{group.label}</h2>
+                  <span className="text-[11px] text-ink-muted">{group.rows.length}</span>
                 </div>
-                <ul className="divide-y divide-line border border-line bg-panel">
+                <ul className="divide-y divide-line/40">
                   {group.rows.map((row) => (
                     <PiColonyRowButton
                       key={row.id}

@@ -29,7 +29,6 @@ describe('FleetMatrixPage', () => {
     );
 
     expect(screen.getByRole('heading', { level: 1, name: /^Fleet Matrix$/i })).toBeInTheDocument();
-    expect(screen.getByText('6 pilots visible')).toBeInTheDocument();
     expect(screen.getByText('PI / Indy')).toBeInTheDocument();
     expect(screen.getByText('Epithal')).toBeInTheDocument();
 

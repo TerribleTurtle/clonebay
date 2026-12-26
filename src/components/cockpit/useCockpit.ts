@@ -34,6 +34,8 @@ export interface CockpitContextValue {
   readonly searchInputRef: React.RefObject<HTMLInputElement | null>;
   readonly selectedPilotId: string | null;
   readonly mobileInspectorOpen: boolean;
+  readonly desktopInspectorOpen: boolean;
+  readonly setDesktopInspectorOpen: (open: boolean) => void;
   readonly selectPilot: (charId: string, openMobileSheet?: boolean) => void;
   readonly closeMobileInspector: () => void;
   readonly toggleMockMode: () => Promise<void>;

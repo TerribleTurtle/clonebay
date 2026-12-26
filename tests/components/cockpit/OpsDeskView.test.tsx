@@ -21,7 +21,7 @@ describe('OpsDeskView', () => {
     useSettingsStore.getState().resetToDefaults();
   });
 
-  it('renders live-cockpit preview onboarding dock, 24h/72h timeline, action queue, and docked inspector without storage writes', async () => {
+  it('renders quiet preview strip, 24h/72h timeline, flat action queue, and docked inspector without storage writes', async () => {
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
     const toggleSpy = vi.spyOn(CharacterService, 'toggleMockMode').mockResolvedValue();
 
@@ -32,16 +32,16 @@ describe('OpsDeskView', () => {
     );
 
     expect(screen.getByRole('heading', { level: 1, name: /^Ops Desk$/i })).toBeInTheDocument();
-    expect(screen.getByText(/6-Pilot Demo Fleet Loaded In Memory/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Connect with EVE SSO/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Zero-Backend Proof/i })).toHaveAttribute('href', '/trust');
+    expect(screen.getByText(/Previewing 6 demo pilots/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Connect EVE SSO/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Zero-backend proof/i })).toHaveAttribute('href', '/trust');
 
     expect(screen.getByRole('heading', { level: 2, name: /Expiry Timeline/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /Action Needed Now/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /Next 4 Hours/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /Nominal Fleet/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Run Live Demo Worker/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Run live demo/i }));
     await waitFor(() => {
       expect(toggleSpy).toHaveBeenCalledWith(false);
     });
@@ -51,7 +51,7 @@ describe('OpsDeskView', () => {
     toggleSpy.mockRestore();
   });
 
-  it('hides OnboardingDock and displays Re-Auth notice when live pilots have expired OAuth', () => {
+  it('hides preview strip and displays Re-Auth notice when live pilots have expired OAuth', () => {
     useBoundStore.getState().updateCharacterStatus('2110000001', {
       ...DEFAULT_OFFLINE_STATUS,
       name: 'Expired Live Pilot',
@@ -67,7 +67,7 @@ describe('OpsDeskView', () => {
       </CockpitShell>
     );
 
-    expect(screen.queryByText(/6-Pilot Demo Fleet Loaded In Memory/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Previewing 6 demo pilots/i)).not.toBeInTheDocument();
     expect(screen.getByText(/1 pilot needs EVE SSO Re-Auth/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Re-Auth Expired Live Pilot/i })).toHaveAttribute(
       'href',

@@ -7,30 +7,14 @@ import { StatusGlyph } from '../ui/StatusGlyph';
 interface QueueSectionConfig {
   readonly key: keyof ActionQueueGroups;
   readonly title: string;
-  readonly badgeClass: string;
+  readonly countTone: string;
 }
 
 const SECTIONS: readonly QueueSectionConfig[] = [
-  {
-    key: 'dueNow',
-    title: 'Action Needed Now',
-    badgeClass: 'border-status-red/60 bg-status-red/15 text-status-red',
-  },
-  {
-    key: 'under4h',
-    title: 'Next 4 Hours',
-    badgeClass: 'border-status-yellow/60 bg-status-yellow/15 text-status-yellow',
-  },
-  {
-    key: 'under24h',
-    title: 'Next 24 Hours',
-    badgeClass: 'border-accent/50 bg-accent-tint text-accent',
-  },
-  {
-    key: 'later',
-    title: 'Nominal Fleet',
-    badgeClass: 'border-status-green/50 bg-status-green/10 text-status-green',
-  },
+  { key: 'dueNow', title: 'Action Needed Now', countTone: 'text-status-red' },
+  { key: 'under4h', title: 'Next 4 Hours', countTone: 'text-status-yellow' },
+  { key: 'under24h', title: 'Next 24 Hours', countTone: 'text-ink-secondary' },
+  { key: 'later', title: 'Nominal Fleet', countTone: 'text-ink-muted' },
 ];
 
 export interface ActionQueueProps {
@@ -44,7 +28,7 @@ export interface ActionQueueProps {
 
 function renderTimingLabel(item: ActionQueueItem, nowMs: number): string {
   if (item.expiresAt === null) {
-    return item.bucket === 'dueNow' ? 'ACTION' : item.bucket === 'later' ? 'NOMINAL' : 'WATCH';
+    return item.bucket === 'dueNow' ? 'Due' : item.bucket === 'later' ? 'OK' : 'Watch';
   }
   if (item.expiresAt <= nowMs) return 'DUE NOW';
   return formatLiveCountdown(item.expiresAt, nowMs);
@@ -63,7 +47,7 @@ export const ActionQueue: React.FC<ActionQueueProps> = ({
 
   if (totalItems === 0) {
     return (
-      <div className="p-6 text-center space-y-3">
+      <div className="px-5 py-10 text-center space-y-3">
         <p className="font-sans text-sm text-ink-secondary">
           No fleet actions match your current filter.
         </p>
@@ -77,34 +61,32 @@ export const ActionQueue: React.FC<ActionQueueProps> = ({
   }
 
   return (
-    <div className="p-4 space-y-5 font-mono text-xs tabular-nums">
+    <div className="px-5 py-4 space-y-6 font-mono text-xs tabular-nums">
       {SECTIONS.map((section) => {
         const items = groups[section.key];
         if (items.length === 0) return null;
 
         return (
-          <section key={section.key} aria-label={section.title} className="space-y-2">
-            <div className="flex items-center justify-between border-b border-line pb-1.5">
-              <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-primary">
+          <section key={section.key} aria-label={section.title} className="space-y-1">
+            <div className="flex items-baseline gap-2 pb-1.5 border-b border-line/60">
+              <h2 className="font-sans text-xs font-medium text-ink-secondary">
                 {section.title}
               </h2>
-              <span
-                className={`px-1.5 py-0.5 border rounded-sm text-[11px] font-semibold ${section.badgeClass}`}
-              >
+              <span className={`text-[11px] font-medium ${section.countTone}`}>
                 {items.length}
               </span>
             </div>
 
-            <ul className="divide-y divide-line border border-line bg-panel">
+            <ul className="divide-y divide-line/40">
               {items.map((item) => {
                 const isSelected = item.characterId === selectedPilotId;
                 const timing = renderTimingLabel(item, nowMs);
                 const timingClass =
                   item.severity === 'red'
-                    ? 'text-status-red font-semibold'
+                    ? 'text-status-red font-medium'
                     : item.severity === 'yellow'
-                      ? 'text-status-yellow font-semibold'
-                      : 'text-ink-secondary';
+                      ? 'text-status-yellow font-medium'
+                      : 'text-ink-muted';
 
                 return (
                   <li key={item.id}>
@@ -112,41 +94,38 @@ export const ActionQueue: React.FC<ActionQueueProps> = ({
                       type="button"
                       onClick={() => onSelectPilot(item.characterId)}
                       aria-current={isSelected ? 'true' : undefined}
-                      className={`w-full text-left px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+                      className={`w-full text-left py-2.5 pl-3 pr-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 transition-colors duration-150 border-l-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
                         isSelected
-                          ? 'bg-accent-tint border-l-2 border-l-accent'
-                          : 'hover:bg-elevated border-l-2 border-l-transparent'
+                          ? 'bg-panel/80 border-l-accent'
+                          : 'hover:bg-panel/45 border-l-transparent'
                       }`}
                     >
-                      <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-                        <StatusGlyph status={item.severity} size="sm" quiet={item.severity === 'green'} />
-                        <span className="px-1.5 py-0.5 border border-line bg-canvas text-[11px] font-semibold uppercase text-ink-secondary rounded-sm shrink-0">
-                          {item.domain === 'NOMINAL' ? 'OK' : item.domain}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-sans text-xs font-semibold text-ink-primary truncate">
-                              {item.displayName}
+                      <div className="flex items-start sm:items-center gap-3 min-w-0">
+                        <StatusGlyph
+                          status={item.severity}
+                          size="sm"
+                          quiet={item.severity === 'green'}
+                        />
+                        <div className="min-w-0 flex flex-col sm:flex-row sm:items-baseline sm:gap-2.5">
+                          <span className="font-sans text-[13px] font-medium text-ink-primary truncate shrink-0">
+                            {item.displayName}
+                          </span>
+                          {item.roleTag && (
+                            <span className="font-sans text-[11px] text-ink-muted shrink-0">
+                              {item.roleTag}
                             </span>
-                            {item.roleTag && (
-                              <span className="px-1.5 py-0.5 bg-canvas border border-line text-[11px] text-accent rounded-sm shrink-0">
-                                {item.roleTag}
-                              </span>
-                            )}
-                          </div>
-                          <p className="font-sans text-xs text-ink-secondary truncate">
+                          )}
+                          <span className="font-sans text-xs text-ink-secondary truncate">
+                            {item.domain !== 'NOMINAL' ? `${item.domain} · ` : ''}
                             {item.headline}
                             {item.detail ? ` · ${item.detail}` : ''}
-                          </p>
+                          </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-5 sm:pl-0">
-                        <span className={`text-xs ${timingClass}`}>{timing}</span>
-                        <span className="text-[11px] uppercase tracking-wider text-ink-muted">
-                          Inspect
-                        </span>
-                      </div>
+                      <span className={`shrink-0 pl-5 sm:pl-3 text-xs ${timingClass}`}>
+                        {timing}
+                      </span>
                     </button>
                   </li>
                 );

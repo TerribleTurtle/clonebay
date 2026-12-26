@@ -14,7 +14,6 @@ import { logger } from '../../utils/logger';
 import { Button } from '../ui/Button';
 import { DrawerScopePacks } from '../ui/DrawerScopePacks';
 import { DrawerTimersSection } from '../ui/DrawerTimersSection';
-import { StatusGlyph } from '../ui/StatusGlyph';
 import { ThresholdsTab } from '../ui/ThresholdsTab';
 import { VisibilityTab } from '../ui/VisibilityTab';
 import { PilotInspectorHeader } from './PilotInspectorHeader';
@@ -38,6 +37,8 @@ export interface PilotInspectorBodyProps {
   headingId: string;
   headingTag?: 'h1' | 'h2';
   showCloseButton?: boolean;
+  closeLabel?: string;
+  closeAfterRemove?: boolean;
   onSelectPilot: (charId: string) => void;
   onUpdateRoleTag: (charId: string, value: string) => void;
   onUpdateNote: (charId: string, value: string) => void;
@@ -56,6 +57,8 @@ export const PilotInspectorBody: React.FC<PilotInspectorBodyProps> = ({
   headingId,
   headingTag = 'h2',
   showCloseButton = false,
+  closeLabel,
+  closeAfterRemove = true,
   onSelectPilot,
   onUpdateRoleTag,
   onUpdateNote,
@@ -128,7 +131,7 @@ export const PilotInspectorBody: React.FC<PilotInspectorBodyProps> = ({
     setIsRemoving(true);
     try {
       await onRemovePilot(characterId);
-      onClose?.();
+      if (closeAfterRemove) onClose?.();
     } catch (error) {
       logger.error(`[DockedPilotInspector] Failed to remove character ${characterId}:`, error);
     } finally {
@@ -165,12 +168,21 @@ export const PilotInspectorBody: React.FC<PilotInspectorBodyProps> = ({
         currentIdx={currentIdx}
         totalPilots={pilotIds.length}
         showCloseButton={showCloseButton}
+        {...(closeLabel ? { closeLabel } : {})}
         roleDraft={roleDraft}
         noteDraft={noteDraft}
         onRoleDraftChange={setRoleDraft}
         onNoteDraftChange={setNoteDraft}
-        onCommitRole={() => onUpdateRoleTag(characterId, roleDraft)}
-        onCommitNote={() => onUpdateNote(characterId, noteDraft)}
+        onCommitRole={() => {
+          const trimmed = roleDraft.trim();
+          setRoleDraft(trimmed);
+          onUpdateRoleTag(characterId, trimmed);
+        }}
+        onCommitNote={() => {
+          const trimmed = noteDraft.trim();
+          setNoteDraft(trimmed);
+          onUpdateNote(characterId, trimmed);
+        }}
         onStep={stepPilot}
         {...(onClose ? { onClose } : {})}
       />
@@ -178,7 +190,7 @@ export const PilotInspectorBody: React.FC<PilotInspectorBodyProps> = ({
       <div
         role="tablist"
         aria-label="Pilot inspector sections"
-        className="flex border-b border-line bg-panel px-3 gap-1 font-mono text-[11px] shrink-0"
+        className="flex border-b border-line/70 px-4 gap-4 font-sans text-xs shrink-0"
       >
         {INSPECTOR_TABS.map((tab) => {
           const selected = activeTab === tab.id;
@@ -195,10 +207,10 @@ export const PilotInspectorBody: React.FC<PilotInspectorBodyProps> = ({
               tabIndex={selected ? 0 : -1}
               onKeyDown={handleTabKeyDown}
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[36px] px-2.5 uppercase tracking-wider border-b-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+              className={`min-h-[36px] border-b-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
                 selected
-                  ? 'border-accent text-accent font-semibold'
-                  : 'border-transparent text-ink-secondary hover:text-ink-primary'
+                  ? 'border-b-accent text-ink-primary font-medium'
+                  : 'border-b-transparent text-ink-muted hover:text-ink-primary'
               }`}
             >
               {tab.label}
@@ -207,75 +219,69 @@ export const PilotInspectorBody: React.FC<PilotInspectorBodyProps> = ({
         })}
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto cb-scroll p-3 font-mono text-xs tabular-nums">
+      <div className="flex-1 min-h-0 overflow-y-auto cb-scroll px-4 py-3.5 font-mono text-xs tabular-nums">
         <div role="tabpanel" aria-labelledby={`${tabIdPrefix}-tab-telemetry`} hidden={activeTab !== 'telemetry'}>
           {activeTab === 'telemetry' && (
-            <div className="space-y-4">
+            <div className="space-y-5">
               {presenter.authExpired && (
-                <div role="alert" className="border border-status-yellow/60 bg-status-yellow/10 p-2.5 rounded-sm flex items-center justify-between gap-2">
-                  <div>
-                    <p className="font-semibold uppercase text-status-yellow text-[11px]">OAuth Expired</p>
-                    <p className="font-sans text-xs text-ink-secondary">Re-authorize via EVE SSO.</p>
-                  </div>
+                <div role="alert" className="border-l-2 border-status-yellow pl-3 py-1 flex items-center justify-between gap-2">
+                  <p className="font-sans text-xs text-status-yellow">OAuth session expired</p>
                   <Link
                     href={`/auth/login?characterId=${encodeURIComponent(characterId)}`}
-                    className="shrink-0 border border-status-yellow bg-status-yellow/15 px-2.5 py-1 rounded-sm text-status-yellow font-semibold uppercase text-[11px]"
+                    className="shrink-0 font-sans text-xs font-medium text-status-yellow underline underline-offset-4"
                   >
                     Re-Auth
                   </Link>
                 </div>
               )}
 
-              <section aria-label="Active alerts" className="space-y-1.5">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-                  Active Alerts ({urgentAlerts.length})
-                </h3>
-                {urgentAlerts.length > 0 ? (
-                  <ul className="space-y-1">
+              {urgentAlerts.length > 0 && (
+                <section aria-label="Active alerts" className="space-y-2">
+                  <h3 className="font-sans text-xs font-medium text-ink-secondary">
+                    Alerts ({urgentAlerts.length})
+                  </h3>
+                  <ul className="space-y-2">
                     {urgentAlerts.map((alert, idx) => (
                       <li
                         key={`${alert.domain}-${idx}`}
-                        className={`border rounded-sm p-2 flex items-center gap-2 ${
-                          alert.severity === 'red'
-                            ? 'border-status-red/50 bg-status-red/10'
-                            : 'border-status-yellow/50 bg-status-yellow/10'
+                        className={`border-l-2 pl-2.5 py-0.5 flex items-baseline gap-2 ${
+                          alert.severity === 'red' ? 'border-status-red' : 'border-status-yellow'
                         }`}
                       >
-                        <StatusGlyph status={alert.severity} size="sm" />
-                        <span className={`text-[11px] font-semibold uppercase shrink-0 ${alert.severity === 'red' ? 'text-status-red' : 'text-status-yellow'}`}>
+                        <span
+                          className={`text-[11px] font-medium uppercase shrink-0 ${
+                            alert.severity === 'red' ? 'text-status-red' : 'text-status-yellow'
+                          }`}
+                        >
                           {alert.domain}
                         </span>
                         <span className="font-sans text-xs text-ink-primary">{alert.message}</span>
                       </li>
                     ))}
                   </ul>
-                ) : (
-                  <p className="border border-line bg-panel p-2 rounded-sm font-sans text-xs text-ink-secondary">
-                    All monitored systems nominal.
-                  </p>
-                )}
+                </section>
+              )}
 
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
-                  <div className="border border-line bg-panel p-2 rounded-sm">
-                    <p className="text-[11px] uppercase tracking-wider text-ink-muted">Fatigue</p>
-                    <p className="text-xs text-ink-primary mt-0.5">{presenter.metrics.fatigueTimer}</p>
-                  </div>
-                  <div className="border border-line bg-panel p-2 rounded-sm">
-                    <p className="text-[11px] uppercase tracking-wider text-ink-muted">Clones</p>
-                    <p className="text-xs text-ink-primary mt-0.5">
-                      {presenter.metrics.clonesCount} / {presenter.metrics.maxClones}
-                    </p>
-                  </div>
-                  <div className="border border-line bg-panel p-2 rounded-sm col-span-2">
-                    <p className="text-[11px] uppercase tracking-wider text-ink-muted">Orders / Mail</p>
-                    <p className="text-xs text-ink-primary mt-0.5">
-                      {intelLocked
-                        ? 'Locked (Intel & Comms)'
-                        : `${presenter.metrics.activeOrders} orders · ${presenter.metrics.unreadMail} unread`}
-                    </p>
-                  </div>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 pt-3 border-t border-line/50">
+                <div>
+                  <dt className="font-sans text-[11px] text-ink-muted">Fatigue</dt>
+                  <dd className="text-xs text-ink-primary mt-0.5">{presenter.metrics.fatigueTimer}</dd>
                 </div>
-              </section>
+                <div>
+                  <dt className="font-sans text-[11px] text-ink-muted">Jump Clones</dt>
+                  <dd className="text-xs text-ink-primary mt-0.5">
+                    {presenter.metrics.clonesCount} / {presenter.metrics.maxClones}
+                  </dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="font-sans text-[11px] text-ink-muted">Orders &amp; Mail</dt>
+                  <dd className="text-xs text-ink-primary mt-0.5">
+                    {intelLocked
+                      ? 'Locked (Intel & Comms)'
+                      : `${presenter.metrics.activeOrders} orders · ${presenter.metrics.unreadMail} unread`}
+                  </dd>
+                </div>
+              </dl>
 
               <DrawerTimersSection
                 status={status}
@@ -295,7 +301,7 @@ export const PilotInspectorBody: React.FC<PilotInspectorBodyProps> = ({
           {activeTab === 'config' && (
             <div className="space-y-5">
               {isPreviewMode ? (
-                <p className="border border-line bg-panel p-3 rounded-sm font-sans text-xs text-ink-secondary">
+                <p className="font-sans text-xs text-ink-secondary leading-relaxed">
                   Preview mode keeps browser storage untouched. Start Demo Worker or connect via EVE
                   SSO to persist per-pilot tracking and wallet thresholds.
                 </p>
@@ -307,8 +313,8 @@ export const PilotInspectorBody: React.FC<PilotInspectorBodyProps> = ({
               )}
 
               {onRemovePilot && !isMockMode && !isPreviewMode && (
-                <section aria-labelledby={removeHeadingId} className="border border-status-red/50 bg-status-red/5 p-3 rounded-sm space-y-2.5">
-                  <h3 id={removeHeadingId} className="font-mono text-xs font-semibold uppercase tracking-wider text-status-red">
+                <section aria-labelledby={removeHeadingId} className="border-t border-status-red/40 pt-4 space-y-2.5">
+                  <h3 id={removeHeadingId} className="font-sans text-xs font-medium text-status-red">
                     Remove Pilot
                   </h3>
                   <p className="font-sans text-xs text-ink-secondary">

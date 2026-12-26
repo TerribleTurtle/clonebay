@@ -21,6 +21,8 @@ export const DockedPilotInspector: React.FC = () => {
     pilots,
     selectedPilotId,
     mobileInspectorOpen,
+    desktopInspectorOpen,
+    setDesktopInspectorOpen,
     isMockMode,
     isPreviewMode,
     nowMs,
@@ -105,11 +107,11 @@ export const DockedPilotInspector: React.FC = () => {
   };
 
   if (!selectedPilotId || !activeStatus) {
-    if (!isDesktop) return null;
+    if (!isDesktop || !desktopInspectorOpen) return null;
     return (
       <aside
         aria-label="Pilot Inspector"
-        className="hidden lg:flex w-[340px] xl:w-[380px] shrink-0 border-l border-line bg-bay items-center justify-center p-6 font-mono text-xs text-ink-muted"
+        className="hidden lg:flex w-[320px] xl:w-[356px] shrink-0 border-l border-line/70 bg-bay items-center justify-center p-6 font-sans text-xs text-ink-muted"
       >
         Select a pilot to inspect live telemetry.
       </aside>
@@ -117,10 +119,11 @@ export const DockedPilotInspector: React.FC = () => {
   }
 
   if (isDesktop) {
+    if (!desktopInspectorOpen) return null;
     return (
       <aside
         aria-label="Pilot Inspector"
-        className="hidden lg:flex lg:flex-col w-[340px] xl:w-[380px] shrink-0 border-l border-line bg-bay h-full min-h-0 overflow-hidden"
+        className="hidden lg:flex lg:flex-col w-[320px] xl:w-[356px] shrink-0 border-l border-line/70 bg-bay h-full min-h-0 overflow-hidden"
       >
         <PilotInspectorBody
           key={selectedPilotId}
@@ -133,10 +136,14 @@ export const DockedPilotInspector: React.FC = () => {
           pilotIds={pilotIds}
           headingId={desktopHeadingId}
           headingTag="h2"
+          showCloseButton
+          closeLabel="Hide"
+          closeAfterRemove={false}
           onSelectPilot={(id) => selectPilot(id, false)}
           onUpdateRoleTag={updatePilotRoleTag}
           onUpdateNote={updatePilotNote}
           onRemovePilot={removePilot}
+          onClose={() => setDesktopInspectorOpen(false)}
         />
       </aside>
     );

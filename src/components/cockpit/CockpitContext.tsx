@@ -69,6 +69,7 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
     () => queryParams.get('pilot')
   );
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+  const [desktopInspectorOpen, setDesktopInspectorOpen] = useState(true);
 
   useEsiWorkerManager(enableWorker);
 
@@ -136,11 +137,14 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
     return filteredPilots[0]?.characterId ?? pilots[0]?.characterId ?? null;
   }, [explicitPilotId, characters, filteredPilots, pilots]);
 
-  const selectPilot = useCallback((charId: string, openMobileSheet = false) => {
+  const selectPilot = useCallback((charId: string, revealInspector = false) => {
     setExplicitPilotId(charId);
+    if (!revealInspector) return;
     const isDesktop =
       typeof window !== 'undefined' && window.innerWidth >= DESKTOP_BREAKPOINT_PX;
-    if (openMobileSheet && !isDesktop) {
+    if (isDesktop) {
+      setDesktopInspectorOpen(true);
+    } else {
       setMobileInspectorOpen(true);
     }
   }, []);
@@ -273,6 +277,8 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
       searchInputRef,
       selectedPilotId,
       mobileInspectorOpen,
+      desktopInspectorOpen,
+      setDesktopInspectorOpen,
       selectPilot,
       closeMobileInspector,
       toggleMockMode,
@@ -302,6 +308,7 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
       searchQuery,
       selectedPilotId,
       mobileInspectorOpen,
+      desktopInspectorOpen,
       selectPilot,
       closeMobileInspector,
       toggleMockMode,
