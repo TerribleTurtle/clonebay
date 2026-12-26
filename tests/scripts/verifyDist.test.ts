@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { ESLint } from 'eslint';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   assertCleanHtml,
@@ -8,6 +9,7 @@ import {
   EXPECTED_STATIC_CSP,
   verifyDist,
 } from '../../scripts/verify-dist.mjs';
+import viteConfig from '../../vite.config';
 
 const VALID_HEADERS = [
   '# Static security headers for Cloudflare Pages.',
@@ -187,4 +189,77 @@ describe('scripts/verify-dist.mjs', () => {
   it('validates the checked-in public/_headers file directly against static CSP invariants', () => {
     expect(() => assertValidHeadersFile(path.join(process.cwd(), 'public', '_headers'))).not.toThrow();
   });
+
+  it('rejects relative ./, ../, and bare script src paths while allowing root-relative / paths', () => {
+    expect(() =>
+      assertCleanHtml('<html><head><script src="./assets/index.js"></script></head></html>', 'index.html')
+    ).toThrow(/relative script src/i);
+
+    expect(() =>
+      assertCleanHtml('<html><head><script src="../assets/index.js"></script></head></html>', 'index.html')
+    ).toThrow(/relative script src/i);
+
+    expect(() =>
+      assertCleanHtml('<html><head><script src="assets/index.js"></script></head></html>', 'index.html')
+    ).toThrow(/script src/i);
+
+    expect(() =>
+      assertCleanHtml('<html><head><script src="/assets/index.js"></script></head></html>', 'index.html')
+    ).not.toThrow();
+  });
+
+  it('loads public/_headers /* security headers into vite.config.ts preview.headers', () => {
+    const headers = viteConfig.preview?.headers;
+
+    expect(headers).toBeDefined();
+    expect(headers).toMatchObject({
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+      'Content-Security-Policy': EXPECTED_STATIC_CSP,
+    });
+  });
+
+  it('enforces pure-store/hooks I/O bans and tightened NeoCom token rules in eslint.config.mjs', async () => {
+    const eslint = new ESLint({ cwd: process.cwd() });
+
+    const storeCheck = await eslint.lintText(
+      'export function bad() { localStorage.setItem("a", "b"); sessionStorage.clear(); return window.location.href + String(window.localStorage.length) + String(window.sessionStorage.length); }\n',
+      { filePath: path.join(process.cwd(), 'src', 'store', 'probeStore.ts') }
+    );
+    const storeMsgs = storeCheck[0]?.messages.map((m) => m.message) ?? [];
+    expect(storeMsgs.some((m) => /localStorage/i.test(m))).toBe(true);
+    expect(storeMsgs.some((m) => /sessionStorage/i.test(m))).toBe(true);
+    expect(storeMsgs.some((m) => /window\.location/i.test(m))).toBe(true);
+    expect(storeMsgs.some((m) => /window\.localStorage/i.test(m))).toBe(true);
+    expect(storeMsgs.some((m) => /window\.sessionStorage/i.test(m))).toBe(true);
+
+    const hookCheck = await eslint.lintText(
+      'export function useBadHook() { return window.localStorage.getItem("k"); }\n',
+      { filePath: path.join(process.cwd(), 'src', 'hooks', 'useProbe.ts') }
+    );
+    expect(hookCheck[0]?.messages.some((m) => /window\.localStorage/i.test(m.message))).toBe(true);
+
+    const routeHelperCheck = await eslint.lintText(
+      'export function readRouteHost() { return window.location.pathname; }\n',
+      { filePath: path.join(process.cwd(), 'src', 'routes', 'probeHelper.ts') }
+    );
+    expect(routeHelperCheck[0]?.messages.some((m) => /window\.location/i.test(m.message))).toBe(true);
+
+    const neocomCheck = await eslint.lintText(
+      [
+        'export const a = "rounded-full";',
+        'export const b = "rounded-[12px]";',
+        'export const c = "bg-black/50 text-white/80";',
+        'export const d = "bg-gray-900/50";',
+        'export const e = (x: string) => `bg-gradient-to-r ${x}`;',
+        '',
+      ].join('\n'),
+      { filePath: path.join(process.cwd(), 'src', 'components', 'probeUi.ts') }
+    );
+    const neocomErrors = (neocomCheck[0]?.messages ?? []).filter((m) => m.severity === 2);
+    expect(neocomErrors.length).toBeGreaterThanOrEqual(5);
+  }, 20_000);
 });

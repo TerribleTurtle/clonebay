@@ -154,7 +154,7 @@ export default function DebugPage() {
             {filteredLogs.map((log) => (
               <div
                 key={log.id}
-                className={`py-2 text-xs flex flex-wrap sm:flex-nowrap gap-2 sm:gap-4 tabular-nums ${
+                className={`cb-log-row py-2 text-xs flex flex-wrap sm:flex-nowrap gap-2 sm:gap-4 tabular-nums ${
                   log.level === 'error'
                     ? 'text-status-red'
                     : log.level === 'warn'

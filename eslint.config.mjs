@@ -20,19 +20,19 @@ const baseRestrictedSyntax = [
     "message": "FAIL LOUDLY: Arbitrary hex code classes are strictly banned in template strings. Use centralized EVE NeoCom tokens."
   },
   {
-    "selector": "Literal[value=/(?:^|\\s|:)(?:bg|text)-(?:white|black)(?=\\s|$)/]",
+    "selector": "Literal[value=/(?:^|\\s|:)(?:bg|text|border|fill|stroke|ring)-(?:white|black)(?:\\/[0-9.\\[\\]%]+)?(?=\\s|$)/]",
     "message": "FAIL LOUDLY: Generic white/black utilities are BANNED. Use appropriate EVE NeoCom tokens like bg-zinc-950."
   },
   {
-    "selector": "TemplateElement[value.raw=/(?:^|\\s|:)(?:bg|text)-(?:white|black)(?=\\s|$)/]",
+    "selector": "TemplateElement[value.raw=/(?:^|\\s|:)(?:bg|text|border|fill|stroke|ring)-(?:white|black)(?:\\/[0-9.\\[\\]%]+)?(?=\\s|$)/]",
     "message": "FAIL LOUDLY: Generic white/black utilities are BANNED in template strings. Use appropriate EVE NeoCom tokens."
   },
   {
-    "selector": "Literal[value=/(?:^|\\s|:)(?:bg|text|border|from|to|fill|stroke|ring)-(?:slate|gray|neutral|stone|indigo|purple)-(?:\\d{2,3})/]",
+    "selector": "Literal[value=/(?:^|\\s|:)(?:bg|text|border|from|via|to|fill|stroke|ring)-(?:slate|gray|neutral|stone|indigo|purple)-(?:\\d{2,3})(?:\\/[^\\s]+)?(?=\\s|$)/]",
     "message": "FAIL LOUDLY: Generic 'AI-slop' colors are BANNED. Use EVE NeoCom theme tokens (e.g., bg-zinc-950, glowing amber/cyan accents)."
   },
   {
-    "selector": "TemplateElement[value.raw=/(?:^|\\s|:)(?:bg|text|border|from|to|fill|stroke|ring)-(?:slate|gray|neutral|stone|indigo|purple)-(?:\\d{2,3})/]",
+    "selector": "TemplateElement[value.raw=/(?:^|\\s|:)(?:bg|text|border|from|via|to|fill|stroke|ring)-(?:slate|gray|neutral|stone|indigo|purple)-(?:\\d{2,3})(?:\\/[^\\s]+)?(?=\\s|$)/]",
     "message": "FAIL LOUDLY: Generic 'AI-slop' colors are BANNED in template strings. Use EVE NeoCom theme tokens."
   },
   {
@@ -40,11 +40,11 @@ const baseRestrictedSyntax = [
     "message": "FAIL LOUDLY: useContext is banned in React 19. Use the new 'use()' API instead."
   },
   {
-    "selector": "Literal[value=/(?:^|\\s|:)(?:rounded(?:-(?:md|lg|xl|2xl|3xl))?|shadow-(?:sm|md|lg|xl|2xl|inner))(?=\\s|$)/]",
+    "selector": "Literal[value=/(?:^|\\s|:)(?:rounded(?:-(?:md|lg|xl|2xl|3xl|full|\\[[^\\]]+\\]))?|shadow-(?:sm|md|lg|xl|2xl|inner))(?=\\s|$)/]",
     "message": "FAIL LOUDLY: Generic rounding and soft shadows are BANNED. Use rounded-none (0px) for shells or rounded-sm (2px) for controls."
   },
   {
-    "selector": "TemplateElement[value.raw=/(?:^|\\s|:)(?:rounded(?:-(?:md|lg|xl|2xl|3xl))?|shadow-(?:sm|md|lg|xl|2xl|inner))(?=\\s|$)/]",
+    "selector": "TemplateElement[value.raw=/(?:^|\\s|:)(?:rounded(?:-(?:md|lg|xl|2xl|3xl|full|\\[[^\\]]+\\]))?|shadow-(?:sm|md|lg|xl|2xl|inner))(?=\\s|$)/]",
     "message": "FAIL LOUDLY: Generic rounding and soft shadows are BANNED in template strings. Use rounded-none (0px) or rounded-sm (2px)."
   },
   {
@@ -58,6 +58,10 @@ const baseRestrictedSyntax = [
   {
     "selector": "Literal[value=/(?:^|\\s|:)(?:bg-gradient|from-|via-|to-)/]",
     "message": "FAIL LOUDLY: Gradients are strictly managed. Use pure solid colors or specific EVE-approved gradients only."
+  },
+  {
+    "selector": "TemplateElement[value.raw=/(?:^|\\s|:)(?:bg-gradient|from-|via-|to-)/]",
+    "message": "FAIL LOUDLY: Gradients are strictly managed in template strings. Use pure solid colors or specific EVE-approved gradients only."
   },
   {
     "selector": "TSAnyKeyword",
@@ -244,18 +248,25 @@ const eslintConfig = defineConfig([
     }
   },
   {
-    files: ["src/routes/**/*.tsx", "src/App.tsx", "src/main.tsx", "src/components/**/*.tsx"],
+    files: [
+      "src/routes/**/*.{ts,tsx}",
+      "src/App.tsx",
+      "src/main.tsx",
+      "src/components/**/*.{ts,tsx}",
+      "src/store/**/*.ts",
+      "src/hooks/**/*.ts"
+    ],
     rules: {
       "no-restricted-globals": [
         "error",
         ...baseRestrictedGlobals,
         {
           "name": "localStorage",
-          "message": "FAIL LOUDLY: Direct access to localStorage is banned in UI. Route it through the Zustand store."
+          "message": "FAIL LOUDLY: Direct access to localStorage is banned in UI, hooks, and pure stores. Route it through persistence services."
         },
         {
           "name": "sessionStorage",
-          "message": "FAIL LOUDLY: Direct access to sessionStorage is banned in UI. Route it through the Zustand store."
+          "message": "FAIL LOUDLY: Direct access to sessionStorage is banned in UI, hooks, and pure stores. Route it through persistence services."
         }
       ],
       "no-restricted-properties": [
@@ -263,14 +274,34 @@ const eslintConfig = defineConfig([
         {
           "object": "window",
           "property": "location",
-          "message": "FAIL LOUDLY: window.location access is banned in UI components. Delegate to the store or router."
+          "message": "FAIL LOUDLY: window.location access is banned in UI, hooks, and pure stores. Delegate to services or router."
+        },
+        {
+          "object": "window",
+          "property": "localStorage",
+          "message": "FAIL LOUDLY: window.localStorage access is banned in UI, hooks, and pure stores. Route it through persistence services."
+        },
+        {
+          "object": "window",
+          "property": "sessionStorage",
+          "message": "FAIL LOUDLY: window.sessionStorage access is banned in UI, hooks, and pure stores. Route it through persistence services."
+        },
+        {
+          "object": "globalThis",
+          "property": "location",
+          "message": "FAIL LOUDLY: globalThis.location access is banned in UI, hooks, and pure stores. Delegate to services or router."
+        },
+        {
+          "object": "globalThis",
+          "property": "localStorage",
+          "message": "FAIL LOUDLY: globalThis.localStorage access is banned in UI, hooks, and pure stores. Route it through persistence services."
+        },
+        {
+          "object": "globalThis",
+          "property": "sessionStorage",
+          "message": "FAIL LOUDLY: globalThis.sessionStorage access is banned in UI, hooks, and pure stores. Route it through persistence services."
         }
-      ]
-    }
-  },
-  {
-    files: ["src/routes/**/*.tsx", "src/App.tsx", "src/main.tsx", "src/components/**/*.tsx", "src/store/**/*.ts"],
-    rules: {
+      ],
       "no-restricted-imports": [
         "error",
         {

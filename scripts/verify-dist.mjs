@@ -119,9 +119,13 @@ export function assertCleanHtml(html, rel) {
     const src = extractAttrValue(attrs, 'src');
 
     if (src !== null) {
-      const isSameOriginPath =
-        (src.startsWith('/') && !src.startsWith('//')) || src.startsWith('./');
-      if (!isSameOriginPath) {
+      if (src.startsWith('./') || src.startsWith('../')) {
+        throw new Error(
+          `${rel}: relative script src "${src}" is forbidden under base-uri 'none' (must be root-relative starting with "/")`
+        );
+      }
+      const isRootRelativePath = src.startsWith('/') && !src.startsWith('//');
+      if (!isRootRelativePath) {
         throw new Error(`${rel}: external non-same-origin script src "${src}" is forbidden`);
       }
       if (body.trim() !== '') {

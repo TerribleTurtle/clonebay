@@ -13,7 +13,7 @@ export const OnboardingDock: React.FC<OnboardingDockProps> = ({ onStartDemo }) =
     >
       <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
         <p className="font-sans text-ink-secondary flex items-center gap-2">
-          <span className="inline-block w-1.5 h-1.5 rounded-full bg-accent shrink-0" aria-hidden="true" />
+          <span className="inline-block w-1.5 h-1.5 rounded-none bg-accent shrink-0" aria-hidden="true" />
           <span>
             <strong className="text-ink-primary font-medium">Previewing 6 demo pilots</strong> in
             memory · zero browser storage writes.

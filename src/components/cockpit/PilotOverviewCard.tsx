@@ -7,7 +7,7 @@ import {
   type CardMetricTone,
 } from '../../utils/workbench/pilotCardSummary';
 import { CharacterPortrait } from '../ui/CharacterPortrait';
-import { StatusGlyph } from '../ui/StatusGlyph';
+import { StatusGlyph, type StatusGlyphLevel } from '../ui/StatusGlyph';
 
 export interface PilotOverviewCardProps {
   pilot: PilotSummary;
@@ -26,11 +26,11 @@ const VALUE_TONE_CLASS: Readonly<Record<CardMetricTone, string>> = {
   muted: 'text-ink-muted',
 };
 
-const DOT_TONE_CLASS: Readonly<Record<CardMetricTone, string>> = {
-  red: 'bg-status-red',
-  yellow: 'bg-status-yellow',
-  green: 'bg-status-green',
-  muted: 'bg-ink-muted',
+const TONE_TO_GLYPH: Readonly<Record<CardMetricTone, StatusGlyphLevel>> = {
+  red: 'red',
+  yellow: 'yellow',
+  green: 'green',
+  muted: 'offline',
 };
 
 const MetricCellView: React.FC<{ cell: CardMetricCell }> = ({ cell }) => (
@@ -39,12 +39,7 @@ const MetricCellView: React.FC<{ cell: CardMetricCell }> = ({ cell }) => (
       {cell.label}
     </div>
     <div className="mt-1.5 flex items-center gap-1.5 min-w-0">
-      {cell.showDot && (
-        <span
-          aria-hidden="true"
-          className={`w-2 h-2 rounded-full shrink-0 ${DOT_TONE_CLASS[cell.tone]}`}
-        />
-      )}
+      {cell.showDot && <StatusGlyph status={TONE_TO_GLYPH[cell.tone]} size="sm" />}
       <span
         className={`font-mono text-base sm:text-[17px] font-semibold tabular-nums truncate ${VALUE_TONE_CLASS[cell.tone]}`}
       >

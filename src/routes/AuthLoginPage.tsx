@@ -201,7 +201,7 @@ export default function AuthLoginPage() {
       <div className="py-16 flex items-center justify-center" role="status" aria-live="polite">
         <div className="flex flex-col items-center gap-3 font-sans">
           <div
-            className="h-6 w-6 border-2 border-accent border-t-transparent rounded-full motion-safe:animate-spin"
+            className="h-6 w-6 border-2 border-accent border-t-transparent rounded-none motion-safe:animate-spin"
             aria-hidden="true"
           />
           <p className="text-xs text-ink-secondary">
