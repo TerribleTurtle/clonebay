@@ -11,6 +11,15 @@ interface SystemErrorUIProps {
 export function SystemErrorUI({ error, reset }: SystemErrorUIProps) {
   const { handleWipeData } = useDataWipe();
 
+  const onClearCacheClick = async () => {
+    const wiped = await handleWipeData(
+      'Clear all local Clone Bay browser cache, tokens, and settings to recover from a corrupted state?'
+    );
+    if (wiped) {
+      reset();
+    }
+  };
+
   return (
     <div className="flex flex-col items-center justify-center min-h-[50vh] py-6 font-sans w-full">
       <div
@@ -50,11 +59,7 @@ export function SystemErrorUI({ error, reset }: SystemErrorUIProps) {
           <Button
             variant="destructive"
             className="sm:ml-auto"
-            onClick={() =>
-              void handleWipeData(
-                'Clear all local Clone Bay browser cache, tokens, and settings to recover from a corrupted state?'
-              )
-            }
+            onClick={() => void onClearCacheClick()}
           >
             Clear Local Cache
           </Button>

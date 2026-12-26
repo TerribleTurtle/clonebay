@@ -50,6 +50,9 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/eve_mock_mode/)).toBeInTheDocument();
     expect(screen.getByText(/oauth_state/)).toBeInTheDocument();
     expect(screen.getByText(/code_verifier/)).toBeInTheDocument();
+    expect(screen.getByText(/oauth_pending_target/)).toBeInTheDocument();
+    expect(screen.getByText(/oauth_auth_feedback/)).toBeInTheDocument();
+    expect(screen.getByText(/^scopes$/, { selector: 'code' })).toBeInTheDocument();
 
     // Wipe mechanics: debounce cancellation + all 4 Zustand stores + standardized wipe label
     expect(screen.getAllByText(/Wipe All Local Browser Data/i).length).toBeGreaterThan(0);

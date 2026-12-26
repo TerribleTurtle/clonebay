@@ -70,25 +70,19 @@ export class CharacterService {
         StatePersistenceService.flush();
       }
       for (const pilot of mockFleet) {
-        useCharacterConfigStore.getState().deleteCharacterConfig(pilot.characterId);
         useLogStore.getState().scrubCharacterLogs(pilot.characterId, pilot.characterName);
       }
       if (!newMockMode) {
         useBoundStore.getState().clearAll();
       }
-      await Promise.all(
-        mockFleet.flatMap((pilot) => [
-          deleteCharacterNotifications(pilot.characterId),
-          deleteCharacterWalletJournal(pilot.characterId),
-          deleteCachedCharacterEsiData(pilot.characterId),
-        ])
-      );
       SettingsRepository.setMockMode(newMockMode);
       useSettingsStore.getState().setMockMode(newMockMode);
       if (newMockMode) {
         useBoundStore.getState().clearAll();
+        useCharacterConfigStore.setState({ configs: {} });
       } else {
         StatePersistenceService.restoreLiveBoundStore();
+        StatePersistenceService.restoreLiveConfigStore();
       }
       StatePersistenceService.flush();
     } catch (error) {

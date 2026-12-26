@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { usePathname } from '../lib/navigation';
 import { logger } from '../utils/logger';
 import { SystemErrorUI } from './SystemErrorUI';
 
@@ -6,17 +7,36 @@ interface AppErrorBoundaryProps {
   children: ReactNode;
 }
 
-interface AppErrorBoundaryState {
-  error: (Error & { digest?: string }) | null;
+interface AppErrorBoundaryInnerProps extends AppErrorBoundaryProps {
+  resetKey: string;
 }
 
-export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
+interface AppErrorBoundaryState {
+  error: (Error & { digest?: string }) | null;
+  prevResetKey: string;
+}
+
+class AppErrorBoundaryInner extends Component<AppErrorBoundaryInnerProps, AppErrorBoundaryState> {
   public override state: AppErrorBoundaryState = {
     error: null,
+    prevResetKey: this.props.resetKey,
   };
 
-  public static getDerivedStateFromError(error: Error): AppErrorBoundaryState {
+  public static getDerivedStateFromError(error: Error): Partial<AppErrorBoundaryState> {
     return { error };
+  }
+
+  public static getDerivedStateFromProps(
+    props: AppErrorBoundaryInnerProps,
+    state: AppErrorBoundaryState
+  ): Partial<AppErrorBoundaryState> | null {
+    if (props.resetKey !== state.prevResetKey) {
+      return {
+        prevResetKey: props.resetKey,
+        ...(state.error !== null ? { error: null } : {}),
+      };
+    }
+    return null;
   }
 
   public override componentDidCatch(error: Error, errorInfo: ErrorInfo) {
@@ -33,4 +53,9 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     }
     return this.props.children;
   }
+}
+
+export function AppErrorBoundary({ children }: AppErrorBoundaryProps) {
+  const pathname = usePathname();
+  return <AppErrorBoundaryInner resetKey={pathname}>{children}</AppErrorBoundaryInner>;
 }

@@ -272,4 +272,39 @@ describe('useDataWipe', () => {
     await triggerAndRespond(result.current.handleWipeData, 'Confirm wipe?', true);
     expect(epochDuringIdbClear).toBeGreaterThan(epochBeforeCancel);
   });
+
+  it('suppresses log persistence while wipe is in flight and clears active toasts on reset', async () => {
+    vi.useFakeTimers();
+    vi.mocked(BrowserStorageService.clearAllStorage).mockImplementation(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    StatePersistenceService.subscribe();
+    useToastStore.getState().addToast({ title: 'Pre-wipe toast', duration: 5000 });
+
+    let wipingDuringIdbClear = false;
+    vi.mocked(AuthRepository.clearAuthDictionary).mockImplementationOnce(async () => {
+      wipingDuringIdbClear = StatePersistenceService.isWipeInProgress();
+      useLogStore.getState().addLog({
+        id: 'mid-wipe-log',
+        timestamp: 1700000000000,
+        level: 'info',
+        message: 'Worker log during wipe',
+        source: 'worker',
+      });
+    });
+
+    const { result } = renderHook(() => useDataWipe());
+    const didWipe = await triggerAndRespond(result.current.handleWipeData, 'Confirm wipe?', true);
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+
+    expect(didWipe).toBe(true);
+    expect(wipingDuringIdbClear).toBe(true);
+    expect(StatePersistenceService.isWipeInProgress()).toBe(false);
+    expect(useToastStore.getState().toasts).toEqual([]);
+    expect(localStorage.getItem('eve-log-store')).toBeNull();
+  });
 });

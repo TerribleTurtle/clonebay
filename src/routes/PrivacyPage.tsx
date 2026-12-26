@@ -50,7 +50,9 @@ export default function PrivacyPage() {
               <ul className="space-y-1.5 list-disc pl-5">
                 <li>
                   <code className="font-mono text-ink-primary">eve_auth_tokens</code>: OAuth 2.0
-                  access tokens, refresh tokens, and character names keyed by character ID.
+                  access tokens, refresh tokens, granted{' '}
+                  <code className="font-mono text-ink-primary">scopes</code>, and character names
+                  keyed by character ID.
                 </li>
                 <li>
                   <strong className="text-ink-primary">ESI Response Cache:</strong> Cached CCP ESI{' '}
@@ -106,9 +108,13 @@ export default function PrivacyPage() {
                 </li>
                 <li>
                   <strong className="text-ink-primary">sessionStorage:</strong> Short-lived CSRF
-                  token (<code className="font-mono text-ink-primary">oauth_state</code>) and PKCE
+                  token (<code className="font-mono text-ink-primary">oauth_state</code>), PKCE
                   verifier (<code className="font-mono text-ink-primary">code_verifier</code>),
-                  cleared immediately after login completes or fails.
+                  re-auth target metadata (
+                  <code className="font-mono text-ink-primary">oauth_pending_target</code>), and
+                  one-shot login feedback (
+                  <code className="font-mono text-ink-primary">oauth_auth_feedback</code>), cleared
+                  immediately after login completes or fails.
                 </li>
               </ul>
             </div>

@@ -165,7 +165,7 @@ describe('LegacyDomainNotice', () => {
     expect(screen.queryByTestId('should-never-mount')).not.toBeInTheDocument();
   });
 
-  it('guards StateInit top-level StatePersistenceService.init() on legacy host', async () => {
+  it('runs StatePersistenceService.init() in StateInit lifecycle (not module import) and guards legacy host', async () => {
     const locSpy = vi.spyOn(window, 'location', 'get');
 
     try {
@@ -175,8 +175,11 @@ describe('LegacyDomainNotice', () => {
         '../../src/services/StatePersistenceService'
       );
       const legacyInitSpy = vi.spyOn(LegacyPersistence, 'init').mockImplementation(() => {});
-      await import('../../src/components/StateInit');
+      const { StateInit: LegacyStateInit } = await import('../../src/components/StateInit');
       expect(legacyInitSpy).not.toHaveBeenCalled();
+      const legacyRender = render(<LegacyStateInit />);
+      expect(legacyInitSpy).not.toHaveBeenCalled();
+      legacyRender.unmount();
       legacyInitSpy.mockRestore();
 
       locSpy.mockReturnValue({ ...window.location, hostname: 'clonebay.terribleturtles.dev' });
@@ -185,9 +188,15 @@ describe('LegacyDomainNotice', () => {
         '../../src/services/StatePersistenceService'
       );
       const freshInitSpy = vi.spyOn(FreshPersistence, 'init').mockImplementation(() => {});
-      await import('../../src/components/StateInit');
+      const freshCleanupSpy = vi.spyOn(FreshPersistence, 'cleanup').mockImplementation(() => {});
+      const { StateInit: FreshStateInit } = await import('../../src/components/StateInit');
+      expect(freshInitSpy).not.toHaveBeenCalled();
+      const freshRender = render(<FreshStateInit />);
       expect(freshInitSpy).toHaveBeenCalledTimes(1);
+      freshRender.unmount();
+      expect(freshCleanupSpy).toHaveBeenCalledTimes(1);
       freshInitSpy.mockRestore();
+      freshCleanupSpy.mockRestore();
     } finally {
       locSpy.mockRestore();
     }

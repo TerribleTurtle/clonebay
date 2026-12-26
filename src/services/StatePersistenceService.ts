@@ -27,14 +27,45 @@ import {
 import { handleCrossTabStorageEvent } from './persistence/storageReconciler';
 
 const DEBOUNCE_MS = 1000;
+const RESET_UI_STORES_EVENT = 'clonebay:reset-ui-stores';
 
 export class StatePersistenceService {
   private static unsubscribes: Array<() => void> = [];
   private static timers = new Map<string, ReturnType<typeof setTimeout>>();
   private static pendingStates = new Map<string, PendingStoreWrite>();
+  private static wipeListeners = new Set<() => void>();
   private static isPersisting = false;
   private static isReconcilingFromStorage = false;
+  private static isWiping = false;
+  private static isWipedIdle = false;
   private static wipeEpoch = 0;
+
+  private static notifyWipeListeners() {
+    for (const listener of this.wipeListeners) {
+      listener();
+    }
+  }
+
+  static subscribeWipeState(listener: () => void): () => void {
+    this.wipeListeners.add(listener);
+    return () => {
+      this.wipeListeners.delete(listener);
+    };
+  }
+
+  static isWipeInProgress(): boolean {
+    return this.isWiping;
+  }
+
+  static isWipedIdleState(): boolean {
+    return this.isWipedIdle;
+  }
+
+  static clearWipeIdle(): void {
+    if (!this.isWipedIdle) return;
+    this.isWipedIdle = false;
+    this.notifyWipeListeners();
+  }
 
   static getWipeEpoch(): number {
     return this.wipeEpoch;
@@ -42,7 +73,22 @@ export class StatePersistenceService {
 
   static bumpWipeEpoch(): number {
     this.wipeEpoch += 1;
+    this.notifyWipeListeners();
     return this.wipeEpoch;
+  }
+
+  static beginWipe(): number {
+    this.isWiping = true;
+    this.isWipedIdle = true;
+    this.cancelAll();
+    return this.bumpWipeEpoch();
+  }
+
+  static endWipe(): void {
+    this.cancelAll();
+    if (!this.isWiping) return;
+    this.isWiping = false;
+    this.notifyWipeListeners();
   }
 
   private static persistKey(key: string, entry: PendingStoreWrite) {
@@ -87,13 +133,17 @@ export class StatePersistenceService {
   }
 
   private static saveStoreDebounced(key: string, state: unknown, isMockMode?: boolean) {
-    if (this.isReconcilingFromStorage) return;
+    if (this.isReconcilingFromStorage || this.isWiping) return;
     this.cancelKey(key);
     const entry: PendingStoreWrite =
       isMockMode !== undefined ? { state, isMockMode } : { state };
     this.pendingStates.set(key, entry);
     const timer = setTimeout(() => {
       this.timers.delete(key);
+      if (this.isWiping) {
+        this.pendingStates.delete(key);
+        return;
+      }
       const nextEntry = this.pendingStates.get(key);
       if (!nextEntry) return;
       this.pendingStates.delete(key);
@@ -107,6 +157,7 @@ export class StatePersistenceService {
       cancelKey: (key) => this.cancelKey(key),
       cancelAll: () => this.cancelAll(),
       resetAllStores: () => this.resetAllStores(),
+      clearWipeIdle: () => this.clearWipeIdle(),
       withReconcilingGuard: (fn) => this.withReconcilingGuard(fn),
     });
   };
@@ -115,9 +166,10 @@ export class StatePersistenceService {
     this.clearTimers();
     const entries = Array.from(this.pendingStates.entries());
     this.pendingStates.clear();
+    if (this.isWiping) return;
     const isMockMode = useSettingsStore.getState().isMockMode;
     for (const [key, nextEntry] of entries) {
-      if (key === BOUND_STORE_KEY && isMockMode) continue;
+      if ((key === BOUND_STORE_KEY || key === CONFIG_STORE_KEY) && isMockMode) continue;
       this.persistKey(key, nextEntry);
     }
   }
@@ -128,6 +180,7 @@ export class StatePersistenceService {
   }
 
   static resetAllStores() {
+    this.isWipedIdle = true;
     this.bumpWipeEpoch();
     this.cancelAll();
     resetSerializedCharacterCache();
@@ -136,6 +189,9 @@ export class StatePersistenceService {
     useCharacterConfigStore.setState({ configs: {} });
     useLogStore.getState().clearLogs();
     useSettingsStore.getState().resetToDefaults();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(RESET_UI_STORES_EVENT));
+    }
     this.cancelAll();
   }
 
@@ -144,10 +200,42 @@ export class StatePersistenceService {
     this.subscribe();
   }
 
-  static cleanup() {
+  private static clearSubscriptions() {
     this.unsubscribes.forEach((unsub) => unsub());
     this.unsubscribes = [];
     this.cancelAll();
+  }
+
+  static cleanup() {
+    this.clearSubscriptions();
+    if (this.isWiping || this.isWipedIdle) {
+      this.isWiping = false;
+      this.isWipedIdle = false;
+      this.notifyWipeListeners();
+    }
+  }
+
+  static restoreLiveConfigStore() {
+    this.cancelKey(CONFIG_STORE_KEY);
+    this.withReconcilingGuard(() => {
+      if (useSettingsStore.getState().isMockMode) {
+        useCharacterConfigStore.setState({ configs: {} });
+        return;
+      }
+      const rawConfig = safeLocalStorage.getItem(CONFIG_STORE_KEY);
+      if (!rawConfig) {
+        useCharacterConfigStore.setState({ configs: {} });
+        return;
+      }
+      const parsed = parsePersistedStoreState(
+        CONFIG_STORE_KEY,
+        rawConfig,
+        PersistedConfigStateSchema
+      );
+      useCharacterConfigStore.setState({
+        configs: parsed ? parsed.state.configs : {},
+      });
+    });
   }
 
   static restoreLiveBoundStore() {
@@ -187,14 +275,20 @@ export class StatePersistenceService {
   }
 
   static hydrate() {
-    this.hydrateStore(CONFIG_STORE_KEY, PersistedConfigStateSchema, useCharacterConfigStore);
     this.hydrateStore(LOG_STORE_KEY, PersistedLogStateSchema, useLogStore);
     this.hydrateStore(SETTINGS_STORE_KEY, PersistedSettingsStateSchema, useSettingsStore);
     const rawMock = safeLocalStorage.getItem(MOCK_MODE_KEY);
     if (rawMock !== null) {
       useSettingsStore.getState().setMockMode(rawMock === 'true');
     }
+    this.restoreLiveConfigStore();
     this.restoreLiveBoundStore();
+    if (
+      useSettingsStore.getState().isMockMode ||
+      Object.keys(useBoundStore.getState().characters).length > 0
+    ) {
+      this.clearWipeIdle();
+    }
   }
 
   private static hydrateStore<T extends Partial<S>, S>(
@@ -211,7 +305,7 @@ export class StatePersistenceService {
   }
 
   static subscribe() {
-    this.cleanup();
+    this.clearSubscriptions();
 
     if (typeof window !== 'undefined') {
       const handlePageHide = () => this.flush();
@@ -225,6 +319,9 @@ export class StatePersistenceService {
 
     this.unsubscribes.push(
       useBoundStore.subscribe((state) => {
+        if (Object.keys(state.characters).length > 0) {
+          this.clearWipeIdle();
+        }
         if (this.isReconcilingFromStorage || useSettingsStore.getState().isMockMode) return;
         this.saveStoreDebounced(
           BOUND_STORE_KEY,
@@ -233,6 +330,7 @@ export class StatePersistenceService {
         );
       }),
       useCharacterConfigStore.subscribe((state) => {
+        if (this.isReconcilingFromStorage || useSettingsStore.getState().isMockMode) return;
         this.saveStoreDebounced(CONFIG_STORE_KEY, state);
       }),
       useLogStore.subscribe((state) => {
@@ -240,6 +338,9 @@ export class StatePersistenceService {
         this.saveStoreDebounced(LOG_STORE_KEY, state);
       }),
       useSettingsStore.subscribe((state) => {
+        if (state.isMockMode) {
+          this.clearWipeIdle();
+        }
         this.saveStoreDebounced(SETTINGS_STORE_KEY, state);
       })
     );

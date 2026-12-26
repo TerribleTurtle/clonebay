@@ -32,7 +32,14 @@ export interface ReconcilerHooks {
   cancelKey: (key: string) => void;
   cancelAll: () => void;
   resetAllStores: () => void;
+  clearWipeIdle: () => void;
   withReconcilingGuard: (fn: () => void) => void;
+}
+
+function isAuthPathname(): boolean {
+  if (typeof window === 'undefined') return false;
+  const pathname = window.location.pathname;
+  return pathname === '/auth' || pathname.startsWith('/auth/');
 }
 
 function extractCorpIds(status: CharacterStatus | undefined): number[] {
@@ -62,10 +69,11 @@ function reconcileCharacters(
   useBoundStore.setState({ characters: nextCharacters, lastPolled });
   resetSerializedCharacterCache();
 
+  const isMockMode = useSettingsStore.getState().isMockMode;
+
   if (removedIds.length > 0) {
     hooks.cancelKey(LOG_STORE_KEY);
     WorkerService.getManager().restartIfRunning();
-    const isMockMode = useSettingsStore.getState().isMockMode;
     for (const removedId of removedIds) {
       useLogStore.getState().scrubCharacterLogs(removedId, removedNamesByChar.get(removedId));
       if (!isMockMode) {
@@ -82,6 +90,15 @@ function reconcileCharacters(
         ]).catch((err: unknown) => {
           logger.error(`Failed to re-clean deleted character ${removedId} on cross-tab reconciliation`, err);
         });
+      }
+    }
+  } else if (!isMockMode && remainingCharacterIds.length > 0) {
+    hooks.clearWipeIdle();
+    if (!isAuthPathname()) {
+      try {
+        WorkerService.getManager().start(false);
+      } catch (err: unknown) {
+        logger.error('Failed to start idle worker on cross-tab live pilot reconciliation', err);
       }
     }
   }
@@ -156,6 +173,9 @@ function reconcileLogStore(rawValue: string | null, hooks: ReconcilerHooks) {
 
 function reconcileConfigStore(rawValue: string | null, hooks: ReconcilerHooks) {
   hooks.cancelKey(CONFIG_STORE_KEY);
+  if (useSettingsStore.getState().isMockMode) {
+    return;
+  }
   if (rawValue === null) {
     hooks.withReconcilingGuard(() => useCharacterConfigStore.setState({ configs: {} }));
     return;

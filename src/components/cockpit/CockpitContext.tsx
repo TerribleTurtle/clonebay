@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { toast } from '../../hooks/use-toast';
 import { useEsiWorkerManager } from '../../hooks/useEsiWorkerManager';
 import { useNowMs } from '../../hooks/useNowMs';
@@ -9,6 +9,7 @@ import {
   type CharacterConfig,
 } from '../../schemas/storage';
 import { CharacterService } from '../../services/CharacterService';
+import { StatePersistenceService } from '../../services/StatePersistenceService';
 import { useBoundStore } from '../../store/useBoundStore';
 import { useCharacterConfigStore } from '../../store/useCharacterConfigStore';
 import { useSettingsStore, type TableDensityMode } from '../../store/useSettingsStore';
@@ -32,6 +33,17 @@ import { CockpitContext, type CockpitContextValue } from './useCockpit';
 
 const AUTH_WARNING_TOAST_MS = 9000;
 const DEFAULT_DASHBOARD_TITLE = 'Clone Bay | Unofficial Multibox Command Center';
+
+const subscribeWipeState = (listener: () => void) =>
+  StatePersistenceService.subscribeWipeState(listener);
+const getIsWipingSnapshot = () => StatePersistenceService.isWipeInProgress();
+const getIsWipedIdleSnapshot = () => StatePersistenceService.isWipedIdleState();
+const getFalseServerSnapshot = () => false;
+
+function isAuthRoute(pathname: string): boolean {
+  const normalized = normalizePathname(pathname);
+  return normalized === '/auth' || normalized.startsWith('/auth/');
+}
 
 interface CockpitProviderProps {
   children: React.ReactNode;
@@ -90,7 +102,20 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
     }
   }
 
-  useEsiWorkerManager(enableWorker);
+  const isWiping = useSyncExternalStore(
+    subscribeWipeState,
+    getIsWipingSnapshot,
+    getFalseServerSnapshot
+  );
+  const isWipedIdle = useSyncExternalStore(
+    subscribeWipeState,
+    getIsWipedIdleSnapshot,
+    getFalseServerSnapshot
+  );
+  const hasStoreCharacters = Object.keys(storeCharacters).length > 0;
+  const workerBlockedByWipe = isWiping || (isWipedIdle && !isMockMode && !hasStoreCharacters);
+
+  useEsiWorkerManager(enableWorker && !isAuthRoute(pathname) && !workerBlockedByWipe);
 
   const isPreviewMode = Object.keys(storeCharacters).length === 0 && !isMockMode;
   const sortBy = isPreviewMode ? previewSortBy : storeSortBy;
@@ -249,6 +274,7 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
   }, [isPreviewMode, isMockMode, pilots, audioAlertsEnabled, desktopAlertsEnabled]);
 
   useEffect(() => {
+    if (!isWorkbenchRoute(pathname)) return;
     const feedback = consumeAuthFeedback();
     if (feedback) {
       toast({
@@ -258,7 +284,7 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
         ...(feedback.type === 'warning' ? { duration: AUTH_WARNING_TOAST_MS } : {}),
       });
     }
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
     if (!isWorkbenchRoute(pathname) || (isMockMode && pilots.length === 0)) return;

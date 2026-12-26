@@ -346,8 +346,12 @@ describe('CharacterService', () => {
     expect(useLogStore.getState().logs.map((l) => l.id)).toEqual(['l2']);
   });
 
-  it('cleans mock fleet IndexedDB keys on toggleMockMode without touching live pilot keys or reloading', async () => {
+  it('skips live IndexedDB deletes and isolates/restores live useCharacterConfigStore across toggleMockMode without reloading', async () => {
     await clear();
+    localStorage.clear();
+    useSettingsStore.getState().setMockMode(false);
+    StatePersistenceService.subscribe();
+
     const mockId = mockFleet[0]!.characterId;
     const mockSkillsUrl = `https://esi.evetech.net/latest/characters/${mockId}/skills/`;
     await set(`eve_notifications_${mockId}`, [{ ...mockNotifications[0]! }]);
@@ -361,12 +365,31 @@ describe('CharacterService', () => {
     );
     await set('eve_notifications_2112345678', [{ ...mockNotifications[0]! }]);
 
+    useCharacterConfigStore.getState().setRoleTag('2112345678', 'Live Main');
+    useCharacterConfigStore.getState().setRoleTag(mockId, 'Legacy Live 90M Pilot');
+    StatePersistenceService.flush();
+    const savedConfigStorage = localStorage.getItem('eve-character-config-storage');
+    expect(savedConfigStorage).not.toBeNull();
+
+    // Enter Mock Mode -> live IDB untouched, in-memory config isolated, persisted live config untouched
+    await CharacterService.toggleMockMode(false);
+    expect(useCharacterConfigStore.getState().configs).toEqual({});
+    expect(localStorage.getItem('eve-character-config-storage')).toBe(savedConfigStorage);
+
+    // Mutate mock-mode config in memory -> must not overwrite persisted live config
+    useCharacterConfigStore.getState().setRoleTag(mockId, 'Temporary Demo Tag');
+    StatePersistenceService.flush();
+    expect(localStorage.getItem('eve-character-config-storage')).toBe(savedConfigStorage);
+
+    // Exit Mock Mode -> live IDB keys preserved (even for 90000001), live configs restored
     await CharacterService.toggleMockMode(true);
 
-    expect(await get(`eve_notifications_${mockId}`)).toBeUndefined();
-    expect(await get(`eve_wallet_journal_${mockId}`)).toBeUndefined();
-    expect(await get(mockSkillsUrl)).toBeUndefined();
+    expect(await get(`eve_notifications_${mockId}`)).toBeDefined();
+    expect(await get(`eve_wallet_journal_${mockId}`)).toBeDefined();
+    expect(await get(mockSkillsUrl)).toBeDefined();
     expect(await get('eve_notifications_2112345678')).toBeDefined();
+    expect(useCharacterConfigStore.getState().configs['2112345678']?.roleTag).toBe('Live Main');
+    expect(useCharacterConfigStore.getState().configs[mockId]?.roleTag).toBe('Legacy Live 90M Pilot');
     expect(window.location.reload).not.toHaveBeenCalled();
   });
 

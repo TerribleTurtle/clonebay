@@ -23,7 +23,7 @@ export function useDataWipe() {
       return false;
     }
 
-    StatePersistenceService.bumpWipeEpoch();
+    StatePersistenceService.beginWipe();
 
     try {
       let preClearError: unknown = null;
@@ -70,6 +70,8 @@ export function useDataWipe() {
         description: 'CRITICAL ERROR: Failed to wipe data. Tokens may still exist.',
       });
       return false;
+    } finally {
+      StatePersistenceService.endWipe();
     }
   };
 

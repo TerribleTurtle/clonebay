@@ -47,7 +47,7 @@ const CockpitShellInner: React.FC<{ children: React.ReactNode }> = ({ children }
       }
 
       const matchedNav = WORKBENCH_NAV_ITEMS.find((item) => item.shortcut === event.key);
-      if (matchedNav) {
+      if (matchedNav && isWorkbenchRoute(pathname)) {
         event.preventDefault();
         router.push(matchedNav.href);
         return;
