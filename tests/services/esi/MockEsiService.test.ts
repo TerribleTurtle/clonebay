@@ -162,4 +162,16 @@ describe('MockEsiService', () => {
       cached: false,
     });
   });
+
+  it('preserves valid 0 ISK wallet balance instead of returning null', async () => {
+    const service = new MockEsiService();
+    mockFleet.push({
+      ...defaultMockCharacter,
+      characterId: 'zero-isk-pilot',
+      isk: 0,
+    });
+
+    const result = await service.wallet.getWallet('zero-isk-pilot');
+    expect(result).toEqual({ data: 0, status: 'Green', cached: false });
+  });
 });

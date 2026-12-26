@@ -9,12 +9,15 @@ import { OAuthExpiredError } from '../src/errors/AuthErrors';
 import { setCachedEsiData, getCachedEsiData } from '../src/services/esi/esiCache';
 import { EveSsoJwtPayloadSchema } from '../src/schemas/auth';
 import { LiveCharacterEsiService } from '../src/services/esi/live/LiveCharacterEsiService';
+import { LiveUniverseEsiService } from '../src/services/esi/live/LiveUniverseEsiService';
 import { EsiFetcher } from '../src/services/esi/live/EsiFetcher';
-import { clear as idbClear } from 'idb-keyval';
+import { EsiCorporationStructureSchema } from '../src/schemas/esi/corporation';
+import { clear as idbClear, get as idbGet } from 'idb-keyval';
 import { server } from './setup';
 import mockSkillQueue from './fixtures/mockSkillQueue.json';
 import mockOauth from './fixtures/mockOauth.json';
 import mockCharacterPublic from './fixtures/character_public.json';
+import mockCorporationStructures from './fixtures/mockCorporationStructures.json';
 
 const MOCK_YEAR = 2023;
 const DOWNTIME_HOUR = 11;
@@ -894,5 +897,178 @@ describe('ESI Client', () => {
     );
     const okPublic = await liveCharService.getPublicCharacterInfo('2112345678');
     expect(okPublic?.status).toBe('Green');
+  });
+
+  it('handles HTML 502/420 responses without SyntaxError and pauses queued burst requests when error limit drops below 20', async () => {
+    const date = new Date(Date.UTC(MOCK_YEAR, 1, 1, NON_DOWNTIME_HOUR, 0, 0));
+    vi.setSystemTime(date);
+
+    let attempts502 = 0;
+    server.use(
+      http.get('https://esi.evetech.net/latest/characters/2112345678/wallet/', () => {
+        attempts502++;
+        return new HttpResponse('<html>502 Bad Gateway</html>', {
+          status: 502,
+          headers: { 'Content-Type': 'text/html' },
+        });
+      })
+    );
+    await expect(
+      fetchEsi(
+        {
+          url: 'https://esi.evetech.net/latest/characters/2112345678/wallet/',
+          accessToken: 'dummy-token',
+          characterId: '2112345678',
+          schema: z.number(),
+        },
+        0
+      )
+    ).rejects.toThrow('ESI request failed with status 502 after retries.');
+    expect(attempts502).toBe(1);
+
+    // HTTP 420 HTML body triggers global pause and returns Offline
+    server.use(
+      http.get('https://esi.evetech.net/latest/characters/2112345678/location/', () => {
+        return new HttpResponse('<html>Error limited</html>', {
+          status: 420,
+          headers: { 'X-Esi-Error-Limit-Reset': '30' },
+        });
+      })
+    );
+    const res420 = await fetchEsi({
+      url: 'https://esi.evetech.net/latest/characters/2112345678/location/',
+      accessToken: 'dummy-token',
+      characterId: '2112345678',
+      schema: z.unknown(),
+    });
+    expect(res420.status).toBe('Offline');
+    expect(res420.data).toBeNull();
+
+    resetGlobalPauseForTests();
+    resetQueueForTests();
+
+    // Mid-burst pause: queued requests > MAX_CONCURRENT_REQUESTS must not hit network once first response triggers pause
+    let burstHits = 0;
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    server.use(
+      http.get('https://esi.evetech.net/latest/characters/2112345678/planets/:id/', async ({ params }) => {
+        burstHits++;
+        if (params['id'] === '1') {
+          await firstGate;
+          return HttpResponse.json({ ok: true }, { headers: { 'X-Esi-Error-Limit-Remain': '10' } });
+        }
+        await firstGate;
+        return HttpResponse.json({ ok: true });
+      })
+    );
+
+    const burstPromises = Array.from({ length: MAX_CONCURRENT_REQUESTS + 2 }, (_, idx) =>
+      fetchEsi({
+        url: `https://esi.evetech.net/latest/characters/2112345678/planets/${idx + 1}/`,
+        accessToken: 'dummy-token',
+        characterId: '2112345678',
+        schema: z.unknown(),
+      })
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(burstHits).toBe(MAX_CONCURRENT_REQUESTS);
+    releaseFirst();
+
+    const burstResults = await Promise.all(burstPromises);
+    expect(burstHits).toBe(MAX_CONCURRENT_REQUESTS);
+    expect(burstResults[MAX_CONCURRENT_REQUESTS]?.status).toBe('Offline');
+    expect(burstResults[MAX_CONCURRENT_REQUESTS + 1]?.status).toBe('Offline');
+  });
+
+  it('validates schema before caching, rejects unexpected null 200, evicts corrupt cache on ZodError, and refreshes ETag on 304', async () => {
+    const date = new Date(Date.UTC(MOCK_YEAR, 1, 1, NON_DOWNTIME_HOUR, 0, 0));
+    vi.setSystemTime(date);
+
+    const url = 'https://esi.evetech.net/latest/characters/2112345678/wallet/';
+    server.use(
+      http.get(url, () => HttpResponse.json({ invalid: 'not-a-number' }, { headers: { ETag: '"bad"' } }))
+    );
+
+    await expect(
+      fetchEsi({
+        url,
+        accessToken: 'dummy-token',
+        characterId: '2112345678',
+        schema: z.number(),
+      })
+    ).rejects.toThrow(z.ZodError);
+    // Must NOT cache invalid response
+    expect(await idbGet(url)).toBeUndefined();
+
+    // 200 with null body must be rejected by non-nullable schema
+    server.use(http.get(url, () => new HttpResponse('', { status: 200 })));
+    await expect(
+      fetchEsi({
+        url,
+        accessToken: 'dummy-token',
+        characterId: '2112345678',
+        schema: z.number(),
+      })
+    ).rejects.toThrow(z.ZodError);
+
+    // 304 must persist refreshed ETag header
+    await setCachedEsiData(
+      url,
+      12345,
+      '"etag-old"',
+      new Date(date.getTime() - 1000).toUTCString(),
+      date.getTime()
+    );
+    server.use(
+      http.get(url, ({ request }) => {
+        if (request.headers.get('If-None-Match') === '"etag-old"') {
+          return new HttpResponse(null, {
+            status: 304,
+            headers: {
+              ETag: '"etag-new"',
+              Expires: new Date(date.getTime() + 60_000).toUTCString(),
+            },
+          });
+        }
+        return HttpResponse.json(99999);
+      })
+    );
+
+    const revalidated = await fetchEsi({
+      url,
+      accessToken: 'dummy-token',
+      characterId: '2112345678',
+      schema: z.number(),
+    });
+    expect(revalidated.data).toBe(12345);
+    expect((await getCachedEsiData(url, date.getTime()))?.eTag).toBe('"etag-new"');
+  });
+
+  it('fetches bounded multi-page X-Pages results in LiveUniverseEsiService.getCorporationStructures', async () => {
+    const date = new Date(Date.UTC(MOCK_YEAR, 1, 1, NON_DOWNTIME_HOUR, 0, 0));
+    vi.setSystemTime(date);
+
+    const baseStructure = EsiCorporationStructureSchema.parse(mockCorporationStructures[0]);
+    const struct1 = { ...baseStructure, structure_id: 1000000000001 };
+    const struct2 = { ...baseStructure, structure_id: 1000000000002, state: 'armor_reinforce' as const };
+
+    server.use(
+      http.get('https://esi.evetech.net/latest/corporations/98000001/structures/', ({ request }) => {
+        const page = new URL(request.url).searchParams.get('page');
+        if (page === '2') {
+          return HttpResponse.json([struct2], { headers: { 'X-Pages': '2' } });
+        }
+        return HttpResponse.json([struct1], { headers: { 'X-Pages': '2' } });
+      })
+    );
+
+    const universeService = new LiveUniverseEsiService(new EsiFetcher());
+    const result = await universeService.getCorporationStructures(98000001, '2112345678', 'dummy-token');
+    expect(result?.data).toHaveLength(2);
+    expect(result?.data?.map((s) => s.structure_id)).toEqual([1000000000001, 1000000000002]);
   });
 });

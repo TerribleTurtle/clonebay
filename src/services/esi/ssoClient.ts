@@ -4,6 +4,7 @@ import { logger } from "../../utils/logger";
 import { HttpClient } from "../../utils/http/httpClient";
 
 const HTTP_STATUS_OK = 200;
+const SSO_TOKEN_EXCHANGE_TIMEOUT_MS = 15_000;
 
 export interface TokenExchangeResult {
   accessToken: string;
@@ -20,6 +21,9 @@ export async function exchangeCodeForToken(
   clientId: string,
   redirectUri: string
 ): Promise<TokenExchangeResult> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), SSO_TOKEN_EXCHANGE_TIMEOUT_MS);
+
   let response;
   try {
     const client = new HttpClient();
@@ -36,6 +40,7 @@ export async function exchangeCodeForToken(
         code_verifier: codeVerifier,
         redirect_uri: redirectUri,
       }),
+      signal: controller.signal,
       context: {}
     });
   } catch (error) {
@@ -45,6 +50,8 @@ export async function exchangeCodeForToken(
     }
     logger.error("Network error exchanging code for token", error);
     throw new Error(`Network error exchanging code for token: ${error}`);
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   if (response.status !== HTTP_STATUS_OK) {

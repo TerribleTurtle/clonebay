@@ -10,7 +10,7 @@ export class LiveUniverseEsiService implements IUniverseEsiService {
     }
 
     getCorporationStructures(corpId: number, charId: string, accessToken: string): Promise<EsiResponse<EsiCorporationStructure[]> | null> {
-        return this.fetcher.safeFetch(`https://esi.evetech.net/latest/corporations/${corpId}/structures/`, accessToken, charId, z.array(EsiCorporationStructureSchema), 'corporation structures');
+        return this.fetcher.safeFetchPaginated(`https://esi.evetech.net/latest/corporations/${corpId}/structures/`, accessToken, charId, z.array(EsiCorporationStructureSchema), 'corporation structures');
     }
 
     resolveNames(ids: number[]): Promise<EsiResponse<EsiResolvedName[]> | null> {

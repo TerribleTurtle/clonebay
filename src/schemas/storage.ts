@@ -17,6 +17,7 @@ export const CacheEntrySchema = z
     eTag: z.string().nullable(),
     expires: z.number().finite(),
     lastAccessed: z.number().finite().optional(),
+    totalPages: z.number().int().positive().optional(),
   })
   .strict();
 

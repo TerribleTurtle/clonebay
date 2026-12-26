@@ -186,6 +186,21 @@ describe('ssoClient', () => {
     expect(jwtErr instanceof Error ? jwtErr.message : '').toBe('Failed to decode JWT payload.');
     expect(jwtErr instanceof Error ? jwtErr.message : '').not.toContain('broken_json_secret_token_leak');
   });
+
+  it('surfaces HTTP 502 status cleanly on HTML error pages and attaches AbortSignal timeout', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response('<html>502 Bad Gateway</html>', { status: 502 })
+    );
+
+    await expect(
+      exchangeCodeForToken(mockCode, mockCodeVerifier, mockClientId, mockRedirectUri)
+    ).rejects.toThrow('Failed to fetch token: HTTP 502');
+
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+      'https://login.eveonline.com/v2/oauth/token',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+  });
 });
 
 

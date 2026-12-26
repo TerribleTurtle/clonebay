@@ -68,4 +68,35 @@ describe('esiRateLimit', () => {
     checkAndApplyRateLimitError(null);
     expect(isPaused()).toBe(false);
   });
+
+  it('ignores malformed Date headers so clockDriftOffset is never poisoned to NaN', () => {
+    const localNow = new Date('2026-06-13T12:00:00Z').getTime();
+    vi.setSystemTime(localNow);
+
+    updateClockDrift('not-a-valid-http-date');
+    expect(Number.isFinite(getAdjustedNow())).toBe(true);
+    expect(getAdjustedNow()).toBe(localNow);
+    expect(checkDailyDowntime()).toBe(false);
+  });
+
+  it('triggers global pause on HTTP 420 and honors X-Esi-Error-Limit-Reset with 60s fallback', () => {
+    vi.setSystemTime(new Date('2026-06-13T12:00:00Z').getTime());
+
+    checkAndApplyRateLimitError(null, '25', 420);
+    expect(isPaused()).toBe(true);
+
+    vi.advanceTimersByTime(24 * 1000);
+    expect(isPaused()).toBe(true);
+
+    vi.advanceTimersByTime(1000);
+    expect(isPaused()).toBe(false);
+
+    // Fallback to 60s when X-Esi-Error-Limit-Reset is missing/invalid
+    checkAndApplyRateLimitError(null, 'bad', 420);
+    expect(isPaused()).toBe(true);
+    vi.advanceTimersByTime(59 * 1000);
+    expect(isPaused()).toBe(true);
+    vi.advanceTimersByTime(1000);
+    expect(isPaused()).toBe(false);
+  });
 });
