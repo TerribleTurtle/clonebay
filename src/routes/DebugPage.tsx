@@ -85,7 +85,7 @@ export default function DebugPage() {
   const infoCount = logs.filter((l) => l.level === 'info').length;
 
   return (
-    <div className="flex-1 flex flex-col gap-4 font-mono text-ink-primary">
+    <div className="flex-1 min-h-0 flex flex-col gap-4 font-mono text-ink-primary">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
         <div className="flex flex-wrap items-center gap-3">
           <Link
@@ -141,7 +141,7 @@ export default function DebugPage() {
         ))}
       </div>
 
-      <div className="flex-1 overflow-auto bg-panel border border-line p-4 rounded-none">
+      <div className="flex-1 min-h-0 overflow-auto cb-scroll bg-panel border border-line p-4 rounded-none">
         {filteredLogs.length === 0 ? (
           <p className="font-sans text-sm text-ink-muted">No diagnostic events recorded yet.</p>
         ) : (

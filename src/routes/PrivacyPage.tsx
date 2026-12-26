@@ -14,7 +14,7 @@ export default function PrivacyPage() {
   useDocumentMetadata(metadata);
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-8 text-ink-primary font-sans">
+    <div className="w-full max-w-5xl mx-auto space-y-6 text-ink-primary font-sans">
       <header className="border-b border-line pb-4 space-y-2">
         <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-ink-primary">
           Privacy Protocol
@@ -191,7 +191,7 @@ export default function PrivacyPage() {
           4. Data Wipe &amp; Token Revocation
         </h2>
         <p className="text-sm text-ink-secondary max-w-[56ch] text-pretty leading-relaxed">
-          Removing a single pilot from its Pilot Drawer clears that pilot&apos;s tokens, ESI cache,
+          Removing a single pilot from its Pilot Inspector clears that pilot&apos;s tokens, ESI cache,
           config, and logs. To purge all browser data at once, use{' '}
           <strong className="text-ink-primary font-semibold">Wipe All Local Browser Data</strong> on{' '}
           <code className="font-mono text-ink-primary">/trust</code> or{' '}

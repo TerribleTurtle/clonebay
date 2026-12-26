@@ -80,7 +80,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="w-full max-w-3xl mx-auto space-y-8 text-ink-primary font-sans">
+    <div className="w-full max-w-5xl mx-auto space-y-6 text-ink-primary font-sans">
       <header className="border-b border-line pb-4 flex flex-wrap items-baseline justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink-primary">Settings</h1>
@@ -113,7 +113,7 @@ export default function SettingsPage() {
         </div>
         <p className="text-sm text-ink-secondary max-w-[65ch]">
           Set the default ISK balances that trigger Yellow and Red wallet alerts. Individual pilots
-          can override these values in the Pilot Drawer.
+          can override these values in the Pilot Inspector.
         </p>
 
         <form

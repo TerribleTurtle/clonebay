@@ -51,7 +51,7 @@ export default function TrustPage() {
   const { handleWipeData } = useDataWipe();
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-8 text-ink-primary font-sans">
+    <div className="w-full max-w-5xl mx-auto space-y-6 text-ink-primary font-sans">
       <header className="border-b border-line pb-4 space-y-2">
         <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-ink-primary">
           Trust &amp; Legal Protocol
