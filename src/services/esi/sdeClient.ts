@@ -1,4 +1,4 @@
-import { get, set } from 'idb-keyval';
+import { del, get, set } from 'idb-keyval';
 import { z } from 'zod';
 import { EsiSdeSystemSchema } from '../../schemas/esi';
 import { logger } from '../../utils/logger';
@@ -8,11 +8,16 @@ const HTTP_STATUS_OK = 200;
 
 export async function fetchSdeSystem(systemId: number): Promise<string> {
   const cacheKey = `sde_system_${systemId}`;
-  
-  // Check IndexedDB first
-  const cachedData = await get<string>(cacheKey);
-  if (cachedData) {
-    return z.string().parseAsync(cachedData);
+
+  // Check IndexedDB first and self-heal corrupt non-string values
+  const cachedData = await get<unknown>(cacheKey);
+  if (cachedData !== undefined) {
+    const parsed = z.string().min(1).safeParse(cachedData);
+    if (parsed.success) {
+      return parsed.data;
+    }
+    logger.error(`Corrupted SDE system cache for ${systemId}; evicting key`, parsed.error);
+    await del(cacheKey);
   }
 
   // Fetch from ESI if not cached

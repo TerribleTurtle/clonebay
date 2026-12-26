@@ -102,4 +102,24 @@ describe('sdeClient', () => {
     await expect(fetchSdeSystem(30002187)).rejects.toThrow('Failed to fetch SDE system 30002187: HTTP 503');
     expect(networkHit).not.toHaveBeenCalled();
   });
+
+  it('evicts corrupt non-string sde_system_* cache keys and re-fetches from ESI', async () => {
+    await set('sde_system_30002187', { corrupted: true });
+
+    server.use(
+      http.get('https://esi.evetech.net/latest/universe/systems/:systemId/', ({ params }) => {
+        return HttpResponse.json({
+          constellation_id: 20000322,
+          name: 'Amarr',
+          position: { x: 0, y: 0, z: 0 },
+          security_status: 1.0,
+          system_id: Number(params['systemId']),
+        });
+      })
+    );
+
+    const name = await fetchSdeSystem(30002187);
+    expect(name).toBe('Amarr');
+    expect(await get('sde_system_30002187')).toBe('Amarr');
+  });
 });

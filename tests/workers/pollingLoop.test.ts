@@ -1,4 +1,6 @@
 /* eslint-disable max-lines */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleWorkerMessage, resetExpiredTokensForTests } from '../../src/workers/pollingLoop';
 import { get } from 'idb-keyval';
@@ -353,5 +355,15 @@ describe('pollingLoop', () => {
     );
     expect(staleEmissions).toHaveLength(0);
     expect(mockSetTimeout.mock.calls.length).toBe(timeoutsAfterGen2);
+  });
+
+  it('imports zodCspConfig on line 1 of src/workers/esiWorker.ts before any schema or worker module', () => {
+    const workerSource = readFileSync(path.join(process.cwd(), 'src', 'workers', 'esiWorker.ts'), 'utf8');
+    const firstNonEmptyLine = workerSource
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0);
+
+    expect(firstNonEmptyLine).toBe('import "../lib/zodCspConfig";');
   });
 });

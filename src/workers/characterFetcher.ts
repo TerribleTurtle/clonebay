@@ -62,7 +62,8 @@ async function fetchMockNotificationsWithoutIdb(
   workerContext: WorkerContext,
   esiService: IEsiService,
   cache: EsiRequestCache,
-  grantedScopes?: ReadonlySet<string>
+  grantedScopes?: ReadonlySet<string>,
+  nameCache?: NameCacheService
 ): Promise<void> {
   if (!hasGrantedScope(grantedScopes, ESI_SCOPE.READ_NOTIFICATIONS)) {
     workerContext.postMessage({ type: 'ESI_DATA_UPDATE', payload: { characterId: charId, dataType: 'war', status: 'Offline' } });
@@ -71,12 +72,23 @@ async function fetchMockNotificationsWithoutIdb(
   try {
     const notificationsResponse = await cache.getNotifications();
     if (notificationsResponse?.data) {
-      await processNotifications(charId, notificationsResponse.data, esiService, (msg) =>
-        workerContext.postMessage(msg)
+      await processNotifications(
+        charId,
+        notificationsResponse.data,
+        esiService,
+        (msg) => workerContext.postMessage(msg),
+        nameCache
       );
+    } else if (notificationsResponse?.status === 'Offline') {
+      workerContext.postMessage({ type: 'ESI_DATA_UPDATE', payload: { characterId: charId, dataType: 'war', status: 'Offline' } });
+    } else {
+      workerContext.postMessage({ type: 'ESI_DATA_UPDATE', payload: { characterId: charId, dataType: 'war', status: 'Red' } });
     }
   } catch (err) {
     logger.error(`ESI Worker: Error processing mock notifications for ${charId}`, err);
+    if (!(err instanceof OAuthExpiredError && err.characterId === charId)) {
+      workerContext.postMessage({ type: 'ESI_DATA_UPDATE', payload: { characterId: charId, dataType: 'war', status: 'Red' } });
+    }
     throw err;
   }
 }
@@ -136,7 +148,7 @@ export async function fetchCharacterData(
             if (dataType === 'structures' && status !== 'Offline' && Array.isArray(data)) {
               batchedPayload['structures'] = data;
             }
-            if (dataType === 'skills') {
+            if (dataType === 'skills' && status !== 'Offline') {
               const ctxActiveFinish =
                 typeof skillsContext === 'object' &&
                 skillsContext !== null &&
@@ -157,11 +169,11 @@ export async function fetchCharacterData(
               batchedPayload['queueFinishAt'] =
                 typeof queueFinishAt === 'number' ? queueFinishAt : ctxQueueFinish;
             }
-            if (dataType === 'pi') {
+            if (dataType === 'pi' && status !== 'Offline') {
               if (piContext) batchedPayload['piContext'] = piContext;
               batchedPayload['piTimers'] = Array.isArray(piTimers) ? piTimers : undefined;
             }
-            if (dataType === 'industry') {
+            if (dataType === 'industry' && status !== 'Offline') {
               if (indyContext) batchedPayload['indyContext'] = indyContext;
               batchedPayload['indyTimers'] = Array.isArray(indyTimers) ? indyTimers : undefined;
             }
@@ -194,8 +206,8 @@ export async function fetchCharacterData(
       fetchAndProcessIndustry(charId, interceptorContext, effectiveNameCache, cache, grantedScopes),
       fetchAndProcessPi(charId, interceptorContext, esiService, accessToken, effectiveNameCache, cache, grantedScopes),
       isMockMode
-        ? fetchMockNotificationsWithoutIdb(charId, interceptorContext, esiService, cache, grantedScopes)
-        : fetchAndProcessNotifications(charId, interceptorContext, esiService, cache, grantedScopes),
+        ? fetchMockNotificationsWithoutIdb(charId, interceptorContext, esiService, cache, grantedScopes, effectiveNameCache)
+        : fetchAndProcessNotifications(charId, interceptorContext, esiService, cache, grantedScopes, effectiveNameCache),
       processStructures(charId, esiService, accessToken, structuresCache, (msg) => interceptorContext.postMessage(msg), grantedScopes)
     ]);
 

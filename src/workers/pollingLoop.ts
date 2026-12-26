@@ -105,15 +105,19 @@ async function pollLoop(workerContext: WorkerContext, generation: number) {
     ? new MockEsiService()
     : new LiveEsiService();
 
-  await pollData(esiService, guardedContext, isCurrentGeneration);
-
-  if (isCurrentGeneration()) {
-    pollingTimeout = workerContext.setTimeout(
-      () => {
-        void pollLoop(workerContext, generation);
-      },
-      POLLING_INTERVAL_SECONDS * MS_PER_SECOND,
-    );
+  try {
+    await pollData(esiService, guardedContext, isCurrentGeneration);
+  } catch (err) {
+    logger.error("ESI Worker: Unhandled error during poll cycle", err);
+  } finally {
+    if (isCurrentGeneration()) {
+      pollingTimeout = workerContext.setTimeout(
+        () => {
+          void pollLoop(workerContext, generation);
+        },
+        POLLING_INTERVAL_SECONDS * MS_PER_SECOND,
+      );
+    }
   }
 }
 

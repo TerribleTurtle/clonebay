@@ -5,6 +5,7 @@ import { clear, keys } from 'idb-keyval';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { processMetrics, type EsiMetricsContext } from '../../src/workers/processors/metricsProcessor';
 import { ESI_SCOPE } from '../../src/config/scopePacks';
+import { OAuthExpiredError } from '../../src/errors/AuthErrors';
 import { EsiShipSchema } from '../../src/schemas/esi';
 import characterShipRaw from '../fixtures/character_ship.json';
 
@@ -69,49 +70,113 @@ describe('metricsProcessor', () => {
     }));
   });
 
-  it('should handle upstream service rejected promise gracefully', async () => {
+  it('isolates hover /mail/ and /attributes/ failures via Promise.allSettled, preserving isk and healthy statuses, while re-throwing matching OAuthExpiredError', async () => {
+    vi.useRealTimers();
+    const mockUniverse = {
+      resolveNames: vi.fn().mockResolvedValue({ status: 'Green', cached: false, data: [] }),
+    };
     const context: EsiMetricsContext = {
       charId: 'char-1',
       charName: 'Test Char',
-      charSkillsResult: undefined,
+      charSkillsResult: { status: 'Green', cached: false, data: { skills: [], total_sp: 5_000_000 } },
       walletResult: { status: 'Green', cached: false, data: 500000000 },
-      locationResult: undefined,
+      locationResult: { status: 'Green', cached: false, data: { solar_system_id: 30000142, station_id: 60003760 } },
       shipResult: undefined,
       skillsResult: undefined,
-      clonesResult: undefined,
+      clonesResult: { status: 'Green', cached: false, data: { jump_clones: [] } },
       fatigueResult: undefined,
       transactionsResult: undefined,
-      mailLabelsResult: undefined,
+      mailLabelsResult: { status: 'Green', cached: false, data: { total_unread_count: 0, labels: [] } },
       contractsResult: undefined,
       marketOrdersResult: undefined,
       isMockMode: false,
       postMessage: mockPostMessage,
       esiService: {
         character: {
-          getMail: vi.fn().mockRejectedValue(new Error('Upstream error')),
-          getAttributes: vi.fn().mockResolvedValue({ data: {} }),
+          getMail: vi.fn().mockRejectedValue(new Error('Upstream mail error')),
+          getAttributes: vi.fn().mockRejectedValue(new Error('Upstream attributes error')),
           getCharacterSkills: vi.fn()
         },
-        universe: {
-          resolveNames: vi.fn()
-        }
+        universe: mockUniverse
       } as unknown as IEsiService,
+      nameCache: new NameCacheService(mockUniverse as unknown as IEsiService['universe'], false),
       accessToken: 'token'
     };
 
-    await expect(processMetrics(context)).rejects.toThrow('Upstream error');
+    await processMetrics(context);
+
     expect(mockPostMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'ESI_METRICS_UPDATE',
         payload: expect.objectContaining({
           characterId: 'char-1',
-          isk: undefined,
-          walletStatus: 'Red',
+          isk: 500000000,
+          walletStatus: 'Green',
+          locationStatus: 'Green',
+          mailStatus: 'Green',
+          cloneStatus: 'Green',
         }),
       })
     );
-    const errPayload = mockPostMessage.mock.calls[0]?.[0]?.payload;
-    expect('isk' in errPayload).toBe(true);
+    const postedPayload = mockPostMessage.mock.calls[0]?.[0]?.payload;
+    expect(postedPayload.mailContext).toBeUndefined();
+    expect(postedPayload.spContext).toBeUndefined();
+
+    // Matching OAuthExpiredError inside hover fetch must still propagate
+    mockPostMessage.mockClear();
+    const expiredErr = new OAuthExpiredError('char-1', 'Expired during mail hover', 400);
+    const expiredContext: EsiMetricsContext = {
+      ...context,
+      esiService: {
+        ...context.esiService,
+        character: {
+          ...context.esiService.character,
+          getMail: vi.fn().mockRejectedValue(expiredErr),
+        },
+      } as unknown as IEsiService,
+    };
+    await expect(processMetrics(expiredContext)).rejects.toBe(expiredErr);
+  });
+
+  it('distinguishes rejected endpoints (Red) from Offline endpoints and omits cached telemetry keys on Offline', async () => {
+    const rejected = { status: 'Red' as const, cached: false, data: null };
+    const context: EsiMetricsContext = {
+      charId: 'char-red',
+      charName: 'Red Pilot',
+      charSkillsResult: rejected,
+      walletResult: rejected,
+      locationResult: rejected,
+      shipResult: rejected,
+      skillsResult: rejected,
+      clonesResult: rejected,
+      fatigueResult: rejected,
+      transactionsResult: undefined,
+      mailLabelsResult: rejected,
+      contractsResult: rejected,
+      marketOrdersResult: rejected,
+      isMockMode: false,
+      postMessage: mockPostMessage,
+      esiService: {
+        character: {
+          getMail: vi.fn().mockResolvedValue({ status: 'Green', cached: false, data: [] }),
+          getAttributes: vi.fn().mockResolvedValue({ status: 'Green', cached: false, data: null }),
+        },
+        universe: { resolveNames: vi.fn().mockResolvedValue({ status: 'Green', cached: false, data: [] }) },
+      } as unknown as IEsiService,
+      accessToken: 'token',
+    };
+
+    const promise = processMetrics(context);
+    await vi.runAllTimersAsync();
+    await promise;
+
+    const payload = mockPostMessage.mock.calls[0]?.[0]?.payload;
+    expect(payload.walletStatus).toBe('Red');
+    expect(payload.locationStatus).toBe('Red');
+    expect(payload.mailStatus).toBe('Red');
+    expect(payload.cloneStatus).toBe('Red');
+    expect('isk' in payload).toBe(true);
+    expect(payload.isk).toBeUndefined();
   });
 
   it('should resolve shipTypeName when ship.ship_type_id is defined', async () => {
@@ -191,12 +256,13 @@ describe('metricsProcessor', () => {
 
     const posted = mockPostMessage.mock.calls[0]?.[0];
     expect(posted.type).toBe('ESI_METRICS_UPDATE');
-    expect(posted.payload.isk).toBeUndefined();
-    expect(posted.payload.location).toBeUndefined();
-    expect(posted.payload.ship).toBeUndefined();
-    expect(posted.payload.clones).toBeUndefined();
-    expect(posted.payload.fatigue).toBeUndefined();
-    expect(posted.payload.mail).toBeUndefined();
+    expect('isk' in posted.payload).toBe(false);
+    expect('totalSp' in posted.payload).toBe(false);
+    expect('location' in posted.payload).toBe(false);
+    expect('ship' in posted.payload).toBe(false);
+    expect('clones' in posted.payload).toBe(false);
+    expect('fatigue' in posted.payload).toBe(false);
+    expect('mail' in posted.payload).toBe(false);
   });
 
   it('uses injected shared nameCache and performs zero IndexedDB writes in Mock Mode', async () => {
