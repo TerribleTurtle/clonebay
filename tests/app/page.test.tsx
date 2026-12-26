@@ -5,6 +5,7 @@ import Home from '../../src/routes/HomePage';
 
 vi.mock('../../src/lib/navigation', () => ({
   useAppRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useQueryParams: () => new URLSearchParams(),
 }));
 
 test('renders the Dashboard', () => {

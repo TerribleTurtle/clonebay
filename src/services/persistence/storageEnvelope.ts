@@ -104,5 +104,8 @@ export function extractSettingsThresholds(state: PersistedSettingsState) {
   return {
     walletYellowThreshold: state.walletYellowThreshold,
     walletRedThreshold: state.walletRedThreshold,
+    ...(state.viewMode !== undefined ? { viewMode: state.viewMode } : {}),
+    ...(state.sortBy !== undefined ? { sortBy: state.sortBy } : {}),
+    ...(state.tableDensity !== undefined ? { tableDensity: state.tableDensity } : {}),
   };
 }

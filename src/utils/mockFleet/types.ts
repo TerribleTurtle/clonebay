@@ -1,9 +1,8 @@
- 
-import { 
-  EsiSkillQueue, 
-  EsiIndustryJob, 
-  EsiPlanet, 
-  EsiPlanetLayout, 
+import {
+  EsiSkillQueue,
+  EsiIndustryJob,
+  EsiPlanet,
+  EsiPlanetLayout,
   EsiCharacterSkillsResponse,
   EsiClones,
   EsiFatigue,
@@ -11,7 +10,8 @@ import {
   EsiShip,
   EsiMailLabels,
   EsiContract,
-  EsiMarketOrder
+  EsiMarketOrder,
+  EsiNotification,
 } from '../../schemas/esi';
 
 export interface MockCharacter {
@@ -32,4 +32,5 @@ export interface MockCharacter {
   mail: EsiMailLabels;
   contracts: EsiContract[];
   marketOrders: EsiMarketOrder[];
+  notifications?: EsiNotification[];
 }

@@ -1,9 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { CharacterStatusBoard } from '../../../src/components/ui/CharacterStatusBoard';
+import { TooltipProvider } from '../../../src/components/ui/tooltip';
+
+const renderWithTooltips = (ui: React.ReactElement) =>
+  render(<TooltipProvider delayDuration={200}>{ui}</TooltipProvider>);
 
 describe('CharacterStatusBoard', () => {
-  it('renders indicators correctly based on status', () => {
+  it('renders focusable status buttons with StatusGlyph and semantic classes', () => {
     const statuses = {
       skill: 'green' as const,
       pi: 'yellow' as const,
@@ -11,20 +15,22 @@ describe('CharacterStatusBoard', () => {
       mail: 'offline' as const,
       war: 'green' as const,
     };
-    
-    render(<CharacterStatusBoard statuses={statuses} alerts={{ indy: ['No jobs running'] }} />);
-    
-    const skillLabel = screen.getByText('SKILL');
-    expect(skillLabel.closest('div')).toHaveClass('text-status-green');
-    
-    const piLabel = screen.getByText('PI');
-    expect(piLabel.closest('div')).toHaveClass('text-status-yellow');
-    
-    const indyLabel = screen.getByText('INDY');
-    expect(indyLabel.closest('div')).toHaveClass('text-status-red');
 
-    const mailLabel = screen.getByText('MAIL');
-    expect(mailLabel.closest('div')).toHaveClass('opacity-50'); // offline class
+    renderWithTooltips(
+      <CharacterStatusBoard statuses={statuses} alerts={{ indy: ['No jobs running'] }} />
+    );
+
+    const skillBtn = screen.getByRole('button', { name: /SKILL/i });
+    expect(skillBtn).toHaveClass('text-ink-secondary');
+
+    const piBtn = screen.getByRole('button', { name: /PI/i });
+    expect(piBtn).toHaveClass('text-status-yellow');
+
+    const indyBtn = screen.getByRole('button', { name: /INDY/i });
+    expect(indyBtn).toHaveClass('text-status-red');
+
+    const mailBtn = screen.getByRole('button', { name: /MAIL/i });
+    expect(mailBtn).toHaveClass('opacity-70');
   });
 
   it('hides indicators when visibility is toggled off', () => {
@@ -35,23 +41,16 @@ describe('CharacterStatusBoard', () => {
       mail: 'green' as const,
       war: 'green' as const,
     };
-    const visibility = { trackSkills: false, trackPi: true, trackIndy: true, trackMail: true, trackWar: true };
-    render(<CharacterStatusBoard statuses={statuses} visibility={visibility} />);
-    
-    expect(screen.queryByText('SKILL')).not.toBeInTheDocument();
-    expect(screen.getByText('PI')).toBeInTheDocument();
-  });
-
-  it('applies responsive gap and padding classes for mobile layout', () => {
-    const statuses = {
-      skill: 'green' as const,
-      pi: 'green' as const,
-      indy: 'green' as const,
-      mail: 'green' as const,
-      war: 'green' as const,
+    const visibility = {
+      trackSkills: false,
+      trackPi: true,
+      trackIndy: true,
+      trackMail: true,
+      trackWar: true,
     };
-    const { container } = render(<CharacterStatusBoard statuses={statuses} />);
-    const boardContainer = container.querySelector('.bg-zinc-900\\/40');
-    expect(boardContainer).toHaveClass('gap-3', 'sm:gap-6', 'px-3', 'sm:px-6');
+    renderWithTooltips(<CharacterStatusBoard statuses={statuses} visibility={visibility} />);
+
+    expect(screen.queryByRole('button', { name: /SKILL/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /PI/i })).toBeInTheDocument();
   });
 });

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   extractUrgentAlerts,
+  findNextUpExpiry,
   findSoonestTimerMs,
   getLockedOptionalPacks,
   summarizeFleet,
@@ -28,12 +29,12 @@ describe('fleetSummary', () => {
   const GLOBAL_RED = 100_000_000;
   const GLOBAL_YELLOW = 500_000_000;
 
-  it('sorts pilots alert-first by default, with name and ISK sort options', () => {
+  it('sorts pilots alert-first by default, with name, ISK, and timer sort options', () => {
     const characters: Record<string, CharacterStatus> = {
-      '1': makePilot({ name: 'Charlie Green', isk: 5_000_000_000 }),
-      '2': makePilot({ name: 'Bravo Yellow', pi: 'Yellow', isk: 2_000_000_000 }),
+      '1': makePilot({ name: 'Charlie Green', isk: 5_000_000_000, activeSkillFinishAt: 1_700_009_000_000 }),
+      '2': makePilot({ name: 'Bravo Yellow', pi: 'Yellow', isk: 2_000_000_000, activeSkillFinishAt: 1_700_001_000_000 }),
       '3': makePilot({ name: 'Alpha Red', skills: 'Red', isk: 50_000_000 }),
-      '4': makePilot({ name: 'Delta Double Red', skills: 'Red', pi: 'Red', isk: 900_000_000 }),
+      '4': makePilot({ name: 'Delta Double Red', skills: 'Red', pi: 'Red', isk: 900_000_000, activeSkillFinishAt: 1_700_005_000_000 }),
     };
 
     const alertSorted = summarizeFleet(characters, {}, GLOBAL_RED, GLOBAL_YELLOW, 'alerts');
@@ -65,6 +66,14 @@ describe('fleetSummary', () => {
       'Charlie Green',
       'Bravo Yellow',
       'Delta Double Red',
+      'Alpha Red',
+    ]);
+
+    const timerSorted = summarizeFleet(characters, {}, GLOBAL_RED, GLOBAL_YELLOW, 'timer');
+    expect(timerSorted.pilots.map((p) => p.displayName)).toEqual([
+      'Bravo Yellow',
+      'Delta Double Red',
+      'Charlie Green',
       'Alpha Red',
     ]);
   });
@@ -100,15 +109,17 @@ describe('fleetSummary', () => {
     expect(getLockedOptionalPacks(ALL_ESI_SCOPES)).toEqual([]);
   });
 
-  it('finds soonest countdown timer across skill queue, PI, and industry jobs', () => {
+  it('finds soonest countdown timer and fleet Next Up expiry across pilots', () => {
+    const baseNow = 1_700_000_000_000;
     const status = makePilot({
-      activeSkillFinishAt: 1_700_005_000_000,
+      name: 'Sora Hauler',
+      activeSkillFinishAt: baseNow + 5_000_000,
       piTimers: [
         {
           planetId: 40000001,
           planetName: 'Jita I',
           systemName: 'Jita',
-          expiresAt: 1_700_002_000_000,
+          expiresAt: baseNow + 2_000_000,
           status: 'Yellow',
         },
       ],
@@ -118,14 +129,31 @@ describe('fleetSummary', () => {
           activityId: 1,
           blueprintName: 'Rifter Blueprint',
           runs: 5,
-          endAt: 1_700_008_000_000,
+          endAt: baseNow + 8_000_000,
           jobStatus: 'active',
           status: 'Green',
         },
       ],
     });
 
-    expect(findSoonestTimerMs(status)).toBe(1_700_002_000_000);
+    expect(findSoonestTimerMs(status)).toBe(baseNow + 2_000_000);
     expect(findSoonestTimerMs(makePilot())).toBeNull();
+
+    const { pilots } = summarizeFleet(
+      {
+        sora: status,
+        later: makePilot({ name: 'Omega Prime', activeSkillFinishAt: baseNow + 9_000_000 }),
+      },
+      {},
+      GLOBAL_RED,
+      GLOBAL_YELLOW
+    );
+
+    expect(findNextUpExpiry(pilots, baseNow)).toMatchObject({
+      characterId: 'sora',
+      displayName: 'Sora Hauler',
+      domain: 'PI',
+      expiresAt: baseNow + 2_000_000,
+    });
   });
 });

@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Dashboard } from '../../src/components/Dashboard';
+import { TooltipProvider } from '../../src/components/ui/tooltip';
 import { useToastStore } from '../../src/hooks/use-toast';
 import { SettingsRepository } from '../../src/repositories/SettingsRepository';
 import { CharacterService } from '../../src/services/CharacterService';
@@ -8,10 +9,17 @@ import { useBoundStore, DEFAULT_OFFLINE_STATUS } from '../../src/store/useBoundS
 import { useSettingsStore } from '../../src/store/useSettingsStore';
 import { logger } from '../../src/utils/logger';
 
+const mockPush = vi.fn();
+const mockReplace = vi.fn();
+const EMPTY_PARAMS = new URLSearchParams();
+
 vi.mock('../../src/lib/navigation', () => ({
-  useAppRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useAppRouter: () => ({ push: mockPush, replace: mockReplace }),
+  useQueryParams: () => EMPTY_PARAMS,
   Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
-    <a href={href} {...rest}>{children}</a>
+    <a href={href} {...rest}>
+      {children}
+    </a>
   ),
 }));
 
@@ -26,6 +34,13 @@ vi.mock('../../src/utils/logger', () => ({
     warn: vi.fn(),
   },
 }));
+
+const renderDashboard = () =>
+  render(
+    <TooltipProvider delayDuration={200}>
+      <Dashboard />
+    </TooltipProvider>
+  );
 
 describe('Dashboard', () => {
   const originalLocation = window.location;
@@ -57,16 +72,17 @@ describe('Dashboard', () => {
   });
 
   it('renders onboarding hero with Try Demo Fleet when no pilots are connected', () => {
-    render(<Dashboard />);
+    renderDashboard();
     expect(screen.getByText(/5-second chore radar/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Connect EVE Character/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Try Demo Fleet/i })).toBeInTheDocument();
   });
 
-  it('renders characters sorted alert-first with command bar totals and (N!) tab badge', () => {
+  it('renders characters sorted alert-first with interactive status filters, search, and (N!) tab badge', () => {
     useBoundStore.getState().updateCharacterStatus('char-green', {
       ...DEFAULT_OFFLINE_STATUS,
       name: 'Alice Green',
+      locationName: 'Amarr',
       skills: 'Green',
       pi: 'Green',
       industry: 'Green',
@@ -75,26 +91,45 @@ describe('Dashboard', () => {
     useBoundStore.getState().updateCharacterStatus('char-red', {
       ...DEFAULT_OFFLINE_STATUS,
       name: 'Zara Red',
+      locationName: 'Jita',
       skills: 'Red',
       pi: 'Green',
       industry: 'Green',
       isk: 50_000_000,
     });
 
-    const { unmount } = render(<Dashboard />);
+    const { unmount } = renderDashboard();
 
     const headings = screen.getAllByRole('heading', { level: 2 });
     expect(headings.map((h) => h.textContent)).toEqual(['Zara Red', 'Alice Green']);
-    expect(screen.getByText('1 Red')).toBeInTheDocument();
-    expect(screen.getByText('1 Green')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1 Red/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1 Green/i })).toBeInTheDocument();
     expect(screen.getByText('1.55B')).toBeInTheDocument();
     expect(document.title).toBe('(1!) Clone Bay');
+
+    // Interactive Red filter hides nominal Green pilot
+    fireEvent.click(screen.getByRole('button', { name: /1 Red/i }));
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Zara Red',
+    ]);
+
+    // Clear restores all pilots
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(2);
+
+    // Search filters by system or name
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search pilots' }), {
+      target: { value: 'amarr' },
+    });
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Alice Green',
+    ]);
 
     unmount();
     expect(document.title).toBe('Clone Bay | Unofficial Multibox Command Center');
   });
 
-  it('switches between Cards and Compact Table views, triggers Refresh Now, and opens Pilot Detail Drawer', () => {
+  it('switches between Cards and Table views, triggers Refresh Now, and opens Pilot Detail Drawer from Next Up or Inspect', () => {
     const refreshSpy = vi.spyOn(CharacterService, 'refreshFleet').mockImplementation(() => {});
     useBoundStore.getState().updateCharacterStatus('char-1', {
       ...DEFAULT_OFFLINE_STATUS,
@@ -103,16 +138,31 @@ describe('Dashboard', () => {
       pi: 'Green',
       industry: 'Green',
       isk: 900_000_000,
+      piTimers: [
+        {
+          planetId: 40000001,
+          planetName: 'Jita I',
+          systemName: 'Jita',
+          expiresAt: Date.now() + 3_600_000,
+          status: 'Yellow',
+        },
+      ],
     });
 
-    render(<Dashboard />);
+    renderDashboard();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh Now' }));
     expect(refreshSpy).toHaveBeenCalledTimes(1);
 
+    // Next Up ticker opens drawer directly
+    fireEvent.click(screen.getByRole('button', { name: /Next Up.*Table Pilot/i }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Table Pilot' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Close pilot details/i }));
+
     fireEvent.click(screen.getByRole('button', { name: 'Table' }));
     expect(screen.getByRole('region', { name: /Compact fleet telemetry table/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Triage' })).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Inspect$/i }));
     expect(screen.getByRole('heading', { level: 1, name: 'Table Pilot' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Close pilot details/i }));
@@ -120,7 +170,7 @@ describe('Dashboard', () => {
   });
 
   it('toggles Demo Fleet in-place without reloading the page', async () => {
-    render(<Dashboard />);
+    renderDashboard();
     const btn = screen.getByRole('button', { name: /Try Demo Fleet/i });
     fireEvent.click(btn);
 
@@ -136,7 +186,7 @@ describe('Dashboard', () => {
     const toggleSpy = vi.spyOn(CharacterService, 'toggleMockMode').mockResolvedValue(undefined);
     const setMockModeSpy = vi.spyOn(useSettingsStore.getState(), 'setMockMode');
 
-    render(<Dashboard />);
+    renderDashboard();
     fireEvent.click(screen.getByRole('button', { name: /Try Demo Fleet/i }));
 
     await waitFor(() => {
@@ -152,7 +202,7 @@ describe('Dashboard', () => {
     process.on('unhandledRejection', unhandledListener);
 
     try {
-      render(<Dashboard />);
+      renderDashboard();
       fireEvent.click(screen.getByRole('button', { name: /Try Demo Fleet/i }));
 
       await waitFor(() => {
@@ -179,7 +229,7 @@ describe('Dashboard', () => {
       authExpired: true,
     });
 
-    render(<Dashboard />);
+    renderDashboard();
 
     const banner = screen.getByRole('region', { name: /Pilots requiring re-authentication/i });
     expect(banner).toHaveTextContent(/2 pilots need EVE SSO Re-Auth/i);
@@ -204,7 +254,7 @@ describe('Dashboard', () => {
       })
     );
 
-    render(<Dashboard />);
+    renderDashboard();
 
     expect(sessionStorage.getItem('oauth_auth_feedback')).toBeNull();
     const toasts = useToastStore.getState().toasts;

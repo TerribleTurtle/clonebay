@@ -338,13 +338,10 @@ const eslintConfig = defineConfig([
   },
   {
     files: [
-      "src/components/ui/CharacterStatusBoard.tsx",
       "src/components/ui/ThresholdsTab.tsx",
       "src/routes/AuthLoginPage.tsx",
     ],
     rules: {
-      "jsx-a11y/click-events-have-key-events": "warn",
-      "jsx-a11y/no-static-element-interactions": "warn",
       "jsx-a11y/label-has-associated-control": "warn",
     },
   },
