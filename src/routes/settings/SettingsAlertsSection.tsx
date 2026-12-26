@@ -5,6 +5,7 @@ import {
   getDesktopNotificationPermission,
   playAlertChime,
   requestDesktopNotificationPermission,
+  sendTestDesktopNotification,
   type DesktopNotificationPermission,
 } from '../../utils/alertNotifier';
 
@@ -70,6 +71,46 @@ export const SettingsAlertsSection: React.FC = () => {
         type: 'warning',
         title: 'Audio Unavailable',
         description: 'Your browser blocked or does not support Web Audio playback.',
+      });
+    }
+  };
+
+  const handleTestNotification = async () => {
+    if (requestingPermission) return;
+    let current = getDesktopNotificationPermission();
+    if (current === 'unsupported') {
+      setPermission('unsupported');
+      toast({
+        type: 'warning',
+        title: 'Desktop Alerts Unavailable',
+        description: 'This browser does not support desktop notifications.',
+      });
+      return;
+    }
+    if (current === 'default') {
+      setRequestingPermission(true);
+      try {
+        current = await requestDesktopNotificationPermission();
+        setPermission(current);
+      } finally {
+        setRequestingPermission(false);
+      }
+    }
+    if (current !== 'granted') {
+      setPermission(current);
+      toast({
+        type: 'warning',
+        title: 'Permission Blocked',
+        description: 'Allow notifications in your browser site settings to test desktop alerts.',
+      });
+      return;
+    }
+    const sent = sendTestDesktopNotification();
+    if (!sent) {
+      toast({
+        type: 'warning',
+        title: 'Notification Blocked',
+        description: 'The browser prevented showing the test desktop notification.',
       });
     }
   };
@@ -141,6 +182,16 @@ export const SettingsAlertsSection: React.FC = () => {
               <span className="block text-xs text-ink-secondary mt-0.5">{permissionNote}</span>
             </label>
           </div>
+          <button
+            type="button"
+            disabled={permission === 'unsupported' || requestingPermission}
+            onClick={() => {
+              void handleTestNotification();
+            }}
+            className="h-8 px-3 rounded-sm border border-control bg-panel text-xs font-sans text-ink-secondary hover:text-ink-primary hover:border-accent transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+          >
+            Test notification
+          </button>
         </div>
       </div>
     </section>
