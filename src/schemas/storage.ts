@@ -66,10 +66,15 @@ export const CharacterOverridesSchema = z
 
 export type CharacterOverrides = z.infer<typeof CharacterOverridesSchema>;
 
+export const ROLE_TAG_MAX_LENGTH = 24;
+export const PILOT_NOTE_MAX_LENGTH = 160;
+
 export const CharacterConfigSchema = z
   .object({
     visibility: CharacterVisibilitySchema,
     overrides: CharacterOverridesSchema,
+    roleTag: z.string().max(ROLE_TAG_MAX_LENGTH).exactOptional(),
+    note: z.string().max(PILOT_NOTE_MAX_LENGTH).exactOptional(),
   })
   .strict();
 
