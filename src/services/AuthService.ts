@@ -15,9 +15,11 @@ import { CsrfError, SessionDataError, SsoError } from "@/errors/AuthErrors";
 import { ENV } from "@/config/env";
 import {
   DEFAULT_ESI_SCOPES,
+  isPackGranted,
   mergeScopes,
   parseScopePackIds,
   resolveScopesForPacks,
+  SCOPE_PACKS,
   type ScopePackId,
 } from "@/config/scopePacks";
 import { generateRandomString, generateCodeChallenge } from "@/auth/pkce";
@@ -31,6 +33,13 @@ export interface StartLoginOptions {
   packs?: readonly ScopePackId[];
   characterId?: string;
   additionalScopes?: readonly string[];
+  replaceScopes?: boolean;
+}
+
+export interface PendingReauthContext {
+  characterId: string;
+  characterName: string;
+  grantedPacks: ScopePackId[];
 }
 
 const NUMERIC_CHARACTER_ID_REGEX = /^\d+$/;
@@ -55,7 +64,9 @@ function readStartLoginOptionsFromLocation(): StartLoginOptions {
 async function resolveExistingCharacterContext(
   characterId: string
 ): Promise<{ scopes: string[]; characterName?: string }> {
-  const storeName = useBoundStore.getState().characters[characterId]?.name;
+  const storeName = useSettingsStore.getState().isMockMode
+    ? undefined
+    : useBoundStore.getState().characters[characterId]?.name;
   try {
     const authDict = await getAuthDictionary();
     const existing = authDict[characterId];
@@ -183,6 +194,28 @@ export class AuthService {
       clearPkceData();
     }
   }
+  static async getPendingReauthContext(): Promise<PendingReauthContext | null> {
+    const queryOptions = readStartLoginOptionsFromLocation();
+    if (!queryOptions.characterId || (queryOptions.packs && queryOptions.packs.length > 0)) {
+      return null;
+    }
+    const existingContext = await resolveExistingCharacterContext(queryOptions.characterId);
+    if (!existingContext.characterName) {
+      return null;
+    }
+    const grantedPacks: ScopePackId[] = ['core'];
+    for (const pack of SCOPE_PACKS) {
+      if (pack.id !== 'core' && isPackGranted(existingContext.scopes, pack.id)) {
+        grantedPacks.push(pack.id);
+      }
+    }
+    return {
+      characterId: queryOptions.characterId,
+      characterName: existingContext.characterName,
+      grantedPacks,
+    };
+  }
+
   static async startLogin(options?: StartLoginOptions): Promise<void> {
     const clientId = ENV.NEXT_PUBLIC_EVE_CLIENT_ID;
     const redirectUri = ENV.NEXT_PUBLIC_EVE_CALLBACK_URL || `${window.location.origin}/auth/callback`;
@@ -195,12 +228,14 @@ export class AuthService {
       resolvedOptions.packs && resolvedOptions.packs.length > 0
         ? resolveScopesForPacks(resolvedOptions.packs)
         : [];
-    const requestedScopes = mergeScopes(
-      DEFAULT_ESI_SCOPES,
-      existingContext.scopes,
-      requestedPackScopes,
-      resolvedOptions.additionalScopes
-    );
+    const requestedScopes = resolvedOptions.replaceScopes
+      ? mergeScopes(DEFAULT_ESI_SCOPES, requestedPackScopes, resolvedOptions.additionalScopes)
+      : mergeScopes(
+          DEFAULT_ESI_SCOPES,
+          existingContext.scopes,
+          requestedPackScopes,
+          resolvedOptions.additionalScopes
+        );
 
     const STATE_LENGTH = 16;
     const CODE_VERIFIER_LENGTH = 32;
@@ -215,7 +250,7 @@ export class AuthService {
       setPendingAuthTarget({
         characterId: resolvedOptions.characterId,
         characterName: existingContext.characterName,
-        hasRequestedPacks: requestedPackScopes.length > 0,
+        hasRequestedPacks: !resolvedOptions.replaceScopes && requestedPackScopes.length > 0,
       });
     }
     StatePersistenceService.flush();
