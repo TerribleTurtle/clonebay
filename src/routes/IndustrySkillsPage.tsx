@@ -55,7 +55,7 @@ const IndustrySkillsContent: React.FC = () => {
 
         <div className="shrink-0 border-b border-line bg-bay px-4 py-3 space-y-2.5 font-mono text-xs tabular-nums">
           <div className="flex items-center justify-between gap-2">
-            <h1 className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-primary">
+            <h1 className="font-sans text-base font-semibold tracking-tight text-ink-primary">
               Industry &amp; Skills
             </h1>
             <span className="text-[11px] text-accent font-semibold">
@@ -65,25 +65,25 @@ const IndustrySkillsContent: React.FC = () => {
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div className="border border-line bg-panel p-2.5 rounded-sm">
-              <span className="block text-[10px] uppercase tracking-wider text-ink-muted">Active Jobs</span>
+              <span className="block text-[11px] uppercase tracking-wider text-ink-muted">Active Jobs</span>
               <span className="block text-base font-semibold text-ink-primary mt-0.5">
                 {board.totals.activeJobs}
               </span>
             </div>
             <div className="border border-line bg-panel p-2.5 rounded-sm">
-              <span className="block text-[10px] uppercase tracking-wider text-ink-muted">Ready / Due</span>
+              <span className="block text-[11px] uppercase tracking-wider text-ink-muted">Ready / Due</span>
               <span className="block text-base font-semibold text-status-red mt-0.5">
                 {board.totals.readyOrDueJobs}
               </span>
             </div>
             <div className="border border-line bg-panel p-2.5 rounded-sm">
-              <span className="block text-[10px] uppercase tracking-wider text-ink-muted">Idle Slot Pilots</span>
+              <span className="block text-[11px] uppercase tracking-wider text-ink-muted">Idle Slot Pilots</span>
               <span className="block text-base font-semibold text-status-yellow mt-0.5">
                 {board.totals.idleSlotPilots}
               </span>
             </div>
             <div className="border border-line bg-panel p-2.5 rounded-sm">
-              <span className="block text-[10px] uppercase tracking-wider text-ink-muted">Paused Queues</span>
+              <span className="block text-[11px] uppercase tracking-wider text-ink-muted">Paused Queues</span>
               <span className="block text-base font-semibold text-status-red mt-0.5">
                 {board.totals.pausedQueues}
               </span>
@@ -109,13 +109,13 @@ const IndustrySkillsContent: React.FC = () => {
                         <StatusGlyph status="red" size="sm" />
                         <span className="font-sans font-semibold text-ink-primary">{alert.displayName}</span>
                         {alert.roleTag && (
-                          <span className="px-1.5 py-0.5 bg-canvas border border-line text-[10px] text-accent rounded-sm">
+                          <span className="px-1.5 py-0.5 bg-canvas border border-line text-[11px] text-accent rounded-sm">
                             {alert.roleTag}
                           </span>
                         )}
                         <span className="font-sans text-ink-secondary">{alert.message}</span>
                       </span>
-                      <span className="text-[10px] uppercase tracking-wider text-status-red font-semibold">
+                      <span className="text-[11px] uppercase tracking-wider text-status-red font-semibold">
                         Inspect
                       </span>
                     </button>
@@ -164,7 +164,7 @@ const IndustrySkillsContent: React.FC = () => {
                               <span className="font-sans font-semibold text-ink-primary">
                                 {job.displayName}
                               </span>
-                              <span className="px-1.5 py-0.5 bg-canvas border border-line text-[10px] uppercase text-ink-secondary rounded-sm">
+                              <span className="px-1.5 py-0.5 bg-canvas border border-line text-[11px] uppercase text-ink-secondary rounded-sm">
                                 {job.activityName}
                               </span>
                             </div>
@@ -238,7 +238,7 @@ const IndustrySkillsContent: React.FC = () => {
                           {row.displayName}
                         </span>
                         {row.roleTag && (
-                          <span className="px-1.5 py-0.5 bg-canvas border border-line text-[10px] text-accent rounded-sm shrink-0">
+                          <span className="px-1.5 py-0.5 bg-canvas border border-line text-[11px] text-accent rounded-sm shrink-0">
                             {row.roleTag}
                           </span>
                         )}
@@ -264,10 +264,10 @@ const IndustrySkillsContent: React.FC = () => {
                                   ? 'bg-status-yellow'
                                   : 'bg-accent'
                             }`}
-                            style={{ width: `${fillPct}%` }}
+                            style={{ transform: `scaleX(${fillPct / PERCENT_MAX})` }}
                           />
                         </div>
-                        <span className="text-[10px] text-ink-secondary w-14 text-right">
+                        <span className="text-[11px] text-ink-secondary w-14 text-right">
                           {queueRemMs > 0 ? formatDuration(queueRemMs) : 'EMPTY'}
                         </span>
                       </div>

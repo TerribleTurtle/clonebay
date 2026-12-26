@@ -89,7 +89,7 @@ export const ActionQueue: React.FC<ActionQueueProps> = ({
                 {section.title}
               </h2>
               <span
-                className={`px-1.5 py-0.5 border rounded-sm text-[10px] font-semibold ${section.badgeClass}`}
+                className={`px-1.5 py-0.5 border rounded-sm text-[11px] font-semibold ${section.badgeClass}`}
               >
                 {items.length}
               </span>
@@ -120,7 +120,7 @@ export const ActionQueue: React.FC<ActionQueueProps> = ({
                     >
                       <div className="flex items-start sm:items-center gap-2.5 min-w-0">
                         <StatusGlyph status={item.severity} size="sm" quiet={item.severity === 'green'} />
-                        <span className="px-1.5 py-0.5 border border-line bg-canvas text-[10px] font-semibold uppercase text-ink-secondary rounded-sm shrink-0">
+                        <span className="px-1.5 py-0.5 border border-line bg-canvas text-[11px] font-semibold uppercase text-ink-secondary rounded-sm shrink-0">
                           {item.domain === 'NOMINAL' ? 'OK' : item.domain}
                         </span>
                         <div className="min-w-0">
@@ -129,7 +129,7 @@ export const ActionQueue: React.FC<ActionQueueProps> = ({
                               {item.displayName}
                             </span>
                             {item.roleTag && (
-                              <span className="px-1.5 py-0.5 bg-canvas border border-line text-[10px] text-accent rounded-sm shrink-0">
+                              <span className="px-1.5 py-0.5 bg-canvas border border-line text-[11px] text-accent rounded-sm shrink-0">
                                 {item.roleTag}
                               </span>
                             )}
@@ -143,7 +143,7 @@ export const ActionQueue: React.FC<ActionQueueProps> = ({
 
                       <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-5 sm:pl-0">
                         <span className={`text-xs ${timingClass}`}>{timing}</span>
-                        <span className="text-[10px] uppercase tracking-wider text-ink-muted">
+                        <span className="text-[11px] uppercase tracking-wider text-ink-muted">
                           Inspect
                         </span>
                       </div>

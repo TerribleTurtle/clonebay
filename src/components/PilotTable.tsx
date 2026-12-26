@@ -73,7 +73,7 @@ function SortHeader({
         >
           <span>{label}</span>
           {isActive && (
-            <span aria-hidden="true" className="text-[10px]">
+            <span aria-hidden="true" className="text-[11px]">
               {sortKey === 'isk' ? '▼' : '▲'}
             </span>
           )}
@@ -192,7 +192,7 @@ export const PilotTable: React.FC<PilotTableProps> = ({
                         {pilot.displayName}
                       </button>
                       {roleTag && (
-                        <span className="px-1.5 py-0.5 bg-panel border border-line text-[10px] text-accent rounded-sm">
+                        <span className="px-1.5 py-0.5 bg-panel border border-line text-[11px] text-accent rounded-sm">
                           {roleTag}
                         </span>
                       )}
@@ -212,7 +212,7 @@ export const PilotTable: React.FC<PilotTableProps> = ({
                       return (
                         <span
                           key={label}
-                          className={`inline-flex items-center gap-1 text-[10px] tracking-wider ${
+                          className={`inline-flex items-center gap-1 text-[11px] tracking-wider ${
                             glyph === 'red'
                               ? 'text-status-red font-semibold'
                               : glyph === 'yellow'
@@ -232,7 +232,7 @@ export const PilotTable: React.FC<PilotTableProps> = ({
                   {topAlert ? (
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
-                        className={`shrink-0 px-1.5 py-0.5 text-[10px] border rounded-sm font-semibold ${
+                        className={`shrink-0 px-1.5 py-0.5 text-[11px] border rounded-sm font-semibold ${
                           topAlert.severity === 'red'
                             ? 'border-status-red/70 bg-canvas text-status-red'
                             : 'border-status-yellow/70 bg-canvas text-status-yellow'

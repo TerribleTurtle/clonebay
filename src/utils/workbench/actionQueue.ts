@@ -129,6 +129,16 @@ export function buildActionQueue(
           expiresAt: null,
           bucket: 'dueNow',
         });
+      } else if (status.pi === 'Yellow' && !buckets.under4h.some((i) => i.characterId === pilot.characterId && i.domain === 'PI') && !buckets.under24h.some((i) => i.characterId === pilot.characterId && i.domain === 'PI')) {
+        addItem({
+          id: `${pilot.characterId}:pi:warn`,
+          domain: 'PI',
+          severity: 'yellow',
+          headline: 'PI warning active',
+          detail: status.piContext?.alerts[0] || 'Storage almost full or extractor expiring soon',
+          expiresAt: null,
+          bucket: 'under24h',
+        });
       }
     }
 
@@ -189,7 +199,27 @@ export function buildActionQueue(
             expiresAt: skillFinish,
             bucket,
           });
+        } else if (status.skills === 'Yellow') {
+          addItem({
+            id: `${pilot.characterId}:skill:warn`,
+            domain: 'SKILL',
+            severity: 'yellow',
+            headline: 'Skill queue under 3 days',
+            detail: status.skillsContext?.activeSkill || 'Top up skill queue soon',
+            expiresAt: status.queueFinishAt ?? status.skillsContext?.queueFinishAt ?? null,
+            bucket: 'under24h',
+          });
         }
+      } else if (status.skills === 'Yellow') {
+        addItem({
+          id: `${pilot.characterId}:skill:warn`,
+          domain: 'SKILL',
+          severity: 'yellow',
+          headline: 'Skill queue under 3 days',
+          detail: status.skillsContext?.activeSkill || 'Top up skill queue soon',
+          expiresAt: status.queueFinishAt ?? status.skillsContext?.queueFinishAt ?? null,
+          bucket: 'under24h',
+        });
       }
     }
 

@@ -6,7 +6,6 @@ import { OnboardingDock } from '../components/cockpit/OnboardingDock';
 import { useCockpit, useOptionalCockpit } from '../components/cockpit/useCockpit';
 import { Button } from '../components/ui/Button';
 import { type RouteMetadata, useDocumentMetadata } from '../lib/routeMetadata';
-import { useSettingsStore } from '../store/useSettingsStore';
 import type { FleetSortKey } from '../utils/fleetSummary';
 
 export const metadata: RouteMetadata = {
@@ -32,6 +31,10 @@ const FleetMatrixContent: React.FC = () => {
     nowMs,
     statusFilter,
     setStatusFilter,
+    sortBy,
+    setSortBy,
+    tableDensity,
+    setTableDensity,
     searchQuery,
     setSearchQuery,
     selectedPilotId,
@@ -39,11 +42,6 @@ const FleetMatrixContent: React.FC = () => {
     addPilot,
     toggleMockMode,
   } = useCockpit();
-
-  const sortBy = useSettingsStore((state) => state.sortBy);
-  const setSortBy = useSettingsStore((state) => state.setSortBy);
-  const tableDensity = useSettingsStore((state) => state.tableDensity);
-  const setTableDensity = useSettingsStore((state) => state.setTableDensity);
 
   const hasActiveFilters = statusFilter !== 'all' || searchQuery.trim().length > 0;
 
@@ -61,7 +59,7 @@ const FleetMatrixContent: React.FC = () => {
 
         <div className="shrink-0 border-b border-line bg-bay px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
           <div className="flex items-center gap-3">
-            <h1 className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-primary">
+            <h1 className="font-sans text-base font-semibold tracking-tight text-ink-primary">
               Fleet Matrix
             </h1>
             <span className="text-[11px] text-ink-muted tabular-nums">

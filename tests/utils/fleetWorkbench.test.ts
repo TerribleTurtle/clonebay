@@ -160,6 +160,35 @@ describe('fleetWorkbench selectors', () => {
     expect(timeline.events).toHaveLength(0);
   });
 
+  it('routes yellow-only skill/PI warnings with >24h timers into under24h instead of Nominal Fleet', () => {
+    const characters: Record<string, CharacterStatus> = {
+      '1': makePilot({
+        name: 'Yellow Skill Alt',
+        skills: 'Yellow',
+        activeSkillFinishAt: BASE_NOW + 30 * MS_PER_HOUR,
+        queueFinishAt: BASE_NOW + 50 * MS_PER_HOUR,
+        skillsContext: {
+          activeSkill: 'Cruiser V',
+          timeRemaining: 30 * MS_PER_HOUR,
+          queue: ['Cruiser V'],
+          activeSkillFinishAt: BASE_NOW + 30 * MS_PER_HOUR,
+          queueFinishAt: BASE_NOW + 50 * MS_PER_HOUR,
+        },
+      }),
+    };
+    const { pilots } = summarizeFleet(
+      characters,
+      {},
+      DEFAULT_WALLET_MIN_THRESHOLD,
+      DEFAULT_WALLET_YELLOW_THRESHOLD
+    );
+    const queue = buildActionQueue(pilots, characters, {}, BASE_NOW);
+
+    expect(queue.under24h).toHaveLength(1);
+    expect(queue.under24h[0]?.domain).toBe('SKILL');
+    expect(queue.later).toHaveLength(0);
+  });
+
   it('builds 24h and 72h timeline coordinates with exact-zero overdue handling', () => {
     const characters: Record<string, CharacterStatus> = {
       '1': makePilot({

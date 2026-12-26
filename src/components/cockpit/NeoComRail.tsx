@@ -87,7 +87,7 @@ export const NeoComRail: React.FC = () => {
       <aside className="hidden md:flex flex-col w-16 lg:w-[74px] shrink-0 bg-rail border-r border-line select-none">
         <Link
           href="/"
-          aria-label="Clone Bay Ops Desk"
+          aria-label="CB Clone Bay Ops Desk"
           className="h-10 border-b border-line flex items-center justify-center gap-1.5 text-accent hover:bg-panel transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
         >
           <svg
@@ -98,7 +98,11 @@ export const NeoComRail: React.FC = () => {
           >
             <polygon points="6,1 11,6 6,11 1,6" fill="currentColor" />
           </svg>
-          <span translate="no" className="font-mono text-[10px] font-bold tracking-[0.14em] text-ink-primary">
+          <span
+            translate="no"
+            aria-hidden="true"
+            className="font-mono text-[11px] font-bold tracking-[0.14em] text-ink-primary"
+          >
             CB
           </span>
         </Link>
@@ -113,19 +117,19 @@ export const NeoComRail: React.FC = () => {
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 title={`${item.label} (${item.shortcut})`}
-                className={`relative flex flex-col items-center justify-center gap-1 min-h-[48px] px-1 py-1.5 rounded-sm border font-mono text-[10px] uppercase tracking-wider transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                className={`relative flex flex-col items-center justify-center gap-1 min-h-[48px] px-1 py-1.5 rounded-sm border font-mono text-[11px] uppercase tracking-wider transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   active
                     ? 'border-accent bg-accent-tint text-accent font-semibold'
                     : 'border-transparent text-ink-secondary hover:bg-panel hover:text-ink-primary'
                 }`}
               >
-                <span className="absolute top-1 left-1 text-[9px] text-ink-muted leading-none">
+                <span className="absolute top-1 left-1 text-[11px] text-ink-muted leading-none">
                   {item.shortcut}
                 </span>
                 {showRedPip && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-1 right-1 px-1 bg-status-red text-canvas text-[9px] font-bold leading-tight rounded-sm tabular-nums"
+                    className="absolute top-1 right-1 px-1 bg-status-red text-canvas text-[11px] font-bold leading-tight rounded-sm tabular-nums"
                   >
                     {totals.redPilots}
                   </span>
@@ -146,7 +150,7 @@ export const NeoComRail: React.FC = () => {
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 title={item.label}
-                className={`flex flex-col items-center justify-center gap-0.5 min-h-[42px] px-1 py-1 rounded-sm border font-mono text-[10px] uppercase tracking-wider transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                className={`flex flex-col items-center justify-center gap-0.5 min-h-[42px] px-1 py-1 rounded-sm border font-mono text-[11px] uppercase tracking-wider transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   active
                     ? 'border-accent bg-accent-tint text-accent font-semibold'
                     : 'border-transparent text-ink-muted hover:bg-panel hover:text-ink-primary'
@@ -171,7 +175,7 @@ export const NeoComRail: React.FC = () => {
               key={item.id}
               href={item.href}
               aria-current={active ? 'page' : undefined}
-              className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 font-mono text-[10px] uppercase tracking-wider border-t-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+              className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 font-mono text-[11px] uppercase tracking-wider border-t-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
                 active
                   ? 'border-accent text-accent bg-accent-tint font-semibold'
                   : 'border-transparent text-ink-secondary hover:text-ink-primary'
@@ -185,7 +189,7 @@ export const NeoComRail: React.FC = () => {
         <Link
           href="/settings"
           aria-current={pathname === '/settings' ? 'page' : undefined}
-          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 font-mono text-[10px] uppercase tracking-wider border-t-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+          className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 font-mono text-[11px] uppercase tracking-wider border-t-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
             pathname === '/settings'
               ? 'border-accent text-accent bg-accent-tint font-semibold'
               : 'border-transparent text-ink-secondary hover:text-ink-primary'

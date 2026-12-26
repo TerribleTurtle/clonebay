@@ -21,6 +21,8 @@ export const metadata: RouteMetadata = {
 type GroupMode = 'urgency' | 'pilot';
 type BucketFilter = 'all' | PiUrgencyBucket;
 
+const PERCENT_MAX = 100;
+
 const BUCKET_LABELS: Readonly<Record<PiUrgencyBucket, string>> = {
   expired: 'Expired / Stopped',
   under4h: 'Expiring < 4 Hours',
@@ -66,7 +68,7 @@ const PiColonyRowButton: React.FC<{
             {row.displayName}
           </span>
           {row.roleTag && (
-            <span className="px-1.5 py-0.5 bg-canvas border border-line text-[10px] text-accent rounded-sm shrink-0">
+            <span className="px-1.5 py-0.5 bg-canvas border border-line text-[11px] text-accent rounded-sm shrink-0">
               {row.roleTag}
             </span>
           )}
@@ -85,10 +87,10 @@ const PiColonyRowButton: React.FC<{
           <div className="cb-depletion-track flex-1" aria-hidden="true">
             <div
               className={`cb-depletion-fill ${statusBarColor(row)}`}
-              style={{ width: `${row.depletionPct}%` }}
+              style={{ transform: `scaleX(${row.depletionPct / PERCENT_MAX})` }}
             />
           </div>
-          <span className="text-[10px] text-ink-muted w-8 text-right">{row.depletionPct}%</span>
+          <span className="text-[11px] text-ink-muted w-8 text-right">{row.depletionPct}%</span>
         </div>
 
         <div className="text-right">
@@ -167,7 +169,7 @@ const PiColoniesContent: React.FC = () => {
         <div className="shrink-0 border-b border-line bg-bay px-4 py-3 space-y-2.5 font-mono text-xs tabular-nums">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
-              <h1 className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-primary">
+              <h1 className="font-sans text-base font-semibold tracking-tight text-ink-primary">
                 PI Colonies
               </h1>
               <span className="text-[11px] text-ink-muted">{board.totals.total} colonies</span>
@@ -210,7 +212,7 @@ const PiColoniesContent: React.FC = () => {
                     active ? 'border-accent bg-accent-tint' : 'border-line bg-panel hover:border-control'
                   }`}
                 >
-                  <span className="block text-[10px] uppercase tracking-wider text-ink-muted">
+                  <span className="block text-[11px] uppercase tracking-wider text-ink-muted">
                     {kpi.label}
                   </span>
                   <span className={`block text-base font-semibold mt-0.5 ${kpi.tone}`}>

@@ -42,12 +42,12 @@ export const ExpiryTimeline: React.FC<ExpiryTimelineProps> = ({
             Expiry Timeline
           </h2>
           {view.overdueCount > 0 && (
-            <span className="px-1.5 py-0.5 border border-status-red/60 bg-status-red/15 text-status-red text-[10px] font-semibold uppercase rounded-sm">
+            <span className="px-1.5 py-0.5 border border-status-red/60 bg-status-red/15 text-status-red text-[11px] font-semibold uppercase rounded-sm">
               {view.overdueCount} Overdue
             </span>
           )}
           {view.beyondWindowCount > 0 && (
-            <span className="text-[10px] text-ink-muted">
+            <span className="text-[11px] text-ink-muted">
               +{view.beyondWindowCount} beyond {view.windowHours}H
             </span>
           )}
@@ -99,28 +99,19 @@ export const ExpiryTimeline: React.FC<ExpiryTimelineProps> = ({
                   ? 'bg-status-yellow'
                   : 'bg-status-green';
             return (
-              <button
+              <span
                 key={ev.id}
-                type="button"
-                onClick={() => onSelectEvent(ev)}
+                aria-hidden="true"
                 style={{ left: `${clampedPct}%` }}
-                aria-label={`${ev.displayName}: ${ev.label} (${ev.isOverdue ? 'Due now' : formatLiveCountdown(ev.expiresAt, nowMs)})`}
-                title={`${ev.displayName} · ${ev.label}`}
-                className={`absolute top-1 bottom-1 -translate-x-1/2 w-2.5 flex items-center justify-center rounded-sm transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                  isSelected ? 'z-20 scale-110' : 'z-10 hover:scale-110'
+                className={`absolute top-1 bottom-1 -translate-x-1/2 w-1.5 rounded-none pointer-events-none ${barTone} ${
+                  isSelected ? 'z-20 ring-1 ring-accent' : 'z-10'
                 }`}
-              >
-                <span
-                  className={`block w-1.5 h-full rounded-none ${barTone} ${
-                    isSelected ? 'ring-1 ring-accent' : ''
-                  }`}
-                />
-              </button>
+              />
             );
           })}
         </div>
 
-        <div className="flex items-center justify-between text-[10px] text-ink-muted" aria-hidden="true">
+        <div className="flex items-center justify-between text-[11px] text-ink-muted" aria-hidden="true">
           {axisLabels.map((tick) => (
             <span key={tick}>{tick}</span>
           ))}
@@ -142,14 +133,14 @@ export const ExpiryTimeline: React.FC<ExpiryTimelineProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectEvent(ev)}
-                  className={`inline-flex items-center gap-1.5 min-h-[28px] px-2 py-1 border rounded-sm text-[11px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  className={`inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 border rounded-sm text-[11px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     isSelected
                       ? 'border-accent bg-accent-tint text-ink-primary'
                       : 'border-line bg-panel text-ink-secondary hover:border-control hover:text-ink-primary'
                   }`}
                 >
                   <StatusGlyph status={ev.severity} size="sm" />
-                  <span className="text-[10px] font-semibold uppercase text-ink-muted">
+                  <span className="text-[11px] font-semibold uppercase text-ink-muted">
                     {ev.domain}
                   </span>
                   <span className="font-sans text-ink-primary font-medium truncate max-w-[120px]">

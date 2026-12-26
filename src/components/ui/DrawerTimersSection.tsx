@@ -51,7 +51,7 @@ export const DrawerTimersSection: React.FC<DrawerTimersSectionProps> = ({
             Skill Queue
           </h3>
           <span
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] border rounded-sm uppercase ${TIMER_BADGE_STYLE[status.skills]}`}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] border rounded-sm uppercase ${TIMER_BADGE_STYLE[status.skills]}`}
           >
             <StatusGlyph status={toGlyph(status.skills)} size="sm" />
             <span>{status.skills}</span>
@@ -81,7 +81,7 @@ export const DrawerTimersSection: React.FC<DrawerTimersSectionProps> = ({
             Planetary Interaction
           </h3>
           <span
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] border rounded-sm uppercase ${TIMER_BADGE_STYLE[status.pi]}`}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] border rounded-sm uppercase ${TIMER_BADGE_STYLE[status.pi]}`}
           >
             <StatusGlyph status={toGlyph(status.pi)} size="sm" />
             <span>{status.pi}</span>
@@ -101,7 +101,7 @@ export const DrawerTimersSection: React.FC<DrawerTimersSectionProps> = ({
                       {entry.systemName} - {entry.planetName}
                     </p>
                     {entry.planetType && (
-                      <p className="text-[11px] text-ink-muted capitalize">{entry.planetType}</p>
+                      <p className="text-xs text-ink-muted capitalize">{entry.planetType}</p>
                     )}
                   </div>
                   <span
@@ -132,7 +132,7 @@ export const DrawerTimersSection: React.FC<DrawerTimersSectionProps> = ({
             Industry Jobs
           </h3>
           <span
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] border rounded-sm uppercase ${TIMER_BADGE_STYLE[status.industry]}`}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] border rounded-sm uppercase ${TIMER_BADGE_STYLE[status.industry]}`}
           >
             <StatusGlyph status={toGlyph(status.industry)} size="sm" />
             <span>{status.industry}</span>
@@ -148,7 +148,7 @@ export const DrawerTimersSection: React.FC<DrawerTimersSectionProps> = ({
                     <p className="font-sans text-xs text-ink-primary truncate">
                       {job.blueprintName} <span className="text-ink-secondary">x{job.runs}</span>
                     </p>
-                    <p className="text-[11px] text-ink-muted truncate">
+                    <p className="text-xs text-ink-muted truncate">
                       {formatActivityName(job.activityId)}
                       {job.locationName ? ` · ${job.locationName}` : ''}
                     </p>

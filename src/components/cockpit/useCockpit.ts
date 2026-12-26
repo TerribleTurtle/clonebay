@@ -1,7 +1,9 @@
 import { createContext, use } from 'react';
 import type React from 'react';
 import type { CharacterConfig, CharacterStatus } from '../../schemas/storage';
+import type { TableDensityMode } from '../../store/useSettingsStore';
 import type {
+  FleetSortKey,
   FleetStatusFilter,
   FleetSummaryTotals,
   NextUpExpiry,
@@ -23,6 +25,10 @@ export interface CockpitContextValue {
   readonly nowMs: number;
   readonly statusFilter: FleetStatusFilter;
   readonly setStatusFilter: (next: FleetStatusFilter) => void;
+  readonly sortBy: FleetSortKey;
+  readonly setSortBy: (next: FleetSortKey) => void;
+  readonly tableDensity: TableDensityMode;
+  readonly setTableDensity: (next: TableDensityMode) => void;
   readonly searchQuery: string;
   readonly setSearchQuery: (next: string) => void;
   readonly searchInputRef: React.RefObject<HTMLInputElement | null>;

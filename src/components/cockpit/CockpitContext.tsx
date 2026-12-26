@@ -11,20 +11,22 @@ import {
 import { CharacterService } from '../../services/CharacterService';
 import { useBoundStore } from '../../store/useBoundStore';
 import { useCharacterConfigStore } from '../../store/useCharacterConfigStore';
-import { useSettingsStore } from '../../store/useSettingsStore';
+import { useSettingsStore, type TableDensityMode } from '../../store/useSettingsStore';
 import {
   findNextUpExpiry,
   summarizeFleet,
+  type FleetSortKey,
   type FleetStatusFilter,
 } from '../../utils/fleetSummary';
 import { calculateFleetTotalSp } from '../../utils/fleetWorkbench';
 import { logger } from '../../utils/logger';
 import { consumeAuthFeedback } from '../../utils/PkceStorage';
 import { buildPreviewFleetSnapshot } from '../../utils/previewFleet';
-import { isWorkbenchRoute } from './cockpitConfig';
+import { isWorkbenchRoute, normalizePathname, resolveRouteTitle } from './cockpitConfig';
 import { CockpitContext, type CockpitContextValue } from './useCockpit';
 
 const AUTH_WARNING_TOAST_MS = 9000;
+const DESKTOP_BREAKPOINT_PX = 1024;
 const DEFAULT_DASHBOARD_TITLE = 'Clone Bay | Unofficial Multibox Command Center';
 
 interface CockpitProviderProps {
@@ -44,7 +46,10 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
   const isMockMode = useSettingsStore((state) => state.isMockMode);
   const walletRed = useSettingsStore((state) => state.walletRedThreshold);
   const walletYellow = useSettingsStore((state) => state.walletYellowThreshold);
-  const sortBy = useSettingsStore((state) => state.sortBy);
+  const storeSortBy = useSettingsStore((state) => state.sortBy);
+  const setStoreSortBy = useSettingsStore((state) => state.setSortBy);
+  const storeTableDensity = useSettingsStore((state) => state.tableDensity);
+  const setStoreTableDensity = useSettingsStore((state) => state.setTableDensity);
 
   const router = useAppRouter();
   const pathname = usePathname();
@@ -53,6 +58,8 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
 
   const [previewAnchorMs] = useState<number>(() => Date.now());
   const [previewConfigEdits, setPreviewConfigEdits] = useState<Record<string, CharacterConfig>>({});
+  const [previewSortBy, setPreviewSortBy] = useState<FleetSortKey>('alerts');
+  const [previewDensity, setPreviewDensity] = useState<TableDensityMode>('triage');
   const [statusFilter, setStatusFilter] = useState<FleetStatusFilter>(() => {
     const initial = queryParams.get('filter');
     return initial === 'red' || initial === 'yellow' || initial === 'green' ? initial : 'all';
@@ -66,6 +73,25 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
   useEsiWorkerManager(enableWorker);
 
   const isPreviewMode = Object.keys(storeCharacters).length === 0 && !isMockMode;
+  const sortBy = isPreviewMode ? previewSortBy : storeSortBy;
+  const tableDensity = isPreviewMode ? previewDensity : storeTableDensity;
+
+  const setSortBy = useCallback(
+    (next: FleetSortKey) => {
+      if (isPreviewMode) setPreviewSortBy(next);
+      else setStoreSortBy(next);
+    },
+    [isPreviewMode, setStoreSortBy]
+  );
+
+  const setTableDensity = useCallback(
+    (next: TableDensityMode) => {
+      if (isPreviewMode) setPreviewDensity(next);
+      else setStoreTableDensity(next);
+    },
+    [isPreviewMode, setStoreTableDensity]
+  );
+
   const previewSnapshot = useMemo(
     () => (isPreviewMode ? buildPreviewFleetSnapshot(previewAnchorMs) : null),
     [isPreviewMode, previewAnchorMs]
@@ -112,7 +138,11 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
 
   const selectPilot = useCallback((charId: string, openMobileSheet = false) => {
     setExplicitPilotId(charId);
-    if (openMobileSheet) setMobileInspectorOpen(true);
+    const isDesktop =
+      typeof window !== 'undefined' && window.innerWidth >= DESKTOP_BREAKPOINT_PX;
+    if (openMobileSheet && !isDesktop) {
+      setMobileInspectorOpen(true);
+    }
   }, []);
 
   const closeMobileInspector = useCallback(() => setMobileInspectorOpen(false), []);
@@ -192,7 +222,7 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!isWorkbenchRoute(pathname)) return;
+    if (!isWorkbenchRoute(pathname) || (isMockMode && pilots.length === 0)) return;
     const nextParams = new URLSearchParams();
     if (statusFilter !== 'all') nextParams.set('filter', statusFilter);
     if (explicitPilotId && explicitPilotId in characters) {
@@ -203,14 +233,18 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
     if (nextSearch !== currentSearch) {
       router.replace(nextSearch ? `${pathname}?${nextSearch}` : pathname);
     }
-  }, [pathname, statusFilter, explicitPilotId, characters, queryParams, router]);
+  }, [pathname, isMockMode, pilots.length, statusFilter, explicitPilotId, characters, queryParams, router]);
 
   useEffect(() => {
     if (!isWorkbenchRoute(pathname) || isPreviewMode) return;
-    document.title =
-      totals.urgentCount > 0 ? `(${totals.urgentCount}!) Clone Bay` : DEFAULT_DASHBOARD_TITLE;
+    const normalized = normalizePathname(pathname);
+    const baseTitle =
+      normalized === '/'
+        ? DEFAULT_DASHBOARD_TITLE
+        : `${resolveRouteTitle(pathname)} | Clone Bay (Unofficial)`;
+    document.title = totals.urgentCount > 0 ? `(${totals.urgentCount}!) ${baseTitle}` : baseTitle;
     return () => {
-      document.title = DEFAULT_DASHBOARD_TITLE;
+      document.title = baseTitle;
     };
   }, [pathname, isPreviewMode, totals.urgentCount]);
 
@@ -230,6 +264,10 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
       nowMs,
       statusFilter,
       setStatusFilter,
+      sortBy,
+      setSortBy,
+      tableDensity,
+      setTableDensity,
       searchQuery,
       setSearchQuery,
       searchInputRef,
@@ -257,6 +295,10 @@ export const CockpitProvider: React.FC<CockpitProviderProps> = ({
       lastPolled,
       nowMs,
       statusFilter,
+      sortBy,
+      setSortBy,
+      tableDensity,
+      setTableDensity,
       searchQuery,
       selectedPilotId,
       mobileInspectorOpen,

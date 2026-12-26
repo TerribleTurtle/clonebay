@@ -25,9 +25,9 @@ export const OnboardingDock: React.FC<OnboardingDockProps> = ({
             6-Pilot Demo Fleet Loaded In Memory
           </span>
         </div>
-        <p className="font-sans text-xs text-ink-secondary leading-relaxed">
+        <p className="font-sans text-xs text-ink-secondary leading-relaxed text-pretty">
           Zero backend, zero storage writes. Connect your EVE Online pilots via PKCE SSO to
-          replace this live preview with real ESI telemetry.
+          replace this live preview with real ESI&nbsp;telemetry.
         </p>
       </div>
 

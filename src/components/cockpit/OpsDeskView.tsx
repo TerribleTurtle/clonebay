@@ -56,7 +56,14 @@ export const OpsDeskView: React.FC = () => {
   return (
     <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
       <div className="flex-1 min-w-0 min-h-0 flex flex-col lg:overflow-hidden">
-        <h1 className="sr-only">Ops Desk</h1>
+        <div className="shrink-0 border-b border-line bg-bay px-4 py-2 flex items-center justify-between gap-2">
+          <h1 className="font-sans text-base font-semibold tracking-tight text-ink-primary">
+            Ops Desk
+          </h1>
+          <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+            {filteredPilots.length} pilots tracked
+          </span>
+        </div>
 
         {isPreviewMode && (
           <OnboardingDock

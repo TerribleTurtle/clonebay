@@ -1,8 +1,17 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { PilotInspectorBody } from './PilotInspectorBody';
 import { useCockpit } from './useCockpit';
 
 const DESKTOP_BREAKPOINT_PX = 1024;
+const DESKTOP_MEDIA_QUERY = `(min-width: ${DESKTOP_BREAKPOINT_PX}px)`;
+
+function getInitialIsDesktop(): boolean {
+  if (typeof window === 'undefined') return true;
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
+  }
+  return window.innerWidth >= DESKTOP_BREAKPOINT_PX;
+}
 
 export const DockedPilotInspector: React.FC = () => {
   const {
@@ -22,10 +31,38 @@ export const DockedPilotInspector: React.FC = () => {
     updatePilotNote,
   } = useCockpit();
 
+  const [isDesktop, setIsDesktop] = useState<boolean>(getInitialIsDesktop);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pressedOutsideRef = useRef(false);
   const desktopHeadingId = useId();
   const mobileHeadingId = useId();
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncBreakpoint = (matches: boolean) => {
+      setIsDesktop(matches);
+      if (matches) {
+        const dialog = dialogRef.current;
+        if (dialog?.open) {
+          if (typeof dialog.close === 'function') dialog.close();
+          else dialog.removeAttribute('open');
+        }
+        closeMobileInspector();
+      }
+    };
+
+    if (typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia(DESKTOP_MEDIA_QUERY);
+      syncBreakpoint(mql.matches);
+      const handleChange = (event: MediaQueryListEvent) => syncBreakpoint(event.matches);
+      mql.addEventListener('change', handleChange);
+      return () => mql.removeEventListener('change', handleChange);
+    }
+
+    const handleResize = () => syncBreakpoint(window.innerWidth >= DESKTOP_BREAKPOINT_PX);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [closeMobileInspector]);
 
   const activeStatus = selectedPilotId ? characters[selectedPilotId] : undefined;
   const activeConfig = selectedPilotId ? configs[selectedPilotId] : undefined;
@@ -35,9 +72,8 @@ export const DockedPilotInspector: React.FC = () => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     dialog.setAttribute('closedby', 'any');
-    const isDesktop =
-      typeof window !== 'undefined' && window.innerWidth >= DESKTOP_BREAKPOINT_PX;
-    const shouldShowModal = mobileInspectorOpen && !isDesktop && Boolean(selectedPilotId && activeStatus);
+    const shouldShowModal =
+      !isDesktop && mobileInspectorOpen && Boolean(selectedPilotId && activeStatus);
 
     if (shouldShowModal) {
       if (!dialog.open) {
@@ -54,7 +90,7 @@ export const DockedPilotInspector: React.FC = () => {
         dialog.removeAttribute('open');
       }
     }
-  }, [mobileInspectorOpen, selectedPilotId, activeStatus]);
+  }, [isDesktop, mobileInspectorOpen, selectedPilotId, activeStatus]);
 
   const isPointerOutside = (event: React.PointerEvent<HTMLDialogElement>) => {
     const dialog = dialogRef.current;
@@ -69,6 +105,7 @@ export const DockedPilotInspector: React.FC = () => {
   };
 
   if (!selectedPilotId || !activeStatus) {
+    if (!isDesktop) return null;
     return (
       <aside
         aria-label="Pilot Inspector"
@@ -79,8 +116,8 @@ export const DockedPilotInspector: React.FC = () => {
     );
   }
 
-  return (
-    <>
+  if (isDesktop) {
+    return (
       <aside
         aria-label="Pilot Inspector"
         className="hidden lg:flex lg:flex-col w-[340px] xl:w-[380px] shrink-0 border-l border-line bg-bay h-full min-h-0 overflow-hidden"
@@ -102,22 +139,26 @@ export const DockedPilotInspector: React.FC = () => {
           onRemovePilot={removePilot}
         />
       </aside>
+    );
+  }
 
-      <dialog
-        ref={dialogRef}
-        aria-labelledby={mobileHeadingId}
-        onClose={closeMobileInspector}
-        onPointerDown={(event) => {
-          pressedOutsideRef.current = isPointerOutside(event);
-        }}
-        onPointerUp={(event) => {
-          if (pressedOutsideRef.current && isPointerOutside(event)) {
-            closeMobileInspector();
-          }
-          pressedOutsideRef.current = false;
-        }}
-        className="cb-drawer m-0 ml-auto h-dvh max-h-dvh w-full max-w-md bg-bay border-l border-control p-0 text-ink-primary rounded-none open:flex open:flex-col lg:hidden"
-      >
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={mobileHeadingId}
+      onClose={closeMobileInspector}
+      onPointerDown={(event) => {
+        pressedOutsideRef.current = isPointerOutside(event);
+      }}
+      onPointerUp={(event) => {
+        if (pressedOutsideRef.current && isPointerOutside(event)) {
+          closeMobileInspector();
+        }
+        pressedOutsideRef.current = false;
+      }}
+      className="cb-drawer m-0 ml-auto h-dvh max-h-dvh w-full max-w-md bg-bay border-l border-control p-0 text-ink-primary rounded-none open:flex open:flex-col lg:hidden"
+    >
+      {mobileInspectorOpen && (
         <PilotInspectorBody
           key={`mobile-${selectedPilotId}`}
           characterId={selectedPilotId}
@@ -136,7 +177,7 @@ export const DockedPilotInspector: React.FC = () => {
           onRemovePilot={removePilot}
           onClose={closeMobileInspector}
         />
-      </dialog>
-    </>
+      )}
+    </dialog>
   );
 };

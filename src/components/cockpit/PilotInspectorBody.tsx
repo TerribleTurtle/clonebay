@@ -67,6 +67,19 @@ export const PilotInspectorBody: React.FC<PilotInspectorBodyProps> = ({
   const [roleDraft, setRoleDraft] = useState(config?.roleTag ?? '');
   const [noteDraft, setNoteDraft] = useState(config?.note ?? '');
   const tabIdPrefix = useId();
+  const removeHeadingId = useId();
+  const [prevRoleProp, setPrevRoleProp] = useState(config?.roleTag ?? '');
+  const [prevNoteProp, setPrevNoteProp] = useState(config?.note ?? '');
+  const externalRole = config?.roleTag ?? '';
+  const externalNote = config?.note ?? '';
+  if (externalRole !== prevRoleProp) {
+    setPrevRoleProp(externalRole);
+    setRoleDraft(externalRole);
+  }
+  if (externalNote !== prevNoteProp) {
+    setPrevNoteProp(externalNote);
+    setNoteDraft(externalNote);
+  }
   const tabRefs = useRef<Record<InspectorTabId, HTMLButtonElement | null>>({
     telemetry: null,
     config: null,
@@ -229,7 +242,7 @@ export const PilotInspectorBody: React.FC<PilotInspectorBodyProps> = ({
                         }`}
                       >
                         <StatusGlyph status={alert.severity} size="sm" />
-                        <span className={`text-[10px] font-semibold uppercase shrink-0 ${alert.severity === 'red' ? 'text-status-red' : 'text-status-yellow'}`}>
+                        <span className={`text-[11px] font-semibold uppercase shrink-0 ${alert.severity === 'red' ? 'text-status-red' : 'text-status-yellow'}`}>
                           {alert.domain}
                         </span>
                         <span className="font-sans text-xs text-ink-primary">{alert.message}</span>
@@ -244,17 +257,17 @@ export const PilotInspectorBody: React.FC<PilotInspectorBodyProps> = ({
 
                 <div className="grid grid-cols-2 gap-1.5 pt-1">
                   <div className="border border-line bg-panel p-2 rounded-sm">
-                    <p className="text-[10px] uppercase tracking-wider text-ink-muted">Fatigue</p>
+                    <p className="text-[11px] uppercase tracking-wider text-ink-muted">Fatigue</p>
                     <p className="text-xs text-ink-primary mt-0.5">{presenter.metrics.fatigueTimer}</p>
                   </div>
                   <div className="border border-line bg-panel p-2 rounded-sm">
-                    <p className="text-[10px] uppercase tracking-wider text-ink-muted">Clones</p>
+                    <p className="text-[11px] uppercase tracking-wider text-ink-muted">Clones</p>
                     <p className="text-xs text-ink-primary mt-0.5">
                       {presenter.metrics.clonesCount} / {presenter.metrics.maxClones}
                     </p>
                   </div>
                   <div className="border border-line bg-panel p-2 rounded-sm col-span-2">
-                    <p className="text-[10px] uppercase tracking-wider text-ink-muted">Orders / Mail</p>
+                    <p className="text-[11px] uppercase tracking-wider text-ink-muted">Orders / Mail</p>
                     <p className="text-xs text-ink-primary mt-0.5">
                       {intelLocked
                         ? 'Locked (Intel & Comms)'
@@ -294,8 +307,8 @@ export const PilotInspectorBody: React.FC<PilotInspectorBodyProps> = ({
               )}
 
               {onRemovePilot && !isMockMode && !isPreviewMode && (
-                <section aria-labelledby="inspector-remove-heading" className="border border-status-red/50 bg-status-red/5 p-3 rounded-sm space-y-2.5">
-                  <h3 id="inspector-remove-heading" className="font-mono text-xs font-semibold uppercase tracking-wider text-status-red">
+                <section aria-labelledby={removeHeadingId} className="border border-status-red/50 bg-status-red/5 p-3 rounded-sm space-y-2.5">
+                  <h3 id={removeHeadingId} className="font-mono text-xs font-semibold uppercase tracking-wider text-status-red">
                     Remove Pilot
                   </h3>
                   <p className="font-sans text-xs text-ink-secondary">

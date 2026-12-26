@@ -127,7 +127,7 @@ export const TelemetryStrip: React.FC = () => {
 
       <div className="flex flex-wrap items-center gap-2 ml-auto">
         {isWorkbench && (
-          <div className="hidden xl:flex items-center gap-3 px-2 border-x border-line text-[11px]">
+          <div className="hidden lg:flex items-center gap-3 px-2 border-x border-line text-[11px]">
             <span className="text-ink-muted">
               ISK <strong className="text-ink-primary font-semibold">{formatCompactIsk(totals.totalIsk)}</strong>
             </span>
@@ -138,13 +138,13 @@ export const TelemetryStrip: React.FC = () => {
               <button
                 type="button"
                 onClick={() => selectPilot(nextUp.characterId, true)}
+                title={`Inspect next expiry: ${nextUp.displayName} ${nextUp.label}`}
                 className="inline-flex items-center gap-1.5 px-2 py-0.5 border border-control bg-canvas rounded-sm hover:border-accent transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                aria-label={`Inspect next expiry: ${nextUp.displayName} ${nextUp.label}`}
               >
-                <span className="text-ink-muted uppercase text-[10px]">Next</span>
+                <span className="text-ink-muted uppercase text-[11px]">Next</span>
                 <span
                   className={
-                    nextUp.severity === 'red'
+                    nextUp.expiresAt <= nowMs || nextUp.severity === 'red'
                       ? 'text-status-red font-semibold'
                       : nextUp.severity === 'yellow'
                         ? 'text-status-yellow font-semibold'
@@ -197,7 +197,7 @@ export const TelemetryStrip: React.FC = () => {
 
         <Link
           href="/trust"
-          className="hidden sm:inline-flex items-center gap-1.5 h-7 px-2 rounded-sm border border-line bg-canvas text-[10px] uppercase tracking-wider text-ink-secondary hover:border-control hover:text-ink-primary transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="hidden sm:inline-flex items-center gap-1.5 h-7 px-2 rounded-sm border border-line bg-canvas text-[11px] uppercase tracking-wider text-ink-secondary hover:border-control hover:text-ink-primary transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span className="inline-block w-1.5 h-1.5 bg-status-green" aria-hidden="true" />
           Local-only

@@ -22,19 +22,19 @@
 
   /* Bone-Ivory & Neutral Ink (WCAG 2.1 AA/AAA) */
   --ink-primary: 240 237 230;
-  --ink-secondary: 166 172 184;
-  --ink-muted: 133 140 154;
+  --ink-secondary: 176 182 194;
+  --ink-muted: 154 161 176;
 
   /* Orthogonal Interactive Accent (Ice-Cyan) */
   --accent-interactive: 92 200 255;
   --accent-interactive-hover: 125 213 255;
-  --accent-interactive-tint: rgb(92 200 255 / 0.12);
+  --accent-interactive-tint: rgb(92 200 255 / 0.09);
 
   /* AA-Calibrated Semantic Status */
-  --status-red: 240 96 88;
+  --status-red: 248 113 105;
   --status-yellow: 232 168 56;
   --status-green: 56 178 122;
-  --status-offline: 133 140 154;
+  --status-offline: 154 161 176;
 
   /* Motion Standards */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -111,8 +111,10 @@
 }
 
 .cb-depletion-fill {
+  width: 100%;
   height: 100%;
-  transition: width 180ms var(--ease-out);
+  transform-origin: left center;
+  transition: transform 180ms var(--ease-out);
 }
 
 /* Native <dialog> scroll containment (Modern Web Guidance) */
@@ -244,8 +246,11 @@ dialog.cb-drawer[open] {
     transition-duration: 100ms;
   }
 
-  .cb-tooltip-content,
-  .cb-depletion-fill {
+  .cb-tooltip-content {
     transition-duration: 100ms;
+  }
+
+  .cb-depletion-fill {
+    transition: none;
   }
 }

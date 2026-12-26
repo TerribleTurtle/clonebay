@@ -80,15 +80,14 @@ export const PilotInspectorHeader: React.FC<PilotInspectorHeaderProps> = ({
 
         <div className="flex items-center gap-1 shrink-0">
           {canStep && (
-            <div className="inline-flex items-center border border-control bg-canvas rounded-sm font-mono text-[10px]">
+            <div className="inline-flex items-center border border-control bg-canvas rounded-sm font-mono text-[11px]">
               <button
                 type="button"
                 onClick={() => onStep(-1)}
-                aria-label="Previous pilot"
                 title="Previous pilot (K)"
                 className="h-7 px-1.5 text-ink-secondary hover:text-ink-primary hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
               >
-                Prev
+                Prev <span className="sr-only">pilot</span>
               </button>
               <span className="px-1.5 text-ink-muted tabular-nums border-x border-line">
                 {currentIdx + 1}/{totalPilots}
@@ -96,11 +95,10 @@ export const PilotInspectorHeader: React.FC<PilotInspectorHeaderProps> = ({
               <button
                 type="button"
                 onClick={() => onStep(1)}
-                aria-label="Next pilot"
                 title="Next pilot (J)"
                 className="h-7 px-1.5 text-ink-secondary hover:text-ink-primary hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
               >
-                Next
+                Next <span className="sr-only">pilot</span>
               </button>
             </div>
           )}
@@ -130,7 +128,7 @@ export const PilotInspectorHeader: React.FC<PilotInspectorHeaderProps> = ({
         <div className="flex items-center gap-2">
           <label
             htmlFor={roleInputId}
-            className="font-mono text-[10px] uppercase tracking-wider text-ink-muted w-10 shrink-0"
+            className="font-mono text-[11px] uppercase tracking-wider text-ink-muted w-10 shrink-0"
           >
             Role
           </label>
@@ -153,7 +151,7 @@ export const PilotInspectorHeader: React.FC<PilotInspectorHeaderProps> = ({
         <div className="flex items-start gap-2">
           <label
             htmlFor={noteInputId}
-            className="font-mono text-[10px] uppercase tracking-wider text-ink-muted w-10 pt-1 shrink-0"
+            className="font-mono text-[11px] uppercase tracking-wider text-ink-muted w-10 pt-1 shrink-0"
           >
             Note
           </label>
