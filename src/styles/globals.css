@@ -1,60 +1,185 @@
 @import "tailwindcss";
 @config "../../tailwind.config.ts";
 
+:root {
+  color-scheme: dark;
+
+  --font-inter: "Inter Variable", sans-serif;
+  --font-jetbrains-mono: "JetBrains Mono Variable", monospace;
+
+  /* Matte Carbon Surfaces */
+  --surface-canvas: 17 19 22;
+  --surface-panel: 25 28 33;
+  --surface-elevated: 34 38 46;
+  --border-subtle: 43 48 59;
+  --border-control: 69 77 94;
+
+  /* Bone-Ivory & Neutral Ink (WCAG 2.1 AA/AAA) */
+  --ink-primary: 240 237 230;
+  --ink-secondary: 166 172 184;
+  --ink-muted: 133 140 154;
+
+  /* Orthogonal Interactive Accent (Ice-Cyan) */
+  --accent-interactive: 92 200 255;
+  --accent-interactive-hover: 125 213 255;
+  --accent-interactive-tint: rgb(92 200 255 / 0.12);
+
+  /* AA-Calibrated Semantic Status */
+  --status-red: 240 96 88;
+  --status-yellow: 232 168 56;
+  --status-green: 56 178 122;
+  --status-offline: 133 140 154;
+  --status-cyan: 92 200 255;
+
+  /* Motion Standards */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Legacy aliases retained temporarily until Waves 2-4 complete token migration */
+  --color-void-black: 17 19 22;
+  --color-cryo: 92 200 255;
+  --color-bio: 56 178 122;
+  --color-tactical: 232 168 56;
+  --color-critical: 240 96 88;
+  --eve-bg: 216 13% 8%;
+  --eve-panel: 218 14% 11%;
+  --eve-border: 221 15% 20%;
+  --eve-void: 216 13% 8%;
+  --eve-tactical: 220 15% 16%;
+  --eve-cryo: 200 100% 68%;
+}
+
 @layer base {
-  :root {
-    --font-inter: "Inter Variable", sans-serif;
-    --font-jetbrains-mono: "JetBrains Mono Variable", monospace;
-
-    --background: 240 10% 4%;
-    --foreground: 240 5% 96%;
-
-    /* Restrained Dark-Obsidian EVE Telemetry Palette */
-    --color-void-black: 9 9 11;
-    --color-cryo: 103 232 249;
-    --color-bio: 52 211 153;
-    --color-tactical: 251 191 36;
-    --color-critical: 244 63 94;
-
-    /* EVE NeoCom Theme */
-    --eve-bg: 240 10% 4%;
-    --eve-panel: 240 7% 7%;
-    --eve-border: 240 5% 17%;
-    --eve-void: 240 10% 4%;
-    --eve-tactical: 240 6% 11%;
-    --eve-cryo: 188 86% 53%;
-
-    /* Traffic Light Status */
-    --status-green: 142 71% 45%;
-    --status-yellow: 38 92% 55%;
-    --status-red: 0 84% 60%;
-    --status-cyan: 188 86% 53%;
-
-    /* Factions */
-    --faction-amarr: 42 96% 63%;
-    --faction-amarr-brass: 36 23% 41%;
-    --faction-caldari: 218 22% 47%;
-    --faction-caldari-blue: 216 84% 57%;
-    --faction-gallente: 180 30% 30%;
-    --faction-gallente-green: 115 100% 45%;
-    --faction-minmatar: 5 32% 30%;
-    --faction-minmatar-red: 13 100% 50%;
-    --faction-triglavian: 5 100% 44%;
-    --faction-triglavian-bronze: 22 45% 35%;
-  }
-
   body {
-    background-color: rgb(var(--color-void-black));
-    color: hsl(var(--foreground));
+    background-color: rgb(var(--surface-canvas));
+    color: rgb(var(--ink-primary));
+  }
+}
+
+/* Native <dialog> scroll containment (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Native centered modal dialog entry/exit */
+dialog.cb-dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 220ms;
+  transition-timing-function: var(--ease-drawer);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.cb-dialog {
+    transform: scale(0.96);
+  }
+}
+
+dialog.cb-dialog[open] {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
   }
 
-  dialog:modal {
-    overscroll-behavior: contain;
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(1);
+
+    @starting-style {
+      transform: scale(0.96);
+    }
+  }
+}
+
+dialog.cb-dialog::backdrop,
+dialog.cb-drawer::backdrop {
+  background-color: rgb(17 19 22 / 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 220ms;
+  transition-timing-function: var(--ease-drawer);
+  transition-behavior: allow-discrete;
+}
+
+dialog.cb-dialog[open]::backdrop,
+dialog.cb-drawer[open]::backdrop {
+  background-color: rgb(17 19 22 / 0.78);
+
+  @starting-style {
+    background-color: rgb(17 19 22 / 0);
+  }
+}
+
+/* Native right-edge drawer entry/exit */
+dialog.cb-drawer {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 220ms;
+  transition-timing-function: var(--ease-drawer);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.cb-drawer {
+    transform: translateX(24px);
+  }
+}
+
+dialog.cb-drawer[open] {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
   }
 
-  dialog::backdrop {
-    background-color: rgb(9 9 11 / 0.78);
-    overflow: hidden;
-    overscroll-behavior: contain;
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateX(0);
+
+    @starting-style {
+      transform: translateX(24px);
+    }
+  }
+}
+
+/* Trigger-origin tooltip motion */
+.cb-tooltip-content {
+  transform-origin: var(--radix-tooltip-content-transform-origin);
+  transition-property: opacity, transform;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+}
+
+.cb-tooltip-content[data-state="delayed-open"],
+.cb-tooltip-content[data-state="instant-open"] {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: scale(1);
+
+    @starting-style {
+      transform: scale(0.96);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.cb-dialog,
+  dialog.cb-drawer,
+  dialog.cb-dialog::backdrop,
+  dialog.cb-drawer::backdrop {
+    transition-duration: 100ms;
+  }
+
+  .cb-tooltip-content {
+    transition-duration: 100ms;
   }
 }

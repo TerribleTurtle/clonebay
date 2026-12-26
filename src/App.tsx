@@ -3,7 +3,9 @@ import { Footer } from './components/Footer';
 import { GlobalHeader } from './components/GlobalHeader';
 import { LegacyDomainNotice } from './components/LegacyDomainNotice';
 import { StateInit } from './components/StateInit';
+import { ConfirmDialogHost } from './components/ui/ConfirmDialog';
 import { Toaster } from './components/ui/Toaster';
+import { TooltipProvider } from './components/ui/tooltip';
 import { Route, Switch } from './lib/navigation';
 import AuthCallbackPage from './routes/AuthCallbackPage';
 import AuthLoginPage from './routes/AuthLoginPage';
@@ -14,19 +16,21 @@ import PrivacyPage from './routes/PrivacyPage';
 import SettingsPage from './routes/SettingsPage';
 import TrustPage from './routes/TrustPage';
 
+const TOOLTIP_DELAY_MS = 200;
+
 export function App() {
   return (
-    <>
+    <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-4 focus:bg-zinc-950 focus:text-cyan-400 focus:border-cyan-500 focus:border"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-4 focus:bg-panel focus:text-accent focus:border-accent focus:border"
       >
         Skip to main content
       </a>
       <GlobalHeader />
       <main
         id="main-content"
-        className="flex-1 w-full max-w-7xl 2xl:max-w-[1600px] mx-auto p-4 sm:p-6 flex flex-col"
+        className="flex-1 w-full max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 py-4 sm:py-6 flex flex-col"
       >
         <LegacyDomainNotice>
           <AppErrorBoundary>
@@ -45,7 +49,8 @@ export function App() {
       </main>
       <Footer />
       <Toaster />
+      <ConfirmDialogHost />
       <StateInit />
-    </>
+    </TooltipProvider>
   );
 }

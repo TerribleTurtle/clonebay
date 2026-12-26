@@ -1,44 +1,44 @@
 import React from 'react';
-import { Link } from '../lib/navigation';
 import { CCP_LEGAL_NOTICE, REPO_URL, UNOFFICIAL_NOTICE } from '../config/constants';
+import { Link } from '../lib/navigation';
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="w-full border-t border-zinc-800 bg-eve-panel font-mono text-xs text-zinc-400 mt-auto">
-      <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 py-6 flex flex-col gap-4">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-zinc-800 pb-4">
-          <p className="text-zinc-300 tracking-wider">
+    <footer className="w-full border-t border-line bg-panel font-mono text-xs text-ink-secondary mt-auto">
+      <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 py-5 flex flex-col gap-3">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-line pb-3">
+          <p className="text-ink-secondary tracking-wide">
             {UNOFFICIAL_NOTICE}
           </p>
-          <nav aria-label="Footer Navigation" className="flex flex-wrap items-center gap-4 text-xs font-bold tracking-widest uppercase">
+          <nav aria-label="Footer Navigation" className="flex flex-wrap items-center gap-2 text-xs font-medium tracking-wider uppercase">
             <Link
               href="/privacy"
-              className="text-zinc-400 hover:text-status-cyan transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-cyan"
+              className="min-h-[44px] inline-flex items-center px-2.5 text-ink-secondary hover:text-accent transition-colors duration-150 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              [ PRIVACY ]
+              Privacy
             </Link>
             <Link
               href="/trust"
-              className="text-zinc-400 hover:text-status-green transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-green"
+              className="min-h-[44px] inline-flex items-center px-2.5 text-ink-secondary hover:text-accent transition-colors duration-150 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              [ TRUST & LEGAL ]
+              Trust &amp; Legal
             </Link>
             <a
               href={REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-zinc-400 hover:text-status-yellow transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-status-yellow"
+              className="min-h-[44px] inline-flex items-center px-2.5 text-ink-secondary hover:text-accent transition-colors duration-150 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              [ GITHUB ]
+              GitHub
             </a>
           </nav>
         </div>
 
-        <details className="text-[11px] text-zinc-500">
-          <summary className="cursor-pointer hover:text-zinc-400 uppercase tracking-wider select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-600">
-            CCP Games Trademark & IP Notice
+        <details className="text-xs text-ink-muted">
+          <summary className="min-h-[44px] inline-flex items-center cursor-pointer hover:text-ink-secondary uppercase tracking-wider select-none rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            CCP Games Trademark &amp; IP Notice
           </summary>
-          <p className="mt-2 text-zinc-500 uppercase leading-relaxed border-l border-zinc-700 pl-3">
+          <p className="mt-2 text-ink-muted leading-relaxed border-l border-control pl-3 max-w-[72ch]">
             {CCP_LEGAL_NOTICE}
           </p>
         </details>

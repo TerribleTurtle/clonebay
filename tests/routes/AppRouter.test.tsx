@@ -41,7 +41,7 @@ describe('App SPA client routing, trailing slashes, metadata & zodCspConfig boot
     }> = [
       {
         url: '/',
-        heading: /CLONE_BAY/i,
+        heading: /5-second chore radar for EVE Online multiboxers/i,
         expectedTitle: 'Clone Bay | Unofficial Multibox Command Center',
         expectedRobots: null,
       },

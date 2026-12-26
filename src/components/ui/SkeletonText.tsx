@@ -4,9 +4,9 @@ export interface SkeletonTextProps {
 
 export function SkeletonText({ width = 'w-12' }: SkeletonTextProps) {
   return (
-    <span 
-      className={`inline-block h-3.5 bg-zinc-800/80 animate-pulse rounded-none align-middle ${width}`} 
-      aria-hidden="true" 
+    <span
+      className={`inline-block h-3.5 bg-elevated motion-safe:animate-pulse rounded-sm align-middle ${width}`}
+      aria-hidden="true"
     />
   );
 }
